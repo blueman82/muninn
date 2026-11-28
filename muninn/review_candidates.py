@@ -60,7 +60,7 @@ def _change(
     records: dict[EvidenceId, EvidenceRecord],
     replaced: set[str],
     allow_missing_owner: bool,
-    checks: OwnerSupport,
+    support: OwnerSupport,
 ) -> None:
     """Refuse a change with a wrong scope, target or owner support."""
     if change.scope != scope:
@@ -83,10 +83,10 @@ def _change(
         owner = owner or old["kind"] in {"preference", "decision"}
     for _, _, refs, _ in claims(body_of(change)):
         _known(refs, records)
-        if not owner or allow_missing_owner or checks.approved_owner in refs:
+        if not owner or allow_missing_owner or support.approved_owner in refs:
             continue
         try:
-            supported = owner_supported(refs, records, checks.adjacent)
+            supported = owner_supported(refs, records, support.adjacent)
         except EvidenceLimitError as exc:
             # A pair that could not be read is a limit, not a wrong owner.
             raise CommitRejectedError(exc.code) from None
@@ -139,13 +139,7 @@ def validate_batch(
     replaced: set[str] = set()
     for change in result.changes:
         _change(
-            conn,
-            change,
-            scope,
-            records,
-            replaced,
-            allow_missing_owner,
-            owner,
+            conn, change, scope, records, replaced, allow_missing_owner, owner
         )
     for proposal in result.unresolved:
         _unresolved(conn, proposal, scope, records, replaced)

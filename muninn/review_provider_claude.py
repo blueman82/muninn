@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import shlex
 import sys
 from pathlib import Path
@@ -69,7 +68,7 @@ def argv(
         *allowed,
         "--strict-mcp-config",
         "--mcp-config",
-        json.dumps({"mcpServers": {}}, separators=(",", ":")),
+        '{"mcpServers":{}}',
         "--setting-sources",
         "",
         "--settings",
