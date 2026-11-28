@@ -107,7 +107,7 @@ class Learner:
 
         Args:
             home: Data directory.
-            stopping: Asked during a run; True ends the run.
+            stopping: Asked during a run. True ends the run.
         """
         self.home = home
         self.stopping = stopping

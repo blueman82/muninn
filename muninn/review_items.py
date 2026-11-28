@@ -99,7 +99,7 @@ def admit_owners(
     Raises:
         ValueError: If the part cannot be read or holds erased content.
     """
-    # The part passed the read limit; this reads the same lines again.
+    # The part passed the read limit. This reads the same lines again.
     found = initial_evidence(home, view.window, MAX_SCAN_BYTES).excerpts
     output: dict[str, OwnerMessage] = {}
     conn.execute("BEGIN IMMEDIATE")

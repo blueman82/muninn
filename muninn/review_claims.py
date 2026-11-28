@@ -235,7 +235,7 @@ def claim_or_refuse(
         conn: Caller-owned transaction.
         request_id: Request to claim.
         now: Start time of the attempt.
-        ready_at: Time that a retry wait is compared with; default ``now``.
+        ready_at: Time to compare with a retry wait. Default ``now``.
 
     Returns:
         The new attempt, or the request when it is refused or done.

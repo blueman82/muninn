@@ -20,7 +20,9 @@ muninn know context --page N [--provider claude|codex|cursor]
 
 IDs use `K_` plus 32 lowercase hexadecimal characters.
 Muninn rejects numeric aliases.
-List/search report `knowledge: [KnowledgeView, ...]`; list also reports `proofs` by knowledge ID.
+
+List/search report `knowledge: [KnowledgeView, ...]`.
+List also reports `proofs` by knowledge ID.
 Show reports one view with UUID, revision, `state`, body, `origin`, expiry and retraction metadata, and `evidence_sources`.
 `--proof` reports only `id`, `revision` and the full `proof` (the full owner messages), with no stored text.
 Use it when you need the owner's own words.
@@ -71,8 +73,11 @@ A recorded success receipt is idempotent.
 Correct knowledge through an accepted replacement in a proposal.
 Use `action: replace`, `knowledge_id`, and `expected_revision`.
 Retraction makes the current expected revision and an explicit nonempty `reason` necessary.
+
 Record an owner decision or preference only when attributable owner `evidence` authorizes it.
-Cite the full owner message by its evidence ID; a partial span gives no owner support.
+Cite the full owner message by its evidence ID.
+A partial span gives no owner support.
+
 For an agreement reply such as `yes`, also cite the final assistant reply directly before it.
 Write the decision in plain words in the claim text. Muninn does not check that text.
 The proof is the full cited messages.

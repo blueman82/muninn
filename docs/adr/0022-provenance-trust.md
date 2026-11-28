@@ -79,14 +79,15 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
 | Negated or conditional reply (:194-195) | **not by code**: the agent judges meaning (risk) |
 
 ### 5. Who sees what (changed 25 Nov, approved by the owner on 2026-11-25)
-- Agent and model paths show the stored text, which for learned knowledge is one clean
-  sentence that the model wrote: session start, `know context`, `know context --page`,
-  `know search`, the knowledge in `search`, and recall.
+- Agent and model paths show the stored text. For learned knowledge, that text is one
+  clean sentence that the model wrote.
+- These paths are session start, `know context`, `know context --page`, `know search`,
+  the knowledge in `search`, and recall.
 - The full owner message is on request only: `muninn know show --proof K_ID`.
 - `know list`, `know show` and the decision views keep their proofs beside the text.
-- The learner keeps an item only when its quote is in the cited message and that message
-  is a direct owner message (section 1). Code does not compare the sentence with the
-  message.
+- The learner keeps an item only when its quote is in the cited message. That message
+  must be a direct owner message (section 1).
+- Code does not compare the sentence with the message.
 - The 2,000-byte cap on proofs in agent paths has no use now, because agents get no proof.
 - This replaces the 2026-11-16 rule that agent paths show only the proof. The "Open
   question" and the "Agent paths" implementation note below record that earlier rule.
@@ -154,6 +155,7 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
 4. `allow_global` stays `false`; all learning stays project scope for now.
 5. Cursor: trust.
 6. The model text appears only in owner views; agent paths print only the proof.
+   Section 5 replaced this rule on 2026-11-25.
 7. (2026-11-16) Codex `<send_user_message_question_reply>` items labelled `user` are
    trusted whole, assistant question text included (option A). No code change.
 
@@ -214,7 +216,7 @@ Owner answer (2026-11-16): accept the 2,000-byte cap for agent paths (hook recal
   the provider's start-block limit (Claude and Cursor 4,000 bytes, Codex 2,800). Page 1
   is the start block; `muninn know context --page N [--provider P]` prints page N as
   text. A memory larger than a page is shown alone as "memory too long: run muninn know
-  show --proof K_x". The footer "▓ k more memories. Before you write code, run: muninn
+  show K_x". The footer "▓ k more memories. Before you write code, run: muninn
   know context --page N+1" replaces the
   old omission line; Codex adds `--provider codex`. Page 1 now stops at the first memory
   that does not fit, where the old block skipped it and tried later ones.

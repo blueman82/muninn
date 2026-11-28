@@ -107,7 +107,7 @@ def start_pages(
         return max(len(block.encode()), len(shown.encode())) <= limit
 
     def too_long(item: Item) -> Item:
-        text = f"memory too long: run muninn know show --proof {item.ident}"
+        text = f"memory too long: run muninn know show {item.ident}"
         return Item(item.ident, text, ())
 
     return paginate(len(entries), get, fits, too_long, stop_after)

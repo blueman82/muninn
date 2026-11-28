@@ -45,8 +45,8 @@ flowchart LR
   persistent review reminder; `recall-review` resolves requests and model assessments
   from the transcript index. Reviews open originals, distinguish model self-ratings
   from validated usefulness, and acknowledge completed batches explicitly.
-- **Learning.** The poller starts one headless Claude or Codex run for each new part of a
-  session that has an owner message. The run reads with the Muninn read commands.
+- **Learning.** Each new part of a session with an owner message gets
+  one headless run. The poller starts it with Claude or Codex. The run reads with the Muninn read commands.
   Muninn code checks each item and writes it.
 - **Native poller.** macOS uses launchd. It runs `muninn serve --interval 60`.
 - **Pinned release.** The service and provider hooks run the installed launcher,

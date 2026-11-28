@@ -418,8 +418,10 @@ A failed request stays in `learn list --state failed` and keeps its receipt, att
 A rejected batch commits no part of its knowledge changes.
 
 Evidence selection and window-boundary verification use one physical source scan, then Muninn rereads the selected record before admission.
-Muninn splits the new lines of a session into parts. Each part gets its own read budget of `max_input_bytes`; the limit includes source traversal, not only selected text (ADR 0026).
+
+Muninn splits the new lines of a session into parts. Each part gets its own read budget of `max_input_bytes` (ADR 0026). The limit includes source traversal, not only selected text.
 A part holds at most 20 owner messages and the safe limit of original bytes. No line is cut away.
+
 It skips a single record that alone passes the limit, and writes one `review_skipped` log record with `error_code` and `skipped_lines`.
 A later read over its allowance fails the request with `evidence_limit`.
 
@@ -477,6 +479,7 @@ The run uses the provider program.
 The prompt names the session id and the ref of each owner message of the part.
 It holds no transcript text.
 The run reads with `muninn session`, `open`, `search` and `quote-check` of the running code.
+
 It starts in a new empty temp folder.
 It searches with `muninn search WORDS --session <id> --all-projects`.
 It answers `{"items": [...]}`. Each item has `sentence`, `kind`, `ref`, `quote` and `context_ref`.
@@ -490,23 +493,28 @@ Muninn keeps an item only when all these points are true:
 
 Muninn judges each item alone. It saves a kept item as a note with the sentence as content.
 The model writes nothing. The learner only adds notes.
+
 An erase of a line of the part drops the whole answer.
 A stop signal ends a run and its process group. The request runs again.
 
 A Claude run uses `--tools Bash` and allows the four read commands only.
 It loads no user setting, MCP server or slash command, and it keeps no session.
+
 A `PreToolUse` hook lets the four read commands and the answer tool `StructuredOutput` pass.
 It refuses each other tool call.
 It also refuses each command with one of ``; | & $ ` < > ( )`` or a line break.
 The run does not use safe mode, because safe mode turns hooks off.
+
 A Codex run uses `--sandbox read-only`, `--ephemeral` and `--ignore-user-config`.
 Muninn refuses its answer after an MCP, web search or file change event.
 
 **Known risk.** Transcript text is not trusted, and it can ask a run to read other files.
 A Codex run has no such hook. `read-only` stops writes, but the run can read each file that you can read.
+
 For Claude, the hook and the empty folder are the guard.
 The tests of Muninn use a fake program. They do not prove that your Claude Code calls the hook.
 A managed setting of an organisation can turn off hooks, and then the guard does not run.
+
 The four read commands read the whole store, also other projects.
 What a run reads goes to the model provider. A part of it can go into a note sentence.
 Redaction removes only the secrets that it knows.
@@ -835,7 +843,7 @@ The block has no kind, revision, scope JSON, evidence IDs or expiry.
 This read-only startup context does not make a learning policy necessary.
 The order is decisions and preferences, then constraints and procedures, then facts and other notes, then guide titles; newest first inside each group. Global memories use the same order.
 Memories are taken in order until the next one does not fit; that one starts page 2.
-A memory larger than a whole page shows `memory too long: run muninn know show --proof K_ID`.
+A memory larger than a whole page shows `memory too long: run muninn know show K_ID`.
 When memories are left out, the footer `▓ <k> more memories. Before you write code, run: muninn know context --page 2` points to the next page (Codex adds `--provider codex`).
 The `usage` text tells agents to check current revisions and open cited `originals`.
 
