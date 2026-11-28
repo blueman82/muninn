@@ -150,14 +150,14 @@ class _Poller:
             self.conn = None
 
     def _review_tick(self) -> None:
-        """Advance learning on main; an error there never stops the poller."""
+        """Advance learning on main. An error there never stops the poller."""
         if self.stop_requested:
             return
         try:
             self.learner.tick(time.time())
         except Exception as exc:
-            # Class name only, like a pass error; once an hour for each, as
-            # the sleep loop asks again every tenth of a second.
+            # Class name only, like a pass error. Log each class once an
+            # hour. The sleep loop asks again every tenth of a second.
             name = type(exc).__name__
             now = time.monotonic()
             if now - self.learn_errors.get(name, _NEVER) >= 3600:
@@ -165,7 +165,7 @@ class _Poller:
                 obs.log_poller(self.home, {"event": "error", "exc": name})
 
     def _during_run(self) -> bool:
-        """Show life during a learning run; True asks the run to end."""
+        """Show life during a learning run. True asks the run to end."""
         self._stamp()
         return self._requested()
 

@@ -90,8 +90,8 @@ def _ready(
 ) -> bool:
     """Keep operator retries distinct from automatic readiness limits.
 
-    Only a decision application has an attempt limit; a learner request
-    that waits after a temporary failure or a stop is always claimable.
+    Only a decision application has an attempt limit. A learner request
+    is always claimable after a temporary failure or a stop.
 
     Returns:
         Whether an operator asked for this attempt.

@@ -74,8 +74,9 @@ def _code(error: ValueError | OSError) -> str:
     if isinstance(error, OSError):
         return "unavailable"
     cause = error.code if isinstance(error, EvidenceLimitError) else str(error)
-    cause = EVIDENCE_ERRORS.get(cause, cause)
-    return cause if cause in CODES else "config"
+    if cause not in CODES:
+        cause = EVIDENCE_ERRORS.get(cause, "config")
+    return cause
 
 
 def _fail(conn: sqlite3.Connection, job: _Job, code: str) -> None:
@@ -102,7 +103,7 @@ class Learner:
     def __init__(
         self, home: Path, stopping: Callable[[], bool] = lambda: False
     ) -> None:
-        """Remember the data directory; no attempt is recovered yet.
+        """Remember the data directory. No attempt is recovered yet.
 
         Args:
             home: Data directory.
@@ -234,7 +235,7 @@ class Learner:
 
         Args:
             settings: Learner settings.
-            job: Claimed job; gets the answer or a failure code.
+            job: Claimed job. It gets the answer or a failure code.
 
         Returns:
             False when a stop request ended the run.
@@ -257,7 +258,7 @@ class Learner:
 
         Args:
             settings: Learner settings.
-            job: Claimed job; gets the answer.
+            job: Claimed job. It gets the answer.
 
         Returns:
             None after an answer, else the code of a run with none.
@@ -301,7 +302,7 @@ class Learner:
         return None
 
     def _write(self, job: _Job) -> None:
-        """Save the outcome; a busy lock keeps it for a later tick."""
+        """Save the outcome. A busy lock keeps it for a later tick."""
         with database(self.home, transaction=False) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:

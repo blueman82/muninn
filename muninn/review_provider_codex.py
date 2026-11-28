@@ -1,4 +1,4 @@
-"""Build and decode one Codex CLI run; off unless selected in settings."""
+"""Build and decode one Codex CLI run, off unless selected in settings."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from muninn.review_json import canonical_json_value, load_object
 from muninn.review_settings import Settings
 
 NAME = "codex"
-# Command runs are how the model reads; these reach past the read commands.
+# Command runs are how the model reads. These reach past the read commands.
 _REFUSED_ITEMS = {"mcp_tool_call", "web_search", "file_change"}
 
 
@@ -22,7 +22,7 @@ def find_executable() -> str | None:
 def argv(
     settings: Settings, schema_json: str, executable: str, workdir: Path
 ) -> tuple[str, ...]:
-    """Fix every option; the caller writes the schema file.
+    """Fix every option. The caller writes the schema file.
 
     Args:
         settings: Learner settings.
@@ -59,7 +59,7 @@ def argv(
 def _events(stdout: bytes) -> list[dict[str, object]]:
     """Return the item of each event line that has one."""
     items: list[dict[str, object]] = []
-    # Only a newline ends an event; command output may hold others.
+    # Only a newline ends an event. Command output may hold others.
     for line in stdout.decode("utf-8").split("\n"):
         if line.strip():
             item = load_object(line).get("item")

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from muninn.knowledge_models import AddNote, Change, ReviewResult
+from muninn.knowledge_scope import scope_applies
 from muninn.query.quotes import find_span
 from muninn.query.terms import parse_ref
 from muninn.review_binding import adjacent_gap
@@ -149,7 +150,8 @@ def _reply(
         policy: Installed policy.
 
     Returns:
-        The stored reply, or None when it is not directly before.
+        The stored reply, or None when it is not directly before or is
+        from a different project.
     """
     try:
         provider, thread, line, part = parse_ref(ref)
@@ -180,7 +182,10 @@ def _reply(
             if record.evidence_type == "assistant_report"
             and record.part == part
         ]
-        if not replies or not adjacent_gap(
+        # The commit would refuse the whole answer for such a record.
+        if not replies or not scope_applies(replies[-1].scope, view.scope):
+            return None
+        if not adjacent_gap(
             conn,
             replies[-1],
             owner.records[0],

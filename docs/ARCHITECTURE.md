@@ -46,8 +46,8 @@ flowchart LR
   from the transcript index. Reviews open originals, distinguish model self-ratings
   from validated usefulness, and acknowledge completed batches explicitly.
 - **Learning.** The poller starts one headless Claude or Codex run for each new part of a
-  session. The run reads with the Muninn read commands. Muninn code checks each item and
-  writes it.
+  session that has an owner message. The run reads with the Muninn read commands.
+  Muninn code checks each item and writes it.
 - **Native poller.** macOS uses launchd. It runs `muninn serve --interval 60`.
 - **Pinned release.** The service and provider hooks run the installed launcher,
   `~/.local/lib/muninn/current/bin/muninn`. It selects the interpreter from

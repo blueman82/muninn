@@ -458,32 +458,58 @@ The file has four values:
 | `effort` | `low` | Effort passed to the provider. |
 
 An unreadable or invalid file counts as off.
-The review policy is one constant: 1 run for each attempt, 1 MiB input for each part, 256 KiB answer, 12,000 context bytes, a 600 second time limit for each run with no turn limit, waits of 5 s and 30 s, one worker.
+The review policy is one constant:
+
+- 1 run for each attempt
+- 1 MiB input for each part
+- 256 KiB answer
+- 12,000 context bytes
+- a 600 second time limit for each run, with no turn limit
+- waits of 5 s and 30 s
+- one worker
+
 `deadline` is that time limit.
 
 ## Learning runs
 
-For each part of a session with an owner message, the poller starts one headless run of the provider program.
-The prompt names the session id and the ref of each owner message of the part, and holds no transcript text.
-The run reads with `muninn session`, `open`, `search` and `quote-check` of the running code, in a new empty temp folder.
+For each part of a session with an owner message, the poller starts one headless run.
+The run uses the provider program.
+The prompt names the session id and the ref of each owner message of the part.
+It holds no transcript text.
+The run reads with `muninn session`, `open`, `search` and `quote-check` of the running code.
+It starts in a new empty temp folder.
 It searches with `muninn search WORDS --session <id> --all-projects`.
 It answers `{"items": [...]}`. Each item has `sentence`, `kind`, `ref`, `quote` and `context_ref`.
-Muninn keeps an item only when `ref` is a direct owner message of that part, `quote` is in it (the `quote-check` rule), the sentence is one line, and `context_ref`, when given, is the assistant reply directly before it.
-Muninn judges each item alone and saves a kept one as a note with the sentence as content. The model writes nothing.
-The learner only adds notes. An erase of a line of the part drops the whole answer.
-A stop signal ends a run and its process group; the request runs again.
 
-A Claude run uses `--tools Bash`, allows the four read commands only, loads no user setting, MCP server or slash command, and keeps no session.
-A `PreToolUse` hook refuses each other tool call, and each command with one of ``; | & $ ` < > ( )`` or a line break.
-It does not use safe mode, because safe mode turns hooks off.
-A Codex run uses `--sandbox read-only`, `--ephemeral` and `--ignore-user-config`. Muninn refuses its answer after an MCP, web search or file change event.
+Muninn keeps an item only when all these points are true:
+
+- `ref` is a direct owner message of that part.
+- `quote` is in that message (the `quote-check` rule).
+- The sentence is one line.
+- A given `context_ref` is the assistant reply directly before the message, in the same project.
+
+Muninn judges each item alone. It saves a kept item as a note with the sentence as content.
+The model writes nothing. The learner only adds notes.
+An erase of a line of the part drops the whole answer.
+A stop signal ends a run and its process group. The request runs again.
+
+A Claude run uses `--tools Bash` and allows the four read commands only.
+It loads no user setting, MCP server or slash command, and it keeps no session.
+A `PreToolUse` hook lets the four read commands and the answer tool `StructuredOutput` pass.
+It refuses each other tool call.
+It also refuses each command with one of ``; | & $ ` < > ( )`` or a line break.
+The run does not use safe mode, because safe mode turns hooks off.
+A Codex run uses `--sandbox read-only`, `--ephemeral` and `--ignore-user-config`.
+Muninn refuses its answer after an MCP, web search or file change event.
 
 **Known risk.** Transcript text is not trusted, and it can ask a run to read other files.
-A Codex run has no such hook: `read-only` stops writes, but the run can read each file that you can read.
-For Claude, the hook and the empty folder are the guard. Muninn's tests use a fake program and do not prove that your Claude Code calls the hook.
+A Codex run has no such hook. `read-only` stops writes, but the run can read each file that you can read.
+For Claude, the hook and the empty folder are the guard.
+The tests of Muninn use a fake program. They do not prove that your Claude Code calls the hook.
 A managed setting of an organisation can turn off hooks, and then the guard does not run.
 The four read commands read the whole store, also other projects.
-What a run reads goes to the model provider, and a part of it can go into a note sentence. Redaction removes only the secrets that it knows.
+What a run reads goes to the model provider. A part of it can go into a note sentence.
+Redaction removes only the secrets that it knows.
 
 ## Running and maintaining
 
@@ -820,7 +846,7 @@ The status's content is not logged.
 Prompt recall adds a human-facing line only when a 50-`delivery` `review` is due.
 
 End/PreCompact capture admission is different from startup refresh.
-Learning must be on. While it is off, the hook stores no window and records no failure; run `muninn learn on` to turn it on.
+Learning must be on. While it is off, the hook stores no window and records no failure. Run `muninn learn on` to turn it on.
 Muninn acknowledges only a durable `request`.
 If SQLite is busy, the hook reports an empty response and logs `review_enqueue_busy` without content.
 

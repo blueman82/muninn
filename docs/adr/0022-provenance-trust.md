@@ -120,7 +120,7 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
 
 - Plain-speech and agreement decisions are learned. Lists and conditions stay whole,
   because the proof is the full message. Approvals need no fixed sentence.
-- Agents get the model's clean sentence; the real words are on request (section 5).
+- Agents get the model's clean sentence. The real words are on request (section 5).
 - Stored knowledge keeps its authority (verified, knowledge_read.py:239-244).
 - Accepted risks (owner, 2026-11-15):
   - The agent can read an unclear reply ("ok wait") as approval (both paths).

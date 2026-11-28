@@ -60,7 +60,7 @@ class Answer(StrictModel):
 
 
 def build(session: str, refs: Sequence[str]) -> bytes:
-    """Write the prompt of one run; it holds no transcript text.
+    """Write the prompt of one run. It holds no transcript text.
 
     Args:
         session: Session root of the part.

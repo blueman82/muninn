@@ -49,7 +49,7 @@ def allowed(call: str, launcher: str) -> bool:
 
 
 def main(argv: list[str]) -> int:
-    """Judge the call on standard input; refuse when in doubt.
+    """Judge the call on standard input. Refuse when in doubt.
 
     Args:
         argv: The program name and the launcher path.

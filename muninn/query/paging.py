@@ -68,8 +68,8 @@ def _new_page(
 def _shrink_knowledge(current: Answer) -> None:
     """Halve the longest knowledge text until the page fits or none is left.
 
-    Knowledge IDs, revisions and evidence identities stay on page one;
-    only the text previews get shorter.
+    Knowledge IDs, revisions and evidence identities stay on page one.
+    Only the text previews get shorter.
     """
     while _too_big(current) and (
         left := [k for k in current["knowledge"] if k["text"]]

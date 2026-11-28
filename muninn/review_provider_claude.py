@@ -48,7 +48,7 @@ def argv(
         settings: Learner settings.
         schema_json: Answer schema.
         executable: Path of the claude program.
-        workdir: Unused; the caller starts the program there.
+        workdir: Unused. The caller starts the program there.
 
     Returns:
         The full command line.

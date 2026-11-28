@@ -9,6 +9,7 @@ from unittest import mock
 from muninn import (
     review_catchup,
     review_progress,
+    review_read_budget,
     review_requests,
 )
 from muninn.review_read_budget import ReadBudget
@@ -192,6 +193,30 @@ class ReviewCatchupTests(RequestCase):
                 (self.home / f"recall.{mode}").touch()
                 self.step()
         self.assertEqual(self.windows(), [(1, 3)])
+
+    def test_sql_exhaustion_preserves_transaction_and_pending_work(
+        self,
+    ) -> None:
+        self.step()
+        self.append(self.path, [{"type": "noop"}])
+        self.run_ingest()
+        self.transaction(
+            lambda: self.conn.execute(
+                "UPDATE review_source SET examined_line=4"
+            )
+        )
+        self.append(self.path, [user_msg(5, "after the observed tail")])
+        self.run_ingest()
+        progress = "SELECT * FROM review_source"
+        before = tuple(self.conn.execute(progress).fetchone())
+        self.after_id = 0
+        with mock.patch.object(review_read_budget, "MAX_SQL_STEPS", 1):
+            self.step()
+        self.assertEqual(self.windows(), [(1, 3)])
+        self.assertEqual(tuple(self.conn.execute(progress).fetchone()), before)
+        self.after_id = 0
+        self.step()
+        self.assertEqual(self.windows(), [(1, 5)])
 
     def test_erasing_an_admitted_boundary_does_not_block_later_work(
         self,

@@ -1,9 +1,9 @@
 """Split the new lines of a session into parts that one run can read.
 
 A part holds at most `MAX_OWNER` prompts, one mapped scope, and at most the
-safe limit of original bytes. No line is cut away. ADR 0026: each part gets
-its own read budget, and a single record that does not fit is skipped with
-one content-free `review_skipped` log record.
+safe limit of original bytes. No line is cut away. ADR 0026 gives each part
+its own read budget. A single record that does not fit is skipped. The log
+gets one content-free `review_skipped` record.
 """
 
 from __future__ import annotations
@@ -60,8 +60,8 @@ class _Line:
 class Admission:
     """Hold what each part of one admission shares.
 
-    ``skip_denied`` passes over a part with a refused scope or erased line,
-    and keeps earlier parts when a later one is incomplete.
+    ``skip_denied`` passes over a part with a refused scope or erased line.
+    It also keeps earlier parts when a later one is incomplete.
     """
 
     conn: sqlite3.Connection
@@ -322,8 +322,8 @@ def admit_parts(job: Admission, first: int, last: int) -> list[RequestView]:
         The requests in transcript order.
 
     Raises:
-        ValueError: If admission refuses a part for a cause other than a
-            read limit, and the cause is not passed over.
+        ValueError: If admission refuses a part and does not pass over the
+            cause. A read limit does not raise.
     """
     conn, source = job.conn, job.source
     if job.trigger != "explicit":

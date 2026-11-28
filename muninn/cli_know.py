@@ -53,7 +53,7 @@ def _views(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
     out: Out = {
         "knowledge": [view.model_dump(mode="json") for view in ordered]
     }
-    # Search is an agent path; only the list shows the full proofs.
+    # Search is an agent path. Only the list shows the full proofs.
     if a.know_cmd == "list":
         out["proofs"] = {
             view.id: proof

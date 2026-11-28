@@ -335,7 +335,7 @@ def _start_block(
                 ],
             )
             return block if len(block.encode()) <= limit else ""
-        # Every eligible memory; page 1 shows as many as fit.
+        # Every eligible memory. Page 1 shows as many as fit.
         context = knowledge_push.knowledge_context(
             conn, project, None, time.time()
         )

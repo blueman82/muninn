@@ -1,4 +1,4 @@
-"""Find and run one bounded provider process; report a content-free outcome."""
+"""Find and run one bounded provider process. Report a content-free outcome."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def run_call(
         env: Complete process environment.
         timeout: Seconds before the process group is killed.
         limit: Largest accepted stdout size in bytes.
-        stopping: Asked a few times each second; True ends the run.
+        stopping: Asked a few times each second. True ends the run.
 
     Returns:
         The outcome with one of the codes cli_missing, timeout, stopped,

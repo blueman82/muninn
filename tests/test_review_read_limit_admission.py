@@ -2,8 +2,9 @@
 
 Fixtures are made-up Codex rollouts under a 64 KiB read limit. A live
 capture or a catch-up pass must admit each window that fits the safe limit
-of `review_parts`, split a larger interval, skip a record that cannot fit
-with one content-free log record, and never stop with a read-limit code.
+of `review_parts`. It must split a larger interval. It must skip a record
+that cannot fit, with one content-free log record. It must never stop with
+a read-limit code.
 """
 
 from __future__ import annotations

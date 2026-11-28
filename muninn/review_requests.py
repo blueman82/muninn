@@ -35,7 +35,7 @@ from muninn.review_settings import POLICY
 from muninn.review_state import selection
 
 _RETRYABLE = frozenset({"deadline", "unavailable", "rejected_revision"})
-# The wait after the first temporary failures; later ones wait this last one.
+# The wait after the first temporary failures. Later ones wait this last one.
 _HOURLY = 3600.0
 
 

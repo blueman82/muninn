@@ -128,9 +128,9 @@ def validate_batch(
         scope: The request scope every change must keep.
         evidence: Revalidated evidence cited by the result.
         allow_missing_owner: Stage a candidate before any owner decision.
-        owner: Agreement gap reader, and the owner reply of a verified
-            owner-approved decision being applied, which proves the claims it
-            backs.
+        owner: Agreement gap reader. It also holds the owner reply of a
+            verified decision that is being applied. That reply proves the
+            claims it backs.
 
     Raises:
         CommitRejectedError: If evidence, targets or owner support fail.

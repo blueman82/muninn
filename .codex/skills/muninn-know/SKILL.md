@@ -76,8 +76,15 @@ Cite the full owner message by its evidence ID; a partial span gives no owner su
 For an agreement reply such as `yes`, also cite the final assistant reply directly before it.
 Write the decision in plain words in the claim text. Muninn does not check that text.
 The proof is the full cited messages.
-Session start, `know context`, `know context --page`, `know search`, search previews and recall show the stored text, which for learned knowledge is one sentence that the model wrote.
-They do not show the full owner message; get it with `muninn know show --proof K_ID`.
+These paths show the stored text:
+
+- session start
+- `know context` and `know context --page`
+- `know search`
+- search previews and recall
+
+For learned knowledge, that text is one sentence that the model wrote.
+These paths do not show the full owner message. Get it with `muninn know show --proof K_ID`.
 List and show print the full proof (`proofs`, `proof`) beside the stored text.
 
 `know add`, `know check`, previous tags/confidence/contradiction/loop flags, and ID coercion have no active interface.
