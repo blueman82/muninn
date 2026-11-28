@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import os
 import sqlite3
 import sys
@@ -50,9 +49,6 @@ _FAILURES = {
     "cli_missing": "unavailable",
     "cli_failed": "unavailable",
     "timeout": "deadline",
-    "output_limit": "rejected_validation",
-    "invalid_native_output": "rejected_validation",
-    "rejected_validation": "rejected_validation",
 }
 
 
@@ -274,12 +270,8 @@ class Learner:
         if executable is None:
             return "cli_missing"
         schema = canonical_json_value(review_prompt.Answer.model_json_schema())
-        with contextlib.ExitStack() as stack:
-            base = Path(
-                stack.enter_context(
-                    tempfile.TemporaryDirectory(prefix="muninn-learn-")
-                )
-            )
+        with tempfile.TemporaryDirectory(prefix="muninn-learn-") as temp:
+            base = Path(temp)
             work = base / "work"
             work.mkdir()
             (base / "schema.json").write_text(schema)

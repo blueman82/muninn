@@ -8,7 +8,6 @@ import sqlite3
 from muninn.knowledge_models import (
     EvidenceId,
     KnowledgeView,
-    NoteBody,
     ReviewResult,
 )
 from muninn.knowledge_write import body_of, claims
@@ -67,15 +66,9 @@ def owner_proofs(conn: sqlite3.Connection, view: KnowledgeView) -> list[str]:
     Returns:
         One full proof for each claim with one.
     """
-    body = view.body
-    if body is None:
+    if view.body is None:
         return []
-    refs = (
-        [body.evidence_refs]
-        if isinstance(body, NoteBody)
-        else [ref for _, _, ref, _ in claims(body)]
-    )
-    found = (proof_text(conn, ref) for ref in refs)
+    found = (proof_text(conn, refs) for _, _, refs, _ in claims(view.body))
     return list(dict.fromkeys(text for text in found if text is not None))
 
 

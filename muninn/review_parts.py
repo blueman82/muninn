@@ -170,13 +170,18 @@ def _split(
     return parts
 
 
-def _skip(job: Admission, first: int, last: int, code: str) -> None:
-    """Keep the skipped lines examined and log the skip."""
+def _examine(job: Admission, last: int) -> None:
+    """Count the lines up to ``last`` as examined, with no request."""
     job.conn.execute(
         "UPDATE review_source SET examined_line=max(examined_line,?),"
         "updated_at=? WHERE provider=? AND thread_id=?",
         (last, job.now, job.source["provider"], job.source["thread_id"]),
     )
+
+
+def _skip(job: Admission, first: int, last: int, code: str) -> None:
+    """Keep the skipped lines examined and log the skip."""
+    _examine(job, last)
     home = Path(job.conn.execute("PRAGMA database_list").fetchone()[2]).parent
     log_call(
         home,
@@ -338,17 +343,7 @@ def admit_parts(job: Admission, first: int, last: int) -> list[RequestView]:
             if not job.skip_denied:
                 raise
             if str(exc) in _DENIED:
-                conn.execute(
-                    "UPDATE review_source SET examined_line="
-                    "max(examined_line,?),updated_at=? "
-                    "WHERE provider=? AND thread_id=?",
-                    (
-                        lines[-1].number,
-                        job.now,
-                        source["provider"],
-                        source["thread_id"],
-                    ),
-                )
+                _examine(job, lines[-1].number)
             elif requests:
                 break
             else:
