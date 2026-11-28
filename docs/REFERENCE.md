@@ -847,6 +847,7 @@ The order is decisions and preferences, then constraints and procedures, then fa
 Memories are taken in order until the next one does not fit; that one starts page 2.
 A memory larger than a whole page shows `memory too long: run muninn know show K_ID`.
 When memories are left out, the footer `▓ <k> more memories. Before you write code, run: muninn know context --page 2` points to the next page (Codex adds `--provider codex`).
+
 The `usage` text tells agents to check current revisions and open cited `originals`.
 
 Preview eligibility is not a truth guarantee.
