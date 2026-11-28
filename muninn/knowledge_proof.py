@@ -61,7 +61,7 @@ def owner_proofs(conn: sqlite3.Connection, view: KnowledgeView) -> list[str]:
 
     Args:
         conn: Readable store connection.
-        view: A knowledge view as stored.
+        view: A knowledge view with its stored text.
 
     Returns:
         One full proof for each claim with one.

@@ -129,8 +129,8 @@ def validate_batch(
         evidence: Revalidated evidence cited by the result.
         allow_missing_owner: Stage a candidate before any owner decision.
         owner: Agreement gap reader. It also holds the owner reply of a
-            verified decision that is being applied. That reply proves the
-            claims it backs.
+            verified decision that the caller applies now. That reply
+            proves the claims it backs.
 
     Raises:
         CommitRejectedError: If evidence, targets or owner support fail.

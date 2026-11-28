@@ -73,7 +73,7 @@ def knowledge_preview(view: KnowledgeView) -> Answer:
     """Render a revision-aware preview with governed support identities.
 
     Args:
-        view: A current view as stored.
+        view: A current view with its stored text.
 
     Returns:
         The preview answer.

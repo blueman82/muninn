@@ -26,7 +26,7 @@ class CallOutcome:
 def find_program(name: str) -> str | None:
     """Find a program on PATH, then in the usual user install places.
 
-    The launchd job has a short PATH, so the usual places are needed.
+    The launchd job has a short PATH, so the search needs them.
 
     Args:
         name: Program name.
@@ -63,7 +63,7 @@ def run_call(
         prompt: Bytes written to standard input.
         cwd: Working directory of the process.
         env: Complete process environment.
-        timeout: Seconds before the process group is killed.
+        timeout: Seconds before it kills the process group.
         limit: Largest accepted stdout size in bytes.
         stopping: Asked a few times each second. True ends the run.
 

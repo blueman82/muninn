@@ -34,7 +34,7 @@ To see the memories of all your projects, add `--all-projects` to the command in
 
 ## Turn learning on
 
-Learning lets Muninn read your finished chats and write memories from them. For each new part of a chat with a message from you, Muninn starts the Claude program. That program reads the chat with Muninn commands. What it reads goes to the model provider. You need a Mac, and the `claude` program must be signed in. If it is not, learning stays off.
+Learning lets Muninn read your finished chats and write memories from them. For each new part of a chat with a message from you, Muninn starts the Claude program. That program reads the chat with Muninn commands. What it reads goes to the model provider. You need a Mac, and you must sign in to the `claude` program. If it is not, learning stays off.
 
 To turn learning on, do these steps:
 

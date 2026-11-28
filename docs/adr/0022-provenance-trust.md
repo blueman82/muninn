@@ -78,7 +78,7 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
 | Replay (:313) | `intent_key` UNIQUE (verified, store_decision_schema.py:44) + one reply, one decision |
 | Negated or conditional reply (:194-195) | **not by code**: the agent judges meaning (risk) |
 
-### 5. Who sees what (changed 25 Nov, approved by the owner on 2026-11-25)
+### 5. Who sees what (changed 25 Nov, the owner approved it on 2026-11-25)
 - Agent and model paths show the stored text. For learned knowledge, that text is one
   clean sentence that the model wrote.
 - These paths are session start, `know context`, `know context --page`, `know search`,

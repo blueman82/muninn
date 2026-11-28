@@ -386,7 +386,7 @@ def capture_event(
         return
     home = store.data_home(env)
     try:
-        # Learning off is the owner's choice, so nothing is recorded.
+        # Learning off is the owner's choice, so the hook records nothing.
         if not review_settings.load(home).enabled:
             return
         result = capture_boundary(

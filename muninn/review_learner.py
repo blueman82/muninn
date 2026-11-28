@@ -54,7 +54,7 @@ _FAILURES = {
 
 @dataclass
 class _Job:
-    """Hold one claimed request until its outcome is written."""
+    """Hold one claimed request until the learner writes its outcome."""
 
     view: RequestView
     attempt_id: str
@@ -98,12 +98,12 @@ def _end_call(conn: sqlite3.Connection, job: _Job) -> None:
 
 
 class Learner:
-    """Take one request at a time and keep its outcome until it is saved."""
+    """Take one request at a time and keep its outcome until a save."""
 
     def __init__(
         self, home: Path, stopping: Callable[[], bool] = lambda: False
     ) -> None:
-        """Remember the data directory. No attempt is recovered yet.
+        """Remember the data directory. It recovers no attempt yet.
 
         Args:
             home: Data directory.

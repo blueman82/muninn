@@ -100,7 +100,7 @@ class _Poller:
         self.stop_requested = False  # a stop signal has arrived
         self.stop_generation = uuid.uuid4().hex
         self.learner = Learner(home, self._during_run)
-        # Exception class name to the time its last log line was written.
+        # Exception class name to the time of its last log line.
         self.learn_errors: dict[str, float] = {}
 
     def _on_signal(self, signum: int, frame: FrameType | None) -> None:

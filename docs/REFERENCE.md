@@ -420,7 +420,7 @@ A rejected batch commits no part of its knowledge changes.
 Evidence selection and window-boundary verification use one physical source scan, then Muninn rereads the selected record before admission.
 
 Muninn splits the new lines of a session into parts. Each part gets its own read budget of `max_input_bytes` (ADR 0026). The limit includes source traversal, not only selected text.
-A part holds at most 20 owner messages and the safe limit of original bytes. No line is cut away.
+A part holds at most 20 owner messages and the safe limit of original bytes. Muninn cuts no line away.
 
 It skips a single record that alone passes the limit, and writes one `review_skipped` log record with `error_code` and `skipped_lines`.
 A later read over its allowance fails the request with `evidence_limit`.
@@ -508,7 +508,7 @@ The run does not use safe mode, because safe mode turns hooks off.
 A Codex run uses `--sandbox read-only`, `--ephemeral` and `--ignore-user-config`.
 Muninn refuses its answer after an MCP, web search or file change event.
 
-**Known risk.** Transcript text is not trusted, and it can ask a run to read other files.
+**Known risk.** Do not trust transcript text. It can ask a run to read other files.
 A Codex run has no such hook. `read-only` stops writes, but the run can read each file that you can read.
 
 For Claude, the hook and the empty folder are the guard.

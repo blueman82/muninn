@@ -1,4 +1,4 @@
-"""Build and decode one Codex CLI run, off unless selected in settings."""
+"""Build and decode one Codex CLI run, off unless the settings select it."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def argv(
 
     Args:
         settings: Learner settings.
-        schema_json: Answer schema, written by the caller to
+        schema_json: Answer schema, which the caller writes to
             ``schema.json`` beside the run folder.
         executable: Path of the codex program.
         workdir: Empty run folder.

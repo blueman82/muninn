@@ -30,7 +30,7 @@ def allowed(call: str, launcher: str) -> bool:
     Raises:
         KeyError: If the input lacks a field.
         TypeError: If the input is not the expected shape.
-        ValueError: If the input or the command cannot be read.
+        ValueError: If the hook cannot read the input or the command.
     """
     value: Any = json.loads(call)
     if value["tool_name"] == "StructuredOutput":

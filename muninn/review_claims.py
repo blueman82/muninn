@@ -238,7 +238,7 @@ def claim_or_refuse(
         ready_at: Time to compare with a retry wait. Default ``now``.
 
     Returns:
-        The new attempt, or the request when it is refused or done.
+        The new attempt, or the request when it refuses or completes it.
 
     Raises:
         ValueError: If the request is not ready or its read fails for a

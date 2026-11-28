@@ -254,7 +254,7 @@ def judge(
         The result to commit.
 
     Raises:
-        ValueError: If a line of the part was erased or changed.
+        ValueError: If the part holds an erased or changed line.
     """
     check_window(
         conn,

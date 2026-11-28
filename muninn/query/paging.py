@@ -66,7 +66,7 @@ def _new_page(
 
 
 def _shrink_knowledge(current: Answer) -> None:
-    """Halve the longest knowledge text until the page fits or none is left.
+    """Halve the longest knowledge text until the page fits or no text remains.
 
     Knowledge IDs, revisions and evidence identities stay on page one.
     Only the text previews get shorter.

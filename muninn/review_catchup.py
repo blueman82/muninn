@@ -116,7 +116,7 @@ def catch_up(
 ) -> int:
     """Give one indexed source a turn under the exact installed policy.
 
-    A source that cannot be admitted does not hold up the sources after it.
+    A source that admission refuses does not hold up the sources after it.
 
     Args:
         conn: Caller-owned transaction.

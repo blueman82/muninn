@@ -1,8 +1,8 @@
 """Split the new lines of a session into parts that one run can read.
 
 A part holds at most `MAX_OWNER` prompts, one mapped scope, and at most the
-safe limit of original bytes. No line is cut away. ADR 0026 gives each part
-its own read budget. A single record that does not fit is skipped. The log
+safe limit of original bytes. It cuts no line away. ADR 0026 gives each part
+its own read budget. Muninn skips a single record that does not fit. The log
 gets one content-free `review_skipped` record.
 """
 
@@ -219,7 +219,7 @@ def _enqueue(
         scope: Mapped scope of the part.
 
     Returns:
-        The request, or None when an interval is cancelled.
+        The request, or None when it cancels an interval.
 
     Raises:
         ValueError: If admission refuses the part.
