@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterable
 
 from muninn.knowledge_models import (
     EvidenceId,
+    GuideBody,
     KnowledgeView,
+    NoteBody,
     ReviewResult,
 )
 from muninn.knowledge_write import body_of, claims
@@ -56,6 +59,18 @@ def proof_text(conn: sqlite3.Connection, refs: list[EvidenceId]) -> str | None:
     )
 
 
+def _distinct_proofs(
+    conn: sqlite3.Connection, bodies: Iterable[NoteBody | GuideBody]
+) -> list[str]:
+    """Return each distinct full proof that the claims of the bodies cite."""
+    found = (
+        proof_text(conn, refs)
+        for body in bodies
+        for _, _, refs, _ in claims(body)
+    )
+    return list(dict.fromkeys(text for text in found if text is not None))
+
+
 def owner_proofs(conn: sqlite3.Connection, view: KnowledgeView) -> list[str]:
     """Return the full proofs to print beside the stored text.
 
@@ -64,12 +79,9 @@ def owner_proofs(conn: sqlite3.Connection, view: KnowledgeView) -> list[str]:
         view: A knowledge view with its stored text.
 
     Returns:
-        One full proof for each claim with one.
+        One full proof for each distinct cited owner message and reply.
     """
-    if view.body is None:
-        return []
-    found = (proof_text(conn, refs) for _, _, refs, _ in claims(view.body))
-    return list(dict.fromkeys(text for text in found if text is not None))
+    return [] if view.body is None else _distinct_proofs(conn, [view.body])
 
 
 def candidate_proofs(
@@ -84,9 +96,4 @@ def candidate_proofs(
     Returns:
         One full proof for each distinct cited owner message and reply.
     """
-    found = (
-        proof_text(conn, refs)
-        for change in result.changes
-        for _, _, refs, _ in claims(body_of(change))
-    )
-    return list(dict.fromkeys(text for text in found if text is not None))
+    return _distinct_proofs(conn, (body_of(c) for c in result.changes))
