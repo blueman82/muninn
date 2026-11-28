@@ -38,18 +38,11 @@ def acquire(path: Path) -> int:
 
 
 def released(data: Path) -> bool:
-    """Require writer and supervisor release after native job disappearance."""
+    """Require writer release after native job disappearance."""
     if not data.exists():
         return True
-    descriptors: list[int] = []
     try:
-        descriptors.extend(
-            acquire(data / name)
-            for name in ("review.supervisor.lock", "writer.lock")
-        )
-        return True
+        os.close(acquire(data / "writer.lock"))
     except BlockingIOError:
         return False
-    finally:
-        for descriptor in descriptors:
-            os.close(descriptor)
+    return True

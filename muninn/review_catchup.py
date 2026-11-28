@@ -4,22 +4,24 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime
+from pathlib import Path
 from typing import cast
 
 from muninn import classify, hook_learn, ingest, review_state
 from muninn.hook_context import as_payload
 from muninn.knowledge_models import Provider
+from muninn.obs_log import log_call
 from muninn.review_models import ReviewPolicy
 from muninn.review_originals import originals
+from muninn.review_parts import Admission, admit_parts
 from muninn.review_progress import (
-    reconciliation_windows,
+    pending_interval,
     require_transaction,
     source_admission,
     source_progress,
 )
 from muninn.review_read_budget import ReadBudget, uncharged
 from muninn.review_selectors import decode
-from muninn.review_window_fit import admit_window
 
 
 def _native(
@@ -84,8 +86,6 @@ def _admit(
     budget: ReadBudget,
 ) -> None:
     """Keep permanent denials examined without inventing successful work."""
-    candidate = 0
-    denied = False
     with source_admission(conn, now):
         try:
             eligible = _native(conn, source, budget)
@@ -96,33 +96,15 @@ def _admit(
         if not eligible:
             return
         source_progress(conn, source, now)
-        conn.execute("SAVEPOINT review_catchup_window")
-        try:
-            for window, scope in reconciliation_windows(
-                conn,
-                policy,
-                now,
-                source,
-                budget=budget,
-                limit=1,
-                free_boundary=True,
-            ):
-                candidate = window.through_line
-                admit_window(
-                    conn, source, window, scope, policy, "reconcile", now
-                )
-        except ValueError as exc:
-            conn.execute("ROLLBACK TO review_catchup_window")
-            if str(exc) not in {"rejected_scope", "evidence_erased"}:
-                raise
-            denied = True
-        finally:
-            conn.execute("RELEASE review_catchup_window")
-        if denied and candidate:
-            conn.execute(
-                "UPDATE review_source SET examined_line=?,updated_at=? "
-                "WHERE provider=? AND thread_id=?",
-                (candidate, now, source["provider"], source["thread_id"]),
+        found = pending_interval(
+            conn, policy, now, source, budget=budget, recover=True
+        )
+        if found is not None:
+            admit_parts(
+                Admission(
+                    conn, source, policy, "reconcile", now, skip_denied=True
+                ),
+                *found,
             )
 
 
@@ -132,7 +114,19 @@ def catch_up(
     now: float,
     after_id: int,
 ) -> int:
-    """Give one indexed source a turn under the exact installed policy."""
+    """Give one indexed source a turn under the exact installed policy.
+
+    A source that cannot be admitted does not hold up the sources after it.
+
+    Args:
+        conn: Caller-owned transaction.
+        policy: Installed policy.
+        now: Time of the turn.
+        after_id: Source id of the previous turn.
+
+    Returns:
+        Source id of this turn.
+    """
     require_transaction(conn, now)
     if (
         conn.execute("SELECT activated_at FROM review_control").fetchone()[0]
@@ -143,7 +137,23 @@ def catch_up(
     if source is None:
         return after_id
     budget = ReadBudget(policy.max_input_bytes)
-    _admit(conn, source, policy, now, budget)
+    conn.execute("SAVEPOINT review_catchup_source")
+    try:
+        _admit(conn, source, policy, now, budget)
+    except (ValueError, OSError):
+        conn.execute("ROLLBACK TO review_catchup_source")
+        home = Path(conn.execute("PRAGMA database_list").fetchone()[2]).parent
+        log_call(
+            home,
+            {
+                "event": "review_enqueued",
+                "accepted": False,
+                "error_code": "unavailable",
+                "recovery_gaps": 1,
+            },
+        )
+    finally:
+        conn.execute("RELEASE review_catchup_source")
     return source["id"]
 
 

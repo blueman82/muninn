@@ -1,0 +1,356 @@
+"""Split the new lines of a session into parts that one run can read.
+
+A part holds at most `MAX_OWNER` prompts, one mapped scope, and at most the
+safe limit of original bytes. No line is cut away. ADR 0026: each part gets
+its own read budget, and a single record that does not fit is skipped with
+one content-free `review_skipped` log record.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from muninn.knowledge_models import Scope
+from muninn.obs_log import log_call
+from muninn.review_evidence_models import EvidenceWindow, SourceRef
+from muninn.review_models import RequestView, ReviewPolicy
+from muninn.review_progress import mark_eligible, unsuppressed_window
+from muninn.review_read_budget import EvidenceLimitError, ReadBudget
+from muninn.review_requests import enqueue_review
+
+MAX_OWNER = 20
+# Under the record grant of one read, which counts each line.
+MAX_LINES = 4000
+_DENIED = frozenset({"rejected_scope", "evidence_erased"})
+
+
+def safe_limit(max_input_bytes: int) -> int:
+    """Return the charged-byte bound of one part under the policy limit.
+
+    `_verify` charges a window about twice, and each pass may read up to
+    8191 bytes more. Tiny limits fall back to a quarter of the limit.
+
+    Args:
+        max_input_bytes: The policy read limit.
+
+    Returns:
+        The largest byte count a part may charge.
+    """
+    return max((max_input_bytes - 2 * 8192) // 2, max_input_bytes // 4)
+
+
+@dataclass(frozen=True)
+class _Line:
+    """Describe one indexed line as far as splitting needs it."""
+
+    number: int
+    sha256: str
+    scope: str | None
+    prompts: int
+    start: int
+    end: int
+    # The line must stand alone: admission refuses it, not its neighbours.
+    alone: bool
+
+
+@dataclass(frozen=True)
+class Admission:
+    """Hold what each part of one admission shares.
+
+    ``skip_denied`` passes over a part with a refused scope or erased line,
+    and keeps earlier parts when a later one is incomplete.
+    """
+
+    conn: sqlite3.Connection
+    source: sqlite3.Row
+    policy: ReviewPolicy
+    trigger: str
+    now: float
+    task: str | None = None
+    skip_denied: bool = False
+
+
+def _lines(
+    conn: sqlite3.Connection, source: sqlite3.Row, first: int, last: int
+) -> list[_Line]:
+    """Read the indexed lines of an interval in order."""
+    rows = conn.execute(
+        "SELECT e.line,e.line_sha256,min(e.byte_offset) AS start,"
+        "count(DISTINCT sc.key) AS scopes,min(sc.key) AS key,"
+        "min(sc.kind) AS kind,sum(e.kind='prompt') AS prompts "
+        "FROM event e JOIN scope sc ON sc.id=e.scope_id "
+        "WHERE e.source_id=? AND e.line BETWEEN ? AND ? "
+        "GROUP BY e.line ORDER BY e.line",
+        (source["id"], first, last),
+    ).fetchall()
+    bad = {
+        row[0]
+        for row in conn.execute(
+            "SELECT line FROM tombstone WHERE provider=? AND thread_id=? "
+            "AND level='line' AND line BETWEEN ? AND ? "
+            "UNION SELECT line FROM source_issue "
+            "WHERE source_id=? AND line BETWEEN ? AND ?",
+            (
+                source["provider"],
+                source["thread_id"],
+                first,
+                last,
+                source["id"],
+                first,
+                last,
+            ),
+        )
+    }
+    after = conn.execute(
+        "SELECT byte_offset FROM event WHERE source_id=? AND line>? "
+        "ORDER BY line,part LIMIT 1",
+        (source["id"], last),
+    ).fetchone()
+    # Imported Cursor records have no byte offsets.
+    jsonl = source["provider"] != "cursor"
+    ends = [row["start"] for row in rows[1:]]
+    ends.append(source["cursor_bytes"] if after is None else after[0])
+    output: list[_Line] = []
+    previous = first - 1
+    for row, end in zip(rows, ends, strict=False):
+        output.append(
+            _Line(
+                row["line"],
+                row["line_sha256"],
+                None if row["kind"] == "global" else row["key"],
+                row["prompts"],
+                row["start"] if jsonl else 0,
+                end if jsonl else 0,
+                row["scopes"] > 1
+                or any(previous < n <= row["line"] for n in bad),
+            )
+        )
+        previous = row["line"]
+    return output
+
+
+def _split(
+    lines: Sequence[_Line], first: int, safe: int
+) -> list[tuple[int, list[_Line]]]:
+    """Pack lines into as few parts as the limits allow, in order.
+
+    Args:
+        lines: Indexed lines of the interval.
+        first: First physical line of the interval.
+        safe: Byte limit of one part.
+
+    Returns:
+        Each part's first physical line and its indexed lines.
+    """
+    parts: list[tuple[int, list[_Line]]] = []
+    prompts = 0
+    base = 0
+    for line in lines:
+        if parts:
+            start, held = parts[-1]
+            if not (
+                line.alone
+                or held[-1].alone
+                or line.scope != held[-1].scope
+                or prompts + line.prompts > MAX_OWNER
+                or line.number - start >= MAX_LINES
+                or line.end - base > safe
+            ):
+                held.append(line)
+                prompts += line.prompts
+                continue
+            first = held[-1].number + 1
+        parts.append((first, [line]))
+        prompts = line.prompts
+        # Line 1 begins at offset 0, also when it has no indexed event.
+        base = 0 if first == 1 else line.start
+    return parts
+
+
+def _skip(job: Admission, first: int, last: int, code: str) -> None:
+    """Keep the skipped lines examined and log the skip."""
+    job.conn.execute(
+        "UPDATE review_source SET examined_line=max(examined_line,?),"
+        "updated_at=? WHERE provider=? AND thread_id=?",
+        (last, job.now, job.source["provider"], job.source["thread_id"]),
+    )
+    home = Path(job.conn.execute("PRAGMA database_list").fetchone()[2]).parent
+    log_call(
+        home,
+        {
+            "event": "review_skipped",
+            "error_code": code,
+            "skipped_lines": last - first + 1,
+        },
+    )
+
+
+def _window(
+    job: Admission, first: int, lines: Sequence[_Line]
+) -> EvidenceWindow:
+    """Name the physical interval of one part."""
+    return EvidenceWindow(
+        source=SourceRef(
+            provider=job.source["provider"],
+            thread_id=job.source["thread_id"],
+        ),
+        from_line=first,
+        through_line=lines[-1].number,
+        boundary_hash=lines[-1].sha256,
+    )
+
+
+def _enqueue(
+    job: Admission, window: EvidenceWindow, scope: Scope
+) -> RequestView | None:
+    """Admit one part under its own budget, or undo the attempt.
+
+    Args:
+        job: The admission.
+        window: The part.
+        scope: Mapped scope of the part.
+
+    Returns:
+        The request, or None when an interval is cancelled.
+
+    Raises:
+        ValueError: If admission refuses the part.
+    """
+    if job.trigger != "explicit":
+        permitted = unsuppressed_window(job.conn, window)
+        if permitted is None:
+            mark_eligible(job.conn, window, job.now)
+            return None
+        window = permitted
+    job.conn.execute("SAVEPOINT review_part")
+    try:
+        return enqueue_review(
+            job.conn,
+            window,
+            scope,
+            job.policy,
+            job.trigger,
+            job.now,
+            budget=ReadBudget(job.policy.max_input_bytes),
+        )
+    except ValueError:
+        job.conn.execute("ROLLBACK TO review_part")
+        raise
+    finally:
+        job.conn.execute("RELEASE review_part")
+
+
+def _admit(
+    job: Admission, first: int, lines: list[_Line]
+) -> list[RequestView]:
+    """Admit a part, splitting it again while it passes a read limit."""
+    safe = safe_limit(job.policy.max_input_bytes)
+    window = _window(job, first, lines)
+    scope = Scope(project_id=lines[0].scope, task=job.task)
+    if len(lines) == 1 and lines[0].end - lines[0].start > safe:
+        _skip(job, lines[0].number, lines[0].number, "evidence_byte_limit")
+        return []
+    try:
+        request = _enqueue(job, window, scope)
+    except ValueError as exc:
+        if str(exc) != "evidence_limit":
+            raise
+        if len(lines) > 1:
+            half = len(lines) // 2
+            return _admit(job, first, lines[:half]) + _admit(
+                job, lines[half - 1].number + 1, lines[half:]
+            )
+        if lines[0].number > first:
+            return _admit(job, lines[0].number, lines)
+        limit = (
+            exc.code
+            if isinstance(exc, EvidenceLimitError)
+            else "evidence_limit"
+        )
+        _skip(job, window.from_line, window.through_line, limit)
+        return []
+    return [] if request is None else [request]
+
+
+def _take_waiting(
+    conn: sqlite3.Connection, source: sqlite3.Row, first: int
+) -> int:
+    """Join parts that never ran to the new lines that follow them.
+
+    Args:
+        conn: Caller-owned transaction.
+        source: Source of the new lines.
+        first: First new line.
+
+    Returns:
+        The first line to split, which may now be earlier.
+    """
+    while True:
+        row = conn.execute(
+            "SELECT id,from_line FROM review_request r WHERE provider=? "
+            "AND thread_id=? AND through_line=? AND state='pending' "
+            "AND candidate_id IS NULL AND cancel_code IS NULL "
+            "AND trigger IN ('hook','reconcile') AND NOT EXISTS("
+            "SELECT 1 FROM review_attempt a WHERE a.request_id=r.id) "
+            "AND NOT EXISTS(SELECT 1 FROM review_input i "
+            "WHERE i.request_id=r.id)",
+            (source["provider"], source["thread_id"], first - 1),
+        ).fetchone()
+        if row is None:
+            return first
+        conn.execute("DELETE FROM review_request WHERE id=?", (row["id"],))
+        first = row["from_line"]
+
+
+def admit_parts(job: Admission, first: int, last: int) -> list[RequestView]:
+    """Admit an interval of one source as one request for each part.
+
+    Args:
+        job: The source, policy and trigger, in the caller's transaction.
+        first: First physical line.
+        last: Last physical line, which has an indexed event.
+
+    Returns:
+        The requests in transcript order.
+
+    Raises:
+        ValueError: If admission refuses a part for a cause other than a
+            read limit, and the cause is not passed over.
+    """
+    conn, source = job.conn, job.source
+    if job.trigger != "explicit":
+        first = _take_waiting(conn, source, first)
+    requests: list[RequestView] = []
+    lines = _lines(conn, source, first, last)
+    safe = safe_limit(job.policy.max_input_bytes)
+    if first == 1 and lines and lines[0].start > safe:
+        # The lines before the first indexed one alone pass the limit.
+        _skip(job, 1, lines[0].number - 1, "evidence_byte_limit")
+        first = lines[0].number
+    parts = _split(lines, first, safe)
+    for start, lines in parts:
+        try:
+            requests += _admit(job, start, lines)
+        except ValueError as exc:
+            if not job.skip_denied:
+                raise
+            if str(exc) in _DENIED:
+                conn.execute(
+                    "UPDATE review_source SET examined_line="
+                    "max(examined_line,?),updated_at=? "
+                    "WHERE provider=? AND thread_id=?",
+                    (
+                        lines[-1].number,
+                        job.now,
+                        source["provider"],
+                        source["thread_id"],
+                    ),
+                )
+            elif requests:
+                break
+            else:
+                raise
+    return requests

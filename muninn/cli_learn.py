@@ -33,7 +33,8 @@ from muninn.review_models import (
     Receipt,
     ReviewDetail,
 )
-from muninn.review_progress import boundary, source_progress
+from muninn.review_parts import Admission, admit_parts
+from muninn.review_progress import boundary, source_progress, source_row
 from muninn.review_request_views import (
     attempt_view,
     call_view,
@@ -105,20 +106,24 @@ def _window(
 
 
 def _request(conn: sqlite3.Connection, a: Namespace, now: float) -> Out:
-    """Admit one uncompleted window through the explicit queue."""
+    """Admit the uncompleted interval through the explicit queue."""
     window, scope = _window(conn, a, now)
     task = getattr(a, "task", None)
-    if task is not None:
-        if (
-            scope.project_id is None
-            or len(task) > 128
-            or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]*", task) is None
-        ):
-            raise ValueError("rejected_scope")
-        scope = Scope(project_id=scope.project_id, task=task)
-    return review_requests.enqueue_review(
-        conn, window, scope, POLICY, "explicit", now
-    ).model_dump(mode="json")
+    if task is not None and (
+        scope.project_id is None
+        or len(task) > 128
+        or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]*", task) is None
+    ):
+        raise ValueError("rejected_scope")
+    source = source_row(conn, window.source)
+    requests = admit_parts(
+        Admission(conn, source, POLICY, "explicit", now, task=task),
+        window.from_line,
+        window.through_line,
+    )
+    if not requests:
+        raise ValueError("evidence_limit")
+    return requests[0].model_dump(mode="json")
 
 
 def _receipt(conn: sqlite3.Connection, ident: RequestId) -> Receipt | None:

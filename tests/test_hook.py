@@ -50,9 +50,9 @@ class SessionStartTests(HookCase):
                 status = str(out["systemMessage"])
                 self.assertIn("1 knowledge entries", status)
                 self.assertIn(first, status)
-                # A decision shows its owner proof, not the model text.
-                self.assertIn("[owner] Use Python for this project.", status)
-                self.assertNotIn("Use the zebra cache", status)
+                # A decision shows its stored sentence.
+                self.assertIn("Use the zebra cache", status)
+                self.assertNotIn("[owner]", status)
                 block = hook_output(out)
                 self.assertEqual(
                     set(block), {"hookEventName", "additionalContext"}
@@ -63,7 +63,7 @@ class SessionStartTests(HookCase):
                 self.assertTrue(text.endswith("\n" + CLOSE))
                 self.assertEqual(len(TAG.findall(text)), 2)
                 self.assertIn("▓ MUNINN MEMORY · repo · 1 of 1", text)
-                self.assertIn("1. [owner] Use Python for this project.", text)
+                self.assertIn("1. Use the zebra cache", text)
                 self.assertIn(f"▓ 1: {first}", text)
                 # The list carries no kind, revision, scope or evidence ids.
                 self.assertNotIn("revision 1", text)

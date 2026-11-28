@@ -8,7 +8,6 @@ from collections import Counter
 from typing import Any
 
 from muninn import knowledge_read
-from muninn.knowledge_proof import hidden_from_agents, proof_view
 from muninn.query.answers import (
     Answer,
     answer_citable,
@@ -239,13 +238,7 @@ def knowledge(
             key=lambda view: (view.created_at, view.id),
             reverse=True,
         )
-        # Search previews reach agents, so they show the proof.
-        return [
-            knowledge_preview(
-                proof_view(conn, view), proof=hidden_from_agents(conn, view)
-            )
-            for view in views[:KNOWLEDGE_HITS]
-        ]
+        return [knowledge_preview(view) for view in views[:KNOWLEDGE_HITS]]
 
 
 def expired_omitted(

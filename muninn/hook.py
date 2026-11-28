@@ -40,7 +40,6 @@ from muninn.hook_status import (
     store_reason,
 )
 from muninn.hook_status import scope_label as _label
-from muninn.knowledge_proof import proof_view
 from muninn.platform_io import open_regular
 from muninn.query.answers import knowledge_scopes
 from muninn.review_settings import is_enabled
@@ -336,10 +335,9 @@ def _start_block(
                 ],
             )
             return block if len(block.encode()) <= limit else ""
-        # Every eligible memory; notes are shown for agents only as far as
-        # page 1 reaches, because the shown text sets each one's size.
+        # Every eligible memory; page 1 shows as many as fit.
         context = knowledge_push.knowledge_context(
-            conn, project, None, time.time(), proofs=False
+            conn, project, None, time.time()
         )
         text, shown = render_block(
             context,
@@ -347,7 +345,6 @@ def _start_block(
             notes=index_notes(home),
             limit=limit,
             flag=flag,
-            show=partial(proof_view, conn),
         )
     start_trace(shown, context, trace)
     return text

@@ -11,7 +11,7 @@ from muninn.query.guard import guarded
 from muninn.query.opening import locate
 
 
-def _find_span(text: str, quote: str) -> list[int] | None:
+def find_span(text: str, quote: str) -> list[int] | None:
     """Find a whitespace-collapsed quote and map it back to ``text``."""
     wanted = " ".join(quote.split())
     words = [(m.start(), m.end()) for m in re.finditer(r"\S+", text)]
@@ -55,7 +55,7 @@ def quote_check(
     row, problem = locate(conn, ref)
     if row is None:
         return {"match": False, "span": None, "error": problem}
-    span = _find_span(row["text"], quote)
+    span = find_span(row["text"], quote)
     if span is None:
         return {"match": False, "span": None}
     return {"match": True, "span": span}

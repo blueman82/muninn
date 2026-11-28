@@ -8,7 +8,6 @@ from pathlib import Path
 
 from muninn.knowledge_models import (
     AttemptId,
-    Digest,
     EvidenceId,
     RequestId,
     StrictModel,
@@ -28,7 +27,6 @@ class CommitContext(StrictModel):
     generation: PositiveInt
     evidence_ids: tuple[EvidenceId, ...]
     now: UtcSeconds
-    knowledge_digest: Digest | None = None
 
 
 EVIDENCE_ERRORS = {

@@ -158,12 +158,12 @@ A single typed view keeps its fields at this JSON object's root, with the same n
 | `muninn know list [--all-projects] [--task TASK]` | Current eligible `KnowledgeView` objects, newest first, and `proofs`: full owner proofs by knowledge ID. |
 | `muninn know search QUERY [--all-projects] [--task TASK]` | SQLite FTS5 search of current permitted knowledge. No embeddings. |
 | `muninn know show K_ID [--revision N]` | `KnowledgeView` fields plus `evidence_sources` and `proof` (the full owner proofs). This maps each `E_` ID to the transcript `ref` and `line_sha256` for that revision. Unavailable sources have null locators. Historical revisions need `--revision`. Explicit show can keep withdrawn content. |
-| `muninn know show --proof K_ID [--revision N]` | Only `id`, `revision` and `proof` (the full owner proofs), with no model text. Agents use it for a proof too long for their context. |
+| `muninn know show --proof K_ID [--revision N]` | Only `id`, `revision` and `proof` (the full owner messages), with no stored text. Agents use it when they need the owner's own words. |
 | `muninn know context [--task TASK]` | `KnowledgeContext`: `schema_version`, complete note views in `notes`, compact `guides` (`id`, `revision`, `title`, `scope`), `unresolved_ids`, `truncated`. Bound by installed policy's `context_bytes`. |
 | `muninn know context --page N [--provider claude\|codex\|cursor]` | Plain text, not JSON: page N of the session-start memories in the same untrusted-data frame and layout as the start block, with control characters replaced. The header says `page N · X of Y`, and `page N of N · X of Y` on the last page. Page 1 is the start block's list. Each page continues where the last one stopped, so each memory appears once. `--provider` (default `claude`) sets the page size: Claude and Cursor 4,000 bytes, Codex 2,800. `--page` with `--task` reports `page_task_unsupported`; `--provider` without `--page` reports `provider_needs_page`; page 0 or a missing page reports `page_unavailable`. |
 | `muninn know propose --input FILE` | Strict `ProposalInput`, then a checked current local `attempt` and `Receipt`. No model invocation. |
 | `muninn know retract K_ID --expected-revision N --reason TEXT` | Checked withdrawal of that current revision. Reports `KnowledgeView`. |
-| `muninn learn request --session REF [--task TASK]` | `RequestView` for one bounded `request` from the activation or uncompleted boundary through the latest complete record. `--task` binds it to one task in the source project. |
+| `muninn learn request --session REF [--task TASK]` | Queues the activation or uncompleted boundary through the latest complete record, as one `request` for each part. Reports the `RequestView` of the first part. `--task` binds them to one task in the source project. |
 | `muninn learn on` | Turn learning on. Saves `learning.json` and learns only chat from now on. Output `{"enabled":true}`. |
 | `muninn learn off` | Turn learning off and stop new reviews. Output `{"enabled":false}`. |
 | `muninn learn list [--state STATE]` | `requests: [RequestView, ...]`. `state` is `pending`, `running`, `waiting`, `completed`, `failed` or `cancelled`. |
@@ -205,15 +205,10 @@ Muninn reads the gap again once for each pair; a tool call, tool result, or othe
 Owner authority comes from provenance (provider prompt label, an indexed `prompt` event, no injection flag, no tool result, no harness tag, and no Muninn marker), not from wording.
 
 The proof is the full cited owner message, plus the paired assistant reply for agreement, as Muninn recorded them.
-`know context`, `know search`, recall, and review model input show the proof in place of the model's claim text for preferences, decisions, and global knowledge.
-A proof over 2,000 bytes is not cut: the agent gets `proof too long: run muninn know show --proof K_ID`.
-A search preview or recall line that has less room than the proof also gets that line, never part of the proof; such a preview has `proof: true`.
-If the proof cannot be found, the agent gets `proof unavailable: run muninn know show --proof K_ID`, never the model text.
-A hidden reason, guide title or expiry condition reads `not shown to agents: run muninn know show --proof K_ID`.
-`muninn search` knowledge previews follow the same rule.
-Knowledge saved through an ADR 0018 owner approval shows the model text the owner approved.
-Facts and procedures show the model text.
-`know list` (`proofs`, by knowledge ID), `know show` (`proof`), and `know decision show` and `status` (`proof`) show the full proof beside the model text.
+Session start, `know context`, `know context --page`, `know search`, `muninn search` knowledge previews and recall show the stored text (ADR 0022 section 5).
+They do not show the full owner message.
+`muninn know show --proof K_ID` prints it on request.
+`know list` (`proofs`, by knowledge ID), `know show` (`proof`), and `know decision show` and `status` (`proof`) show the full proof beside the stored text.
 
 A replacement uses `action: replace`, `knowledge_id`, and `expected_revision`.
 `unresolved` entries have `claim`, `affected` (knowledge/revision pairs), `evidence_refs` and a specified missing-evidence `question`.
@@ -423,32 +418,30 @@ A failed request stays in `learn list --state failed` and keeps its receipt, att
 A rejected batch commits no part of its knowledge changes.
 
 Evidence selection and window-boundary verification use one physical source scan, then Muninn rereads the selected record before admission.
-Each hook or catch-up window gets its own read budget of `max_input_bytes`; the limit includes source traversal, not only selected text (ADR 0026).
-Before admission, Muninn cuts a Codex or Claude window at a line until it holds at most 200 lines and the safe limit of original bytes.
-It skips the window when one line alone passes the limit, and writes one `review_skipped` log record with `error_code` and `skipped_lines`.
+Muninn splits the new lines of a session into parts. Each part gets its own read budget of `max_input_bytes`; the limit includes source traversal, not only selected text (ADR 0026).
+A part holds at most 20 owner messages and the safe limit of original bytes. No line is cut away.
+It skips a single record that alone passes the limit, and writes one `review_skipped` log record with `error_code` and `skipped_lines`.
 A later read over its allowance fails the request with `evidence_limit`.
 
 | Code | Meaning and response |
 |---|---|
-| `deadline` | The review exceeded its time limit. Muninn retries within the attempt limit. |
-| `unavailable` | The model program did not finish. Muninn retries within the attempt limit. |
+| `deadline` | The run exceeded its time limit. The third time-out under the current policy fails the request. |
+| `unavailable` | The model program is missing, failed or answered with an error. Muninn retries after 5 s, 30 s, then each hour, with no end. |
 | `config` | Muninn has no safe cause for this failure. Run `muninn doctor --pretty`. |
 | `source_unavailable` | The source transcript is no longer an indexed active primary source. Index it again. Do not retry unchanged. |
 | `review_policy_required` | The review policy changed while the request waited. Do not retry unchanged. |
 | `incomplete_window` | The indexed source no longer holds the whole admitted window. Index it again or wait for the next window. |
-| `budget_clock_reversed` | The system clock moved backwards. Check the clock, then run `muninn doctor --pretty`. |
-| `prompt_limit` | The complete prompt exceeded its input byte limit. Do not retry unchanged. |
 | `evidence_limit` | Original-source verification exceeded a read limit. Do not retry unchanged. |
 | `evidence_byte_limit`, `evidence_record_limit`, `evidence_work_limit`, `evidence_selection_limit` | The limit that was hit: physical bytes, physical records, database work, or selected content, in that order. For JSONL sources, lines before the window start do not count. Cursor sources count from the first record. |
 | `rejected_authority` | The proposed change has no checked owner evidence. Muninn rejects it and continues. |
-| `rejected_revision` | Saved knowledge changed during the review. Muninn rebuilds the review within the attempt limit. |
+| `rejected_revision` | Saved knowledge changed during the review. Muninn runs it again. |
 | `rejected_validation` | The result does not match the required format. Muninn rejects it and continues. |
 | `rejected_evidence` | Source evidence is missing, changed, or cannot be checked. |
 | `rejected_scope` | The change is outside the admitted project scope. |
 | `rejected_erased` | An erase record excludes the evidence. |
 | `rejected_fenced` | Another worker took over the request. Muninn excludes this result. |
 
-`correction_status` describes the latest attempt with a durable correction marker: `requested`, `attempted`, `succeeded`, `exhausted` or `unknown`.
+`correction_status` describes an older attempt with a durable correction marker: `requested`, `attempted`, `succeeded`, `exhausted` or `unknown`. Learning has no correction round now, so new requests report `unknown`.
 Only the commit receipt proves recorded changes.
 
 ## Learning settings
@@ -465,9 +458,32 @@ The file has four values:
 | `effort` | `low` | Effort passed to the provider. |
 
 An unreadable or invalid file counts as off.
-The review policy is one constant: 2 rounds, 1 MiB input, 32 KiB output, 12,000 context bytes, a 120 second time limit for each call, 3 attempts with waits of 5 s and 30 s, one worker.
+The review policy is one constant: 1 run for each attempt, 1 MiB input for each part, 256 KiB answer, 12,000 context bytes, a 600 second time limit for each run with no turn limit, waits of 5 s and 30 s, one worker.
 `deadline` is that time limit.
-Each call is one non-interactive provider command with fixed options and a read-only result schema.
+
+## Learning runs
+
+For each part of a session with an owner message, the poller starts one headless run of the provider program.
+The prompt names the session id and the ref of each owner message of the part, and holds no transcript text.
+The run reads with `muninn session`, `open`, `search` and `quote-check` of the running code, in a new empty temp folder.
+It searches with `muninn search WORDS --session <id> --all-projects`.
+It answers `{"items": [...]}`. Each item has `sentence`, `kind`, `ref`, `quote` and `context_ref`.
+Muninn keeps an item only when `ref` is a direct owner message of that part, `quote` is in it (the `quote-check` rule), the sentence is one line, and `context_ref`, when given, is the assistant reply directly before it.
+Muninn judges each item alone and saves a kept one as a note with the sentence as content. The model writes nothing.
+The learner only adds notes. An erase of a line of the part drops the whole answer.
+A stop signal ends a run and its process group; the request runs again.
+
+A Claude run uses `--tools Bash`, allows the four read commands only, loads no user setting, MCP server or slash command, and keeps no session.
+A `PreToolUse` hook refuses each other tool call, and each command with one of ``; | & $ ` < > ( )`` or a line break.
+It does not use safe mode, because safe mode turns hooks off.
+A Codex run uses `--sandbox read-only`, `--ephemeral` and `--ignore-user-config`. Muninn refuses its answer after an MCP, web search or file change event.
+
+**Known risk.** Transcript text is not trusted, and it can ask a run to read other files.
+A Codex run has no such hook: `read-only` stops writes, but the run can read each file that you can read.
+For Claude, the hook and the empty folder are the guard. Muninn's tests use a fake program and do not prove that your Claude Code calls the hook.
+A managed setting of an organisation can turn off hooks, and then the guard does not run.
+The four read commands read the whole store, also other projects.
+What a run reads goes to the model provider, and a part of it can go into a note sentence. Redaction removes only the secrets that it knows.
 
 ## Running and maintaining
 
@@ -660,11 +676,11 @@ Doctor never stops a service or changes data files.
 |---|---|---|
 | `review_backlog` | Info | Durable pending and waiting `request` count |
 | `review_admission` | Info | `open` when learning is on, `closed` when it is off |
-| `review_auth`, `review_config` | `warn` | Attempt-history counts with those finite error codes |
+| `review_config` | `warn` | Attempt-history count with that finite error code |
 | `review_process_deadline` | `warn` | Recorded deadline errors, or unfinished attempts past the policy deadline with unended calls |
 | `review_commit_delay` | `warn` | Overdue `running` attempts without an unended call |
 | `review_cancel_delay` | `warn` | Overdue cancelled requests with unfinished attempts |
-| `review_abandoned` | `warn` | Recorded abandoned attempts, or unfinished attempts from an older generation |
+| `review_abandoned` | `warn` | Recorded abandoned attempts |
 | `review_coverage_gaps` | `warn` | Eligible records without a success receipt with current matching provenance |
 | `review_capture_gaps` | `warn` | New indexed records after the eligible cursor, or eligible records without checked admission provenance |
 | `review_erasure_intent` | Info | A `tombstones.jsonl` journal exists; its consistency is unverified |
@@ -804,7 +820,7 @@ The status's content is not logged.
 Prompt recall adds a human-facing line only when a 50-`delivery` `review` is due.
 
 End/PreCompact capture admission is different from startup refresh.
-Learning must be on. While it is off, the hook stores no window; run `muninn learn on` to turn it on.
+Learning must be on. While it is off, the hook stores no window and records no failure; run `muninn learn on` to turn it on.
 Muninn acknowledges only a durable `request`.
 If SQLite is busy, the hook reports an empty response and logs `review_enqueue_busy` without content.
 

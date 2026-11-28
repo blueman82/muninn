@@ -14,7 +14,6 @@ from muninn.knowledge_models import (
     Scope,
     UnresolvedId,
 )
-from muninn.knowledge_proof import hidden_from_agents, hidden_line, proof_view
 from muninn.knowledge_read import (
     candidate_rows,
     eligible_current,
@@ -56,8 +55,6 @@ def knowledge_context(
     scope: Scope,
     max_bytes: int | None,
     now: float,
-    *,
-    proofs: bool = True,
 ) -> KnowledgeContext:
     """Return current supported notes and guide labels within a byte cap.
 
@@ -67,8 +64,6 @@ def knowledge_context(
         max_bytes: Positive cap on the entire canonical UTF-8 envelope, or
             None for every eligible item, as session-start pages need.
         now: Explicit finite nonnegative expiry evaluation time.
-        proofs: Show notes as agents see them. False leaves notes as
-            stored, for a caller that shows only the notes it uses.
 
     Returns:
         Complete eligible notes and compact guide IDs/revisions. Oversized
@@ -118,18 +113,12 @@ def knowledge_context(
             except ValueError:
                 continue
             if isinstance(view.body, NoteBody):
-                note = proof_view(conn, view) if proofs else view
-                omitted = not _kept(notes, note, fits) or omitted
+                omitted = not _kept(notes, view, fits) or omitted
             elif isinstance(view.body, GuideBody):
                 guide = GuideIndex(
                     id=view.id,
                     revision=view.revision,
-                    # A guide title is model text too; agents get it hidden.
-                    title=(
-                        hidden_line(view.id)
-                        if hidden_from_agents(conn, view)
-                        else view.body.title
-                    ),
+                    title=view.body.title,
                     scope=view.body.scope,
                 )
                 omitted = not _kept(guides, guide, fits) or omitted

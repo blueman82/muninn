@@ -209,14 +209,15 @@ class HookLearningTests(RequestCase):
         )
         self.assertFalse(self.capture().accepted)
 
-    def test_learning_off_refuses(self) -> None:
+    def test_learning_off_records_nothing(self) -> None:
         review_settings.save(self.home, review_settings.Settings())
         trace: dict[str, object] = {}
         with mock.patch.dict(os.environ, self.env, clear=True):
             hook_learn.capture_event(
                 self.payload(), "codex", "session-end", self.env, trace
             )
-        self.assertEqual(trace["error"], "unavailable")
+        self.assertEqual(trace, {})
+        self.assertFalse((self.home / "calls.jsonl").exists())
         self.assertEqual(self.count("review_request"), 0)
 
     def test_each_window_gets_its_own_original_budget(self) -> None:
@@ -391,7 +392,7 @@ INSERT INTO cursorDiskKV VALUES
             )
         self.assertEqual(imported.call_count, 1)
         self.assertIsNone(imported.call_args.kwargs["max_bubbles"])
-        self.assertEqual(self.count("review_request", "cursor"), 2)
+        self.assertEqual(self.count("review_request", "cursor"), 1)
 
     def test_busy_cursor_end_reports_unrecovered_boundary(self) -> None:
         payload = self.cursor_payload()

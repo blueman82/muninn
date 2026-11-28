@@ -9,9 +9,8 @@ from pathlib import Path
 from unittest import mock
 
 from muninn import review_requests, store
-from muninn.review_models import ReviewContext
 from tests import review_support
-from tests.policy_patch import reserve_call
+from tests.policy_patch import ReviewContext, reserve_call
 from tests.test_cli_learning import CliLearningCase
 
 

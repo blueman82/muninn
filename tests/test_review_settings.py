@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from muninn import review_settings
-from muninn.review_instructions import PROMPT_DIGEST
+from muninn.review_prompt import PROMPT_DIGEST
 
 
 class SettingsTests(unittest.TestCase):

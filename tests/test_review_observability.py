@@ -13,9 +13,8 @@ from muninn import (
     review_requests,
     store,
 )
-from muninn.review_models import ReviewContext
 from tests.ingest_support import TID
-from tests.policy_patch import reserve_call
+from tests.policy_patch import ReviewContext, reserve_call
 from tests.test_obs import ReviewReceiptCase
 
 SECRET = "private-result-and-exception-canary"
@@ -56,19 +55,19 @@ class ReviewObservabilityTests(ReviewReceiptCase):
         self.transaction(lambda: reserve_call(self.conn, context, 13.0))
         return attempt.id
 
-    def test_prompt_limit_log_preserves_only_finite_failure(self) -> None:
+    def test_failure_log_preserves_only_finite_failure(self) -> None:
         self.assertTrue(
             obs.log_call(
                 self.home,
                 {
                     "event": "review_attempt_failed",
-                    "error_code": "prompt_limit",
+                    "error_code": "evidence_limit",
                     "correction_baseline": SECRET,
                 },
             )
         )
         line = (self.home / "calls.jsonl").read_text().splitlines()[-1]
-        self.assertEqual(json.loads(line)["error_code"], "prompt_limit")
+        self.assertEqual(json.loads(line)["error_code"], "evidence_limit")
         self.assertNotIn(SECRET, line)
         self.assertNotIn("correction_baseline", line)
 
@@ -258,14 +257,14 @@ class ReviewObservabilityTests(ReviewReceiptCase):
         )
         self.transaction(
             lambda: review_requests.fail_attempt(
-                self.conn, attempt.id, "auth", 13.0
+                self.conn, attempt.id, "config", 13.0
             )
         )
         self.transaction(
             lambda: review_requests.cancel_request(self.conn, second.id, 14.0)
         )
         self.assertEqual(self.snapshot()["completed_records"], 0)
-        self.assertIs(self.checks()["review_auth"]["ok"], False)
+        self.assertIs(self.checks()["review_config"]["ok"], False)
         self.conn.execute(
             "UPDATE review_attempt SET usage_json=?",
             (json.dumps({"error": SECRET}),),

@@ -5,6 +5,7 @@
 Accepted by the owner on 2026-11-15. Revised and accepted 2026-11-16 (full-message proof,
 2,000-byte agent-path cap). It changes the rule ADR 0017:79-80 keeps and supersedes
 ADR 0018 :156-176, :192-200; the rest of ADR 0018 stays (section 4).
+Section 5 changed with the owner's approval on 2026-11-25.
 Installation and live verification stay different checks.
 
 ## Context
@@ -77,20 +78,18 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
 | Replay (:313) | `intent_key` UNIQUE (verified, store_decision_schema.py:44) + one reply, one decision |
 | Negated or conditional reply (:194-195) | **not by code**: the agent judges meaning (risk) |
 
-### 5. Who sees what, and size (changed 16 Nov)
-- Owner views show the model text beside the proof: `know list`, `know show`,
-  `know decision show`, `know decision status` (verified, muninn/cli_parser.py:206-240).
-- Agent and model paths show only the proof: hook recall (verified, muninn/hook.py:338),
-  `know context` (verified, muninn/cli_know.py:94), `know search`, review model input
-  (verified, review_rounds.py:255).
-- Size: a proof is one or two full messages, each up to 64 KiB (verified, `TEXT_LIMIT`,
-  muninn/event_model.py:37). Context is capped at 12,000 bytes (verified,
-  muninn/review_models.py:185; tools/default_codex_policy.json:11). `knowledge_context`
-  stops at its limit and sets `truncated` (verified, muninn/hook.py:338-350). One long
-  assistant proposal can fill recall and push other memories out (inferred).
-- Proposed cap (owner question): in agent paths, a proof over 2,000 bytes is not cut; the
-  agent gets the memory id and "proof too long: run `muninn know show K_x`". No partial
-  proof, so no lost condition (inferred). Owner views always show the full proof.
+### 5. Who sees what (changed 25 Nov, approved by the owner on 2026-11-25)
+- Agent and model paths show the stored text, which for learned knowledge is one clean
+  sentence that the model wrote: session start, `know context`, `know context --page`,
+  `know search`, the knowledge in `search`, and recall.
+- The full owner message is on request only: `muninn know show --proof K_ID`.
+- `know list`, `know show` and the decision views keep their proofs beside the text.
+- The learner keeps an item only when its quote is in the cited message and that message
+  is a direct owner message (section 1). Code does not compare the sentence with the
+  message.
+- The 2,000-byte cap on proofs in agent paths has no use now, because agents get no proof.
+- This replaces the 2026-11-16 rule that agent paths show only the proof. The "Open
+  question" and the "Agent paths" implementation note below record that earlier rule.
 
 ### 6. Versions and digests (changed 16 Nov)
 - Result schema digest: no change versus main; no new field (verified, main
@@ -121,7 +120,7 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
 
 - Plain-speech and agreement decisions are learned. Lists and conditions stay whole,
   because the proof is the full message. Approvals need no fixed sentence.
-- Agents get the owner's and the assistant's real words, not the model's text.
+- Agents get the model's clean sentence; the real words are on request (section 5).
 - Stored knowledge keeps its authority (verified, knowledge_read.py:239-244).
 - Accepted risks (owner, 2026-11-15):
   - The agent can read an unclear reply ("ok wait") as approval (both paths).

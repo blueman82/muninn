@@ -35,6 +35,8 @@ from muninn.review_settings import POLICY
 from muninn.review_state import selection
 
 _RETRYABLE = frozenset({"deadline", "unavailable", "rejected_revision"})
+# The wait after the first temporary failures; later ones wait this last one.
+_HOURLY = 3600.0
 
 
 def enqueue_review(
@@ -127,9 +129,10 @@ def claim_or_refuse_attempt(
     conn: sqlite3.Connection,
     request_id: RequestId,
     now: float,
+    ready_at: float | None = None,
 ) -> AttemptView | RequestView:
     """Claim ready work or durably refuse its unavailable source evidence."""
-    return _claim_or_refuse(conn, request_id, now)
+    return _claim_or_refuse(conn, request_id, now, ready_at)
 
 
 def claim_proposal(
@@ -192,7 +195,7 @@ def fail_attempt(
     error_code: str,
     now: float,
 ) -> RequestView:
-    """Record finite failure codes and allow only bounded transient retries."""
+    """Record finite failure codes and retry the temporary ones."""
     require_transaction(conn, now)
     if error_code not in CODES:
         raise ValueError("invalid_error_code")
@@ -205,22 +208,71 @@ def fail_attempt(
         "UPDATE review_attempt SET error_code=? WHERE id=?",
         (error_code, attempt_id),
     )
-    _retry_state(conn, row, error_code in _RETRYABLE, now)
+    _retry_state(conn, row, error_code, now)
     return request_view(request_row(conn, attempt.request_id))
 
 
-def _retry_state(
-    conn: sqlite3.Connection, row: sqlite3.Row, permitted: bool, now: float
-) -> None:
-    """Apply the stored finite retry schedule without changing its policy."""
-    count: int = conn.execute(
-        "SELECT count(*) FROM review_attempt WHERE request_id=?", (row["id"],)
+def _count(conn: sqlite3.Connection, sql: str, *args: object) -> int:
+    """Count the attempts that a query selects."""
+    return conn.execute(
+        "SELECT count(*) FROM review_attempt a WHERE " + sql, args
     ).fetchone()[0]
-    retry_at: float | None = (
-        now + POLICY.retry_backoff_seconds[count - 1]
-        if permitted and 0 < count < POLICY.max_attempts
-        else None
-    )
+
+
+def _wait(
+    conn: sqlite3.Connection, row: sqlite3.Row, code: str
+) -> float | None:
+    """Give the seconds before the next attempt, or None to fail.
+
+    A learner request fails for time-outs only, at the last permitted one
+    under the current policy. A missing or failed program waits with no
+    end, and a stopped run runs again. A decision application keeps its
+    bounded schedule.
+
+    Args:
+        conn: Caller-owned transaction.
+        row: The request.
+        code: Failure code, or ``abandoned``.
+
+    Returns:
+        The wait in seconds, or None.
+    """
+    backoff = POLICY.retry_backoff_seconds
+    if row["candidate_id"] is not None:
+        count = _count(conn, "request_id=?", row["id"])
+        permitted = code == "abandoned" or code in _RETRYABLE
+        return (
+            backoff[count - 1]
+            if permitted and 0 < count < POLICY.max_attempts
+            else None
+        )
+    if code == "abandoned":
+        return backoff[0]
+    if code == "deadline":
+        count = _count(
+            conn,
+            "a.request_id=? AND a.error_code='deadline' AND EXISTS("
+            "SELECT 1 FROM review_call c WHERE c.attempt_id=a.id "
+            "AND c.policy_digest=?)",
+            row["id"],
+            digest(POLICY),
+        )
+        if count >= POLICY.max_attempts:
+            return None
+        return backoff[max(count, 1) - 1]
+    if code not in _RETRYABLE:
+        return None
+    count = _count(conn, "request_id=? AND error_code=?", row["id"], code)
+    waits = (*backoff, _HOURLY)
+    return waits[min(max(count, 1), len(waits)) - 1]
+
+
+def _retry_state(
+    conn: sqlite3.Connection, row: sqlite3.Row, code: str, now: float
+) -> None:
+    """Set the request to wait for its next attempt, or to fail."""
+    wait = _wait(conn, row, code)
+    retry_at = None if wait is None else now + wait
     conn.execute(
         "UPDATE review_request SET "
         "state=?,retry_at=?,current_attempt_id=NULL WHERE id=?",
@@ -244,6 +296,6 @@ def recover_attempts(
     for row in rows:
         _fence(conn, row, "abandoned", now)
         if row["state"] != "cancelled":
-            _retry_state(conn, row, True, now)
+            _retry_state(conn, row, "abandoned", now)
             recovered.append(row["id"])
     return tuple(recovered)
