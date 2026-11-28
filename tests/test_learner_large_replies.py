@@ -9,7 +9,7 @@ from tests.test_classify import reply, user_msg
 
 
 class LargeReplyTests(LearnerRunCase):
-    """Each cited reply fits the commit when its part was admitted."""
+    """The commit holds each cited reply of an admitted part."""
 
     def test_items_with_large_context_replies_are_saved(self) -> None:
         records: list[dict[str, Any]] = []

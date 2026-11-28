@@ -97,7 +97,8 @@ def admit_owners(
         The owner messages by their REF, in transcript order.
 
     Raises:
-        ValueError: If the part cannot be read or holds erased content.
+        ValueError: If Muninn cannot read the part, or the part holds
+            erased content.
     """
     # The part passed the read limit. This reads the same lines again.
     found = initial_evidence(home, view.window, MAX_SCAN_BYTES).excerpts

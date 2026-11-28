@@ -1,4 +1,4 @@
-"""Check recorded causes and that no error text is kept."""
+"""Check recorded causes and that no record keeps error text."""
 
 from __future__ import annotations
 

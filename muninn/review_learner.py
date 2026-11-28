@@ -80,7 +80,7 @@ def _code(error: ValueError | OSError) -> str:
 
 
 def _fail(conn: sqlite3.Connection, job: _Job, code: str) -> None:
-    """Record a failure unless the attempt was already fenced."""
+    """Record a failure unless the store already fenced the attempt."""
     try:
         fail_attempt(conn, job.attempt_id, code, job.ended)
     except ValueError as exc:

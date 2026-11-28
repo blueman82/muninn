@@ -7,7 +7,7 @@ from tests.test_classify import reply, turn_context, user_msg
 
 
 class ReplyProjectTests(LearnerRunCase):
-    """The other items of the same answer are still saved."""
+    """Muninn still saves the other items of the same answer."""
 
     def test_reply_of_a_different_project_refuses_its_item_only(self) -> None:
         other = self.tmp / "other"
