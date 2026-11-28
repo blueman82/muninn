@@ -22,7 +22,8 @@ IDs use `K_` plus 32 lowercase hexadecimal characters.
 Muninn rejects numeric aliases.
 List/search report `knowledge: [KnowledgeView, ...]`; list also reports `proofs` by knowledge ID.
 Show reports one view with UUID, revision, `state`, body, `origin`, expiry and retraction metadata, and `evidence_sources`.
-`--proof` reports only `id`, `revision` and the full `proof`, with no claim text.
+`--proof` reports only `id`, `revision` and the full `proof` (the full owner messages), with no stored text.
+Use it when you need the owner's own words.
 
 Find the `E_` ID in `evidence_sources[].evidence_id` and open its `ref`.
 Compare the opened original's hash with `line_sha256`.
@@ -74,8 +75,10 @@ Record an owner decision or preference only when attributable owner `evidence` a
 Cite the full owner message by its evidence ID; a partial span gives no owner support.
 For an agreement reply such as `yes`, also cite the final assistant reply directly before it.
 Write the decision in plain words in the claim text. Muninn does not check that text.
-The proof is the full cited messages. Context, search, and recall show the proof, not the claim text; a proof over 2,000 bytes becomes `proof too long: run muninn know show --proof K_ID`, and a missing proof becomes `proof unavailable: run muninn know show --proof K_ID`. A search preview or recall line with less room than the proof gets the `proof too long` line, never part of the proof. Knowledge saved through an owner approval of a displayed proposal shows the approved text.
-List and show print the full proof (`proofs`, `proof`) beside the claim text.
+The proof is the full cited messages.
+Session start, `know context`, `know context --page`, `know search`, search previews and recall show the stored text, which for learned knowledge is one sentence that the model wrote.
+They do not show the full owner message; get it with `muninn know show --proof K_ID`.
+List and show print the full proof (`proofs`, `proof`) beside the stored text.
 
 `know add`, `know check`, previous tags/confidence/contradiction/loop flags, and ID coercion have no active interface.
 While learning is off, learning requests refuse with `review_policy_required`. Run `muninn learn on` first.

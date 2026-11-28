@@ -34,11 +34,19 @@ An unreadable or invalid file counts as off.
 One constant review policy applies.
 `docs/REFERENCE.md` lists its limits.
 
+## Runs
+
+For each part of a session with an owner message, the poller starts one headless run of the provider.
+The run reads with `muninn session`, `open`, `search` and `quote-check` and returns knowledge items.
+Muninn checks each item and saves a kept one as a note. The model writes nothing.
+`docs/REFERENCE.md`, section "Learning runs", has the checks, the guard and the known risk.
+
 ## Requests
 
-`request` queues one bounded review for one indexed session.
+`request` queues the uncompleted lines of one indexed session, as one request for each part.
+It reports the first request.
 `REF` is an indexed `provider:thread_id` or an unambiguous session root.
-`--task` binds the request to one task in the source project.
+`--task` binds them to one task in the source project.
 `R_ID` is `R_` plus 32 lowercase hexadecimal characters.
 
 `list` reports `requests`.
