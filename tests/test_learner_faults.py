@@ -248,7 +248,7 @@ class LockTests(LearnerRunCase):
         self.assertEqual(code, 0, out)
         self.set_plan(hold_lock=False)
         learner.tick(time.time())
-        self.assertEqual(self.sentences(), [SENTENCE])
+        self.assertEqual(self.stored(), [SENTENCE])
 
     def test_failure_is_written_when_the_lock_is_free(self) -> None:
         self.set_plan(hold_lock=True, mode="fail")

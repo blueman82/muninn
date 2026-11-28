@@ -316,3 +316,11 @@ class LearnerRunCase(CliCase):
     def sentences(self) -> list[str]:
         """Return the stored note texts, sorted."""
         return sorted(view["body"]["content"] for view in self.known())
+
+    def stored(self) -> list[str]:
+        """Return the note texts in the store, also those an erase hides."""
+        rows = self.conn.execute(
+            "SELECT json_extract(content_json,'$.content') "
+            "FROM knowledge_version ORDER BY 1"
+        )
+        return [row[0] for row in rows]

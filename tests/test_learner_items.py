@@ -118,13 +118,13 @@ class KeptItemTests(LearnerRunCase):
         self.second_part(erase=ref(4))
         self.drain()
         self.assertEqual((self.tmp / "erased.txt").read_text(), "0")
-        self.assertEqual(self.sentences(), ["Use zebra storage."])
+        self.assertEqual(self.stored(), ["Use zebra storage."])
 
     def test_erase_of_an_uncited_part_line_drops_the_answer(self) -> None:
         self.second_part(erase=ref(5))
         self.drain()
         self.assertEqual((self.tmp / "erased.txt").read_text(), "0")
-        self.assertEqual(self.sentences(), ["Use zebra storage."])
+        self.assertEqual(self.stored(), ["Use zebra storage."])
 
     def test_message_of_another_session_is_refused(self) -> None:
         self.write(
