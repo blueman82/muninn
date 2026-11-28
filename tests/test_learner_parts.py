@@ -20,7 +20,7 @@ class PartTests(LearnerRunCase):
     """Long and new sessions are split, never cut."""
 
     def given(self) -> Counter[str]:
-        """Count in how many runs each ref was named."""
+        """Count the runs that name each ref."""
         return Counter(name for run in self.runs() for name in self.refs(run))
 
     def test_many_owner_messages_make_several_parts(self) -> None:

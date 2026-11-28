@@ -229,7 +229,7 @@ class LearnerRunCase(CliCase):
         self.set_plan()
 
     def find(self, path: Path) -> str | None:
-        """Stand in for the executable lookup; never a real program."""
+        """Stand in for the executable lookup. Never find a real program."""
         return str(path) if self.present else None
 
     def set_plan(self, **changes: Any) -> None:

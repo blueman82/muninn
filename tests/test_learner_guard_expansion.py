@@ -22,6 +22,7 @@ class ExpansionTests(unittest.TestCase):
 
     def test_unquoted_expansion_is_refused(self) -> None:
         for arguments in (
+            "search why?",
             "open x /etc/*",
             "open x /etc/host?",
             "open x /etc/[a-z]hosts",

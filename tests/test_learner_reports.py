@@ -139,7 +139,7 @@ class LeftoverTests(unittest.TestCase):
 
 
 class DecisionRecordTests(unittest.TestCase):
-    """The approved change to ADR 0022 is recorded."""
+    """The decision record gives the approved change to ADR 0022."""
 
     def test_record_and_its_row_give_the_approved_change(self) -> None:
         adr = (DOCS / "adr" / "0022-provenance-trust.md").read_text("utf-8")

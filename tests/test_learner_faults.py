@@ -126,7 +126,7 @@ class StopCase(LearnerRunCase):
     """Stop serve while a model program hangs."""
 
     def stopped_run(self) -> list[int]:
-        """Stop serve during a run; return the model and child pids."""
+        """Stop serve during a run. Return the model and child pids."""
         self.set_plan(mode="hang")
         self.queue(OWNER, "ok")
         serve = subprocess.Popen(
