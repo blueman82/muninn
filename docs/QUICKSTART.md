@@ -195,7 +195,7 @@ muninn learn list
 ```
 
 Current knowledge uses `K_` UUID IDs and explicit revisions.
-Context contains current applicable notes with source proof and a guide index.
+Context contains current applicable notes with their stored sentences and a guide index. Get the full owner message with `muninn know show --proof K_ID`.
 It does not include withheld, expired, superseded, retracted, erased or unsupported guidance.
 Open guides with `muninn know show K_ID`, then open cited source records before using them.
 

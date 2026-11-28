@@ -12,9 +12,9 @@ from muninn import (
     review_requests,
     store,
 )
-from muninn.review_models import AttemptView, ReviewContext
+from muninn.review_models import AttemptView
 from tests.ingest_support import TID, line
-from tests.policy_patch import reserve_call, use_policy
+from tests.policy_patch import ReviewContext, reserve_call, use_policy
 from tests.test_review_commit import CommitCase
 
 

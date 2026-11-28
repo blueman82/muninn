@@ -5,7 +5,6 @@ from __future__ import annotations
 import sqlite3
 import time
 from argparse import Namespace
-from functools import partial
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -28,7 +27,7 @@ from muninn.hook_frame import BLOCK_LIMIT
 from muninn.hook_start import render_page
 from muninn.hook_status import scope_label
 from muninn.knowledge_models import KnowledgeView
-from muninn.knowledge_proof import owner_proofs, proof_view
+from muninn.knowledge_proof import owner_proofs
 from muninn.query.answers import event_ref
 from muninn.review_models import ProposalInput
 from muninn.review_settings import POLICY
@@ -54,7 +53,7 @@ def _views(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
     out: Out = {
         "knowledge": [view.model_dump(mode="json") for view in ordered]
     }
-    # Search is an agent path; only the owner's list shows the full proof.
+    # Search is an agent path; only the list shows the full proofs.
     if a.know_cmd == "list":
         out["proofs"] = {
             view.id: proof
@@ -96,7 +95,7 @@ def _read(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
         return _views(conn, a, env)
     if a.know_cmd == "show":
         view = knowledge_read.show_knowledge(conn, a.kid, a.revision)
-        # Agents are sent here for a long proof, so no model text.
+        # The proof alone: the full owner messages, no stored text.
         if a.proof:
             return {
                 "id": view.id,
@@ -137,7 +136,7 @@ def _page(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
     if project is None:
         raise ValueError("scope_unavailable")
     context = knowledge_push.knowledge_context(
-        conn, project, None, time.time(), proofs=False
+        conn, project, None, time.time()
     )
     codex = a.provider == "codex"
     return {
@@ -147,7 +146,6 @@ def _page(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
             a.page,
             limit=CODEX_BLOCK_LIMIT if codex else BLOCK_LIMIT,
             flag=" --provider codex" if codex else "",
-            show=partial(proof_view, conn),
         )
     }
 

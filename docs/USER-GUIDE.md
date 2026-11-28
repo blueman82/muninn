@@ -34,14 +34,14 @@ To see the memories of all your projects, add `--all-projects` to the command in
 
 ## Turn learning on
 
-Learning lets Muninn read your finished chats and write memories from them. Muninn sends parts of your chats to the Claude program to do this. You need a Mac, and the `claude` program must be signed in. If it is not, learning stays off.
+Learning lets Muninn read your finished chats and write memories from them. For each new part of a chat, Muninn starts the Claude program, and that program reads the chat with Muninn commands. What it reads goes to the model provider. You need a Mac, and the `claude` program must be signed in. If it is not, learning stays off.
 
 To turn learning on, do these steps:
 
 1. Run `muninn learn on`.
 2. Run `muninn learn list` to see your learning tasks.
 
-Muninn learns only from chats that start after you turn learning on. New memories appear in `muninn know list`. If a learning task stops, see [Fix a problem](#fix-a-problem).
+Muninn learns only from chats that start after you turn learning on. New memories appear in `muninn know list`. Each one is a short clean sentence. To see your own words behind it, run `muninn know show --proof K_ID`. If a learning task stops, see [Fix a problem](#fix-a-problem).
 
 To stop learning, run `muninn learn off`. Your memories stay. The file `learning.json` in the Muninn data folder holds the setting, the provider and the model.
 
@@ -76,7 +76,7 @@ To see the code of a task, do these steps:
 `evidence_limit`
 
 - **What you see:** a learning task shows the code `evidence_limit`. Muninn can also write this code in its log when it skips a part of a chat.
-- **What caused it:** a part of your chat was larger than the read limit of Muninn. Now Muninn makes each task small enough to read, or it skips a part that is too large.
+- **What caused it:** a part of your chat was larger than the read limit of Muninn. Now Muninn makes each task small enough to read, or it skips one record that is too large.
 - **What happens if you do nothing:** no problem occurs. Muninn learns from the other parts of the chat. A task that stopped with this code before an upgrade stays stopped.
 - **How to repair it:** you do not have to do anything.
 - **Steps:** none.
@@ -88,7 +88,7 @@ To see the code of a task, do these steps:
 
 - **What you see:** a learning task or a log line shows the code `evidence_byte_limit`, `evidence_record_limit`, `evidence_work_limit` or `evidence_selection_limit`.
 - **What caused it:** a part of your chat was larger than one of the read limits of Muninn. The four limits count bytes, lines, database work and selected text. The code names the limit.
-- **What happens if you do nothing:** no problem occurs. Muninn cuts a large part to fit, or it skips that part one time. If a task stops with one of these codes, Muninn does not learn from that part only. Muninn learns from the other parts of the chat.
+- **What happens if you do nothing:** no problem occurs. Muninn splits a large part to fit, or it skips a record that is too large one time. If a task stops with one of these codes, Muninn does not learn from that part only. Muninn learns from the other parts of the chat.
 - **How to repair it:** you do not have to do anything.
 - **Steps:** none.
 - **Result:** Muninn continues to learn from your chats.
@@ -99,7 +99,7 @@ To see the code of a task, do these steps:
 
 - **What you see:** a learning task stopped with the code `deadline`, `unavailable` or `rejected_revision`.
 - **What caused it:** for `deadline`, the task used more time than its limit. For `unavailable`, the Claude program did not finish the task. For `rejected_revision`, your memories changed while the task ran.
-- **What happens if you do nothing:** Muninn tries the task again by itself. After its last try, Muninn stops the task. Muninn then does not learn from that part of the chat. Other tasks continue.
+- **What happens if you do nothing:** Muninn tries the task again by itself. For `unavailable` and `rejected_revision`, it goes on, after one hour at the most. After the third time-out, Muninn stops the task. Muninn then does not learn from that part of the chat. Other tasks continue.
 - **How to repair it:** start the stopped task again by hand.
 - **Steps:**
   1. Run `muninn learn list --state failed`, and write down the ID of the task.
@@ -135,12 +135,12 @@ To see the code of a task, do these steps:
 
 ### Get help when learning shows a code
 
-`auth`, `config` and any other code that no entry names
+`config` and any other code that no entry names
 
 - **What you see:** a learning task stopped with a code that no other entry names.
-- **What caused it:** Muninn found a problem that this guide does not cover. For `auth`, the `claude` program is not signed in.
+- **What caused it:** Muninn found a problem that this guide does not cover.
 - **What happens if you do nothing:** Muninn does not learn from that part of the chat. Other tasks continue.
-- **How to repair it:** read the explanation of the task. For `auth`, sign in to the `claude` program, and then start the task again.
+- **How to repair it:** read the explanation of the task.
 - **Steps:**
   1. Run `muninn learn explain R_ID --human`, with the ID of the task.
   2. Run `muninn doctor --pretty`, and read the output.

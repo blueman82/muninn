@@ -21,10 +21,10 @@ from muninn.obs_log import log_call
 from muninn.review_evidence_models import CursorOriginal, SourceRef
 from muninn.review_models import ReviewPolicy
 from muninn.review_originals import originals, reread
-from muninn.review_progress import reconciliation_windows, source_row
+from muninn.review_parts import Admission, admit_parts
+from muninn.review_progress import pending_interval, source_row
 from muninn.review_read_budget import ReadBudget, uncharged
 from muninn.review_settings import POLICY
-from muninn.review_window_fit import admit_window
 
 _EVENTS = {
     "session-start": "SessionStart",
@@ -292,21 +292,22 @@ def _persist(
         conn, provider, data, ReadBudget(policy.max_input_bytes)
     )
     now = time.time()
-    ids: list[RequestId] = []
-    for window, scope in reconciliation_windows(
+    found = pending_interval(
         conn,
         policy,
         now,
         source,
         budget=ReadBudget(policy.max_input_bytes),
-        free_boundary=True,
-    ):
-        request = admit_window(
-            conn, source, window, scope, policy, "hook", now
+    )
+    if found is None:
+        return ()
+    return tuple(
+        request.id
+        for request in admit_parts(
+            Admission(conn, source, policy, "hook", now), *found
         )
-        if request is not None and request.state != "cancelled":
-            ids.append(request.id)
-    return tuple(ids)
+        if request.state != "cancelled"
+    )
 
 
 def capture_boundary(
@@ -385,8 +386,9 @@ def capture_event(
         return
     home = store.data_home(env)
     try:
+        # Learning off is the owner's choice, so nothing is recorded.
         if not review_settings.load(home).enabled:
-            raise ValueError("review_policy_required")
+            return
         result = capture_boundary(
             home,
             cast(Provider, provider),

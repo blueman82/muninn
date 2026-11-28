@@ -17,11 +17,10 @@ from muninn import (
     review_progress,
     review_requests,
 )
-from muninn.review_models import ReviewContext
 from tests.cli_support import CliCase, fake_run
 from tests.hook_support import HookCase
 from tests.ingest_support import IngestCase, primary
-from tests.policy_patch import reserve_call
+from tests.policy_patch import ReviewContext, reserve_call
 from tests.test_obs import ReviewReceiptCase
 
 ERR_NOTE = "muninn: the last pass stopped with"
@@ -183,7 +182,7 @@ class ReviewHistoricalGapTests(ReviewReceiptCase):
                         review_requests.fail_attempt,
                         self.conn,
                         attempt.id,
-                        "auth",
+                        "config",
                         13.0,
                     )
                 )

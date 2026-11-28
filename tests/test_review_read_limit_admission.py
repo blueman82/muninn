@@ -1,13 +1,14 @@
-"""Check that a read limit cuts or skips a window and never stops learning.
+"""Check that a read limit splits or skips a part and never stops learning.
 
 Fixtures are made-up Codex rollouts under a 64 KiB read limit. A live
 capture or a catch-up pass must admit each window that fits the safe limit
-of `review_split`, cut or skip each part that does not fit with one
-content-free log record, and never stop with a read-limit code.
+of `review_parts`, split a larger interval, skip a record that cannot fit
+with one content-free log record, and never stop with a read-limit code.
 """
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 from typing import cast
@@ -19,9 +20,9 @@ from muninn import (
     review_progress,
     review_read_budget,
 )
+from muninn.review_parts import MAX_LINES, safe_limit
 from muninn.review_read_budget import EVIDENCE_LIMIT_CODES, ReadBudget
 from muninn.review_request_views import request_view
-from muninn.review_split import MAX_LINES, safe_limit
 from tests.classify_support import custom_call
 from tests.ingest_support import TID, Record, line
 from tests.policy_patch import use_policy
@@ -281,7 +282,7 @@ class LimitCase(RequestCase):
 
 
 class CaptureReadLimitTests(LimitCase):
-    """A live capture admits, cuts or skips each window of one chat."""
+    """A live capture admits, splits or skips each part of one chat."""
 
     def test_long_chat_admits_every_window_with_its_own_budget(self) -> None:
         """A sum above the limit does not stop a capture of small windows."""
@@ -295,14 +296,18 @@ class CaptureReadLimitTests(LimitCase):
         self.assert_fits()
         self.assert_clean()
 
-    def test_large_tool_run_is_cut_before_its_reply(self) -> None:
-        """Leading tool lines are cut so that the reply window fits."""
+    def test_large_tool_run_is_split_and_loses_no_line(self) -> None:
+        """A long tool run before a reply goes into several parts."""
         self.load(tool_run_chat())
         self.assertGreater(self.size(3, 11), SAFE)
         result = self.capture()
         self.assertTrue(result.accepted, result.code)
         self.assertEqual(self.covered(), sorted(self.candidates()))
-        self.assertGreaterEqual(len(self.skipped()), 1)
+        self.assertEqual(self.skipped(), [])
+        windows = self.windows()
+        self.assertGreater(len(windows), 1)
+        for before, after in itertools.pairwise(windows):
+            self.assertEqual(after[0], before[1] + 1)
         self.assert_fits()
         self.assert_clean()
 
@@ -370,7 +375,7 @@ class CatchupReadLimitTests(LimitCase):
     """Catch-up cuts or skips a window once and then goes on."""
 
     def test_cut_and_skip_then_no_repeat(self) -> None:
-        """Catch-up cuts, skips, learns the rest and then stays quiet."""
+        """Catch-up splits, skips, learns the rest and then stays quiet."""
         records = tool_run_chat()
         records[-1] = reply(12, MARK + "y" * 30_000)
         records += [user_msg(13, "q three"), reply(14, "a three")]
@@ -378,7 +383,7 @@ class CatchupReadLimitTests(LimitCase):
         self.assertGreater(self.size(13, 13), SAFE)
         self.settle()
         self.assertEqual(self.covered(), [2, 11, 12, 14, 15])
-        self.assertGreaterEqual(len(self.skipped()), 2)
+        self.assertEqual(len(self.skipped()), 1)
         examined = self.conn.execute(
             "SELECT max(examined_line,eligible_line) FROM review_source"
         ).fetchone()[0]

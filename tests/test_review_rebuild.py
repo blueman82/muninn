@@ -13,10 +13,9 @@ from install import current_store, cutover
 from install.context import Ctx, StepFailedError
 from install.record import Record
 from muninn import store
-from muninn.review_models import ReviewContext
 from tests.home_support import initialize, interrupt_erasure
 from tests.installer_support import World
-from tests.policy_patch import reserve_call
+from tests.policy_patch import ReviewContext, reserve_call
 from tests.test_review_commit import CommitCase
 
 

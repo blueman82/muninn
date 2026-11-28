@@ -6,7 +6,7 @@ from typing import Any
 from unittest import mock
 
 from muninn import review_binding, review_evidence
-from muninn.review_candidates import ProposalRejectedError
+from muninn.review_candidates import CommitRejectedError
 from muninn.review_evidence_models import EvidenceLocator, EvidenceSelector
 from muninn.review_models import ReviewPolicy
 from muninn.review_read_budget import EvidenceLimitError
@@ -212,14 +212,11 @@ class AgreementTests(BindingCase):
                 "muninn.review_commit.adjacent_gap",
                 side_effect=EvidenceLimitError("evidence_record_limit"),
             ),
-            self.assertRaises(ProposalRejectedError) as caught,
+            self.assertRaises(CommitRejectedError) as caught,
         ):
             self.save(self.result([owner, agreed]))
-        failure = caught.exception
-        self.assertEqual(failure.feedback.index, 1)
-        # The model is told to remove the claim; the record keeps the limit.
-        self.assertEqual(failure.feedback.code, "owner_support")
-        self.assertEqual(failure.code, "evidence_record_limit")
+        # The record keeps the limit, not a wrong owner.
+        self.assertEqual(str(caught.exception), "evidence_record_limit")
         self.assertEqual(
             self.row(
                 "SELECT error_code FROM review_attempt WHERE id=?",
