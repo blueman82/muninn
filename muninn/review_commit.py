@@ -251,7 +251,9 @@ def commit_review(
                 request_view(row).scope,
                 evidence,
                 owner=OwnerSupport(
-                    _pairs(conn, budget),
+                    # The gaps are a second pass over admitted bytes,
+                    # so they must not share the evidence allowance.
+                    _pairs(conn, ReadBudget(policy.max_input_bytes)),
                     fence.owner_evidence_id if fence else None,
                 ),
             )

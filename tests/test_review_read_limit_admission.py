@@ -21,13 +21,23 @@ from muninn import (
     review_read_budget,
 )
 from muninn.review_parts import MAX_LINES, safe_limit
-from muninn.review_read_budget import EVIDENCE_LIMIT_CODES, ReadBudget
+from muninn.review_read_budget import ReadBudget
 from muninn.review_request_views import request_view
 from tests.classify_support import custom_call
 from tests.ingest_support import TID, Record, line
 from tests.policy_patch import use_policy
 from tests.test_classify import codex_meta, reply, user_msg
 from tests.test_review_requests import RequestCase
+
+EVIDENCE_LIMIT_CODES = frozenset(
+    {
+        "evidence_limit",
+        "evidence_byte_limit",
+        "evidence_record_limit",
+        "evidence_work_limit",
+        "evidence_selection_limit",
+    }
+)
 
 LIMIT = 65_536
 SAFE = safe_limit(LIMIT)
