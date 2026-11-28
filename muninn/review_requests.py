@@ -224,10 +224,11 @@ def _wait(
 ) -> float | None:
     """Give the seconds before the next attempt, or None to fail.
 
-    A learner request fails for time-outs only, at the last permitted one
-    under the current policy. A missing or failed program waits with no
-    end, and a stopped run runs again. A decision application keeps its
-    bounded schedule.
+    For a learner request, time-outs fail it only at the last permitted
+    one under the current policy. A missing or failed program and a changed
+    revision wait with no end, and a stopped run runs again. Each other
+    code, such as a bad answer shape, fails it at once. A decision
+    application keeps its bounded schedule.
 
     Args:
         conn: Caller-owned transaction.

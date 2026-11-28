@@ -99,10 +99,10 @@ To see the code of a task, do these steps:
 
 `deadline`, `unavailable` and `rejected_revision`
 
-- **What you see:** a learning task stopped with the code `deadline`, `unavailable` or `rejected_revision`.
+- **What you see:** a learning task stopped with the code `deadline`. Or a task waits with the code `unavailable` or `rejected_revision`.
 - **What caused it:** for `deadline`, the task used more time than its limit. For `unavailable`, the Claude program did not finish the task. For `rejected_revision`, your memories changed while the task ran.
 - **What happens if you do nothing:** Muninn tries the task again by itself. For `unavailable` and `rejected_revision`, it goes on, after one hour at the most. After the third time-out, Muninn stops the task. Muninn then does not learn from that part of the chat. Other tasks continue.
-- **How to repair it:** start the stopped task again by hand.
+- **How to repair it:** start a stopped task again by hand. A task that waits needs no repair.
 - **Steps:**
   1. Run `muninn learn list --state failed`, and write down the ID of the task.
   2. Run `muninn learn retry R_ID`, with your ID.
