@@ -503,6 +503,8 @@ It loads no user setting, MCP server or slash command, and it keeps no session.
 A `PreToolUse` hook lets the four read commands and the answer tool `StructuredOutput` pass.
 It refuses each other tool call.
 It also refuses each command with one of ``; | & $ ` < > ( )`` or a line break.
+It refuses ``* ? [ { ~ ^ #`` outside quotes, and a word that starts with `=`.
+The shell can turn these into names of files.
 The run does not use safe mode, because safe mode turns hooks off.
 
 A Codex run uses `--sandbox read-only`, `--ephemeral` and `--ignore-user-config`.

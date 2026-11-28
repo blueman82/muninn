@@ -130,7 +130,7 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
   - The model can misjudge adversarial text. Its text can differ from the proof; only
     owner views show it, beside the proof.
   - Mitigation: show the proof; `muninn know retract`.
-- (changed 16 Nov) Long proofs use recall bytes (section 5).
+- (changed 25 Nov) Agents get no proofs, so no byte limit for a proof applies (section 5).
 
 ## Test impact
 

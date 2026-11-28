@@ -8,6 +8,7 @@ that only crashes does not refuse, so each failure here ends with code 2.
 from __future__ import annotations
 
 import json
+import re
 import shlex
 import sys
 from typing import Any
@@ -15,6 +16,10 @@ from typing import Any
 READS = ("session", "open", "search", "quote-check")
 # Each can start a second command or reach a file. Quotes do not excuse one.
 _OPERATORS = frozenset(";|&$`<>()\n\r")
+# Text that the shell does not expand: an escape or a quoted span.
+_LITERAL = re.compile(r"""\\.|'[^']*'|"(?:\\.|[^"\\])*\"""")
+# Outside quotes, the shell can turn these into names of files.
+_EXPANSION = re.compile(r"[*?\[{~^#]|(?:^|\s)=")
 
 
 def allowed(call: str, launcher: str) -> bool:
@@ -42,6 +47,7 @@ def allowed(call: str, launcher: str) -> bool:
         not isinstance(command, str)
         or _OPERATORS.intersection(command)
         or len(command.splitlines()) != 1
+        or _EXPANSION.search(_LITERAL.sub("Q", command))
     ):
         return False
     words = shlex.split(command)
@@ -63,8 +69,8 @@ def main(argv: list[str]) -> int:
     except Exception:
         pass
     print(
-        "Only the muninn read commands run here, with no shell operator "
-        "and no line break.",
+        "Only the muninn read commands run here, with no shell operator, "
+        "no line break and no unquoted wildcard.",
         file=sys.stderr,
     )
     return 2

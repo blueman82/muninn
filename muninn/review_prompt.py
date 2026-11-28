@@ -23,6 +23,7 @@ Read the session only with these commands:
 {launcher} quote-check REF "WORDS"
 Replace REF and WORDS. Run one command at a time. A command with one of
 the operators ; | & $ ` < > ( ) or with a line break is refused.
+So is a command with * ? [ {{ ~ ^ # outside quotes.
 
 Open each of these owner messages and read it fully:
 {refs}
