@@ -237,6 +237,8 @@ class RunTests(LearnerRunCase):
         self.assertIn(str(ROOT / "bin" / "muninn"), run["prompt"])
         for command in ("session", "open", "search", "quote-check"):
             self.assertIn(command, run["prompt"])
+        for word in ("refused", "operators"):
+            self.assertNotIn(word, run["prompt"])
 
     def test_claude_may_run_the_read_commands_only(self) -> None:
         self.queue(OWNER, "I will do that.")
@@ -245,8 +247,6 @@ class RunTests(LearnerRunCase):
         argv = run["argv"]
         launcher = str(ROOT / "bin" / "muninn")
         schema = argv[argv.index("--json-schema") + 1]
-        settings = argv[argv.index("--settings") + 1]
-        self.assertIn("PreToolUse", json.loads(settings)["hooks"])
         allowed = [
             f"Bash({launcher} {command}:*)"
             for command in ("session", "open", "search", "quote-check")
@@ -268,8 +268,6 @@ class RunTests(LearnerRunCase):
                 '{"mcpServers":{}}',
                 "--setting-sources",
                 "",
-                "--settings",
-                settings,
                 "--no-session-persistence",
                 "--disable-slash-commands",
                 "--model",

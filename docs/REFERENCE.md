@@ -503,25 +503,15 @@ The model writes nothing. The learner only adds notes.
 An erase of a line of the part drops the whole answer.
 A stop signal ends a run and its process group. The request runs again.
 
-A Claude run uses `--tools Bash` and allows the four read commands only.
+A Claude run uses `--tools Bash`. `--allowedTools` names the four read commands.
 It loads no user setting, MCP server or slash command, and it keeps no session.
-
-A `PreToolUse` hook lets the four read commands and the answer tool `StructuredOutput` pass.
-It refuses each other tool call.
-It also refuses each command with one of ``; | & $ ` < > ( )`` or a line break.
-It refuses ``* ? [ { ~ ^ #`` outside quotes, and a word that starts with `=`.
-The shell can turn these into names of files.
-The run does not use safe mode, because safe mode turns hooks off.
 
 A Codex run uses `--sandbox read-only`, `--ephemeral` and `--ignore-user-config`.
 Muninn refuses its answer after an MCP, web search or file change event.
 
 **Known risk.** Do not trust transcript text. It can ask a run to read other files.
-A Codex run has no such hook. `read-only` stops writes, but the run can read each file that you can read.
-
-For Claude, the hook and the empty folder are the guard.
-The tests of Muninn use a fake program. They do not prove that your Claude Code calls the hook.
-A managed setting of an organisation can turn off hooks, and then the guard does not run.
+No guard checks the tool calls of a run.
+`read-only` stops writes of a Codex run, but that run can read each file that you can read.
 
 The four read commands read the whole store, also other projects.
 What a run reads goes to the model provider. A part of it can go into a note sentence.
