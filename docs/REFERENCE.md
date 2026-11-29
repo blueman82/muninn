@@ -514,10 +514,16 @@ The shell can turn these into names of files.
 The run does not use safe mode, because safe mode turns hooks off.
 
 A Codex run uses `--sandbox read-only`, `--ephemeral` and `--ignore-user-config`.
+It starts with web search and network access off.
 Muninn refuses its answer after an MCP, web search or file change event.
+It also refuses the answer after a command that is not one of the four read commands.
+Codex reports a command inside its shell. Muninn removes one known shell and checks the rest as above.
 
 **Known risk.** Do not trust transcript text. It can ask a run to read other files.
 A Codex run has no such hook. `read-only` stops writes, but the run can read each file that you can read.
+Muninn checks the commands after the run.
+A refused command has then already run, and its output has reached the model provider.
+The check covers command runs only. It does not cover the reads of tools such as `view_image` and `multi_agent`.
 
 For Claude, the hook and the empty folder are the guard.
 The tests of Muninn use a fake program. They do not prove that your Claude Code calls the hook.

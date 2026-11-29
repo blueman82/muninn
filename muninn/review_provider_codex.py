@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
+import shlex
 from pathlib import Path
 from typing import cast
 
+from muninn import review_guard, review_prompt
 from muninn.review_call import find_program
 from muninn.review_json import canonical_json_value, load_object
 from muninn.review_settings import Settings
@@ -12,6 +15,13 @@ from muninn.review_settings import Settings
 NAME = "codex"
 # Command runs are how the model reads. These reach past the read commands.
 _REFUSED_ITEMS = {"mcp_tool_call", "web_search", "file_change"}
+# Codex reports each command inside the shell that ran it. A shell from
+# another path can be any program, so only these count as a shell.
+_SHELLS = frozenset(
+    folder + name
+    for folder in ("", "/bin/", "/usr/bin/")
+    for name in ("sh", "bash", "zsh")
+) | {"/opt/homebrew/bin/zsh"}
 
 
 def find_executable() -> str | None:
@@ -52,6 +62,10 @@ def argv(
         settings.model,
         "-c",
         "model_reasoning_effort=" + settings.effort,
+        "-c",
+        'web_search="disabled"',
+        "-c",
+        "sandbox_workspace_write.network_access=false",
         "-",
     )
 
@@ -66,6 +80,30 @@ def _events(stdout: bytes) -> list[dict[str, object]]:
             if isinstance(item, dict):
                 items.append(cast(dict[str, object], item))
     return items
+
+
+def _reads(command: object) -> bool:
+    """Tell whether a reported command is one Muninn read command."""
+    if not isinstance(command, str):
+        return False
+    try:
+        words = shlex.split(command)
+        shelled = len(words) == 3 and words[0] in _SHELLS
+        if shelled and words[1] in ("-lc", "-c"):
+            command = words[2]
+        call = {"tool_name": "Bash", "tool_input": {"command": command}}
+        return review_guard.allowed(
+            json.dumps(call), str(review_prompt.LAUNCHER)
+        )
+    except ValueError:
+        return False
+
+
+def _refused(item: dict[str, object]) -> bool:
+    """Tell whether one item drops the whole answer."""
+    if item.get("type") == "command_execution":
+        return not _reads(item.get("command"))
+    return item.get("type") in _REFUSED_ITEMS
 
 
 def _final(items: list[dict[str, object]]) -> bytes:
@@ -90,12 +128,12 @@ def decode(stdout: bytes, limit: int) -> bytes:
     The output of command runs does not count against the limit.
 
     Raises:
-        ValueError: With rejected_validation for a refused tool, else with
-            output_limit or invalid_native_output.
+        ValueError: With rejected_validation for a refused tool or command,
+            else with output_limit or invalid_native_output.
     """
     try:
         items = _events(stdout)
-        refused = any(item.get("type") in _REFUSED_ITEMS for item in items)
+        refused = any(map(_refused, items))
         body = b"" if refused else _final(items)
     except (ValueError, RecursionError, UnicodeError):
         raise ValueError("invalid_native_output") from None

@@ -221,3 +221,18 @@ Owner answer (2026-11-16): accept the 2,000-byte cap for agent paths (hook recal
   know context --page N+1" replaces the
   old omission line; Codex adds `--provider codex`. Page 1 now stops at the first memory
   that does not fit, where the old block skipped it and tried later ones.
+
+## D26: commands of a Codex learning run (2026-11-29)
+
+A Codex learning run reads with shell commands, and no hook can stop one before it runs.
+D26 accepts this risk.
+
+Muninn refuses the whole answer when one command is not a Muninn read command.
+It uses the same check as the Claude hook, after it removes one known shell.
+Codex also starts with web search and network access off.
+
+Remaining risk: the check runs after the run.
+A refused command has then already run, and its output has reached the model provider.
+
+Not verified: the check covers command runs only.
+Reads of tools such as `view_image` and `multi_agent` can escape it. No test proves this.
