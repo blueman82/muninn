@@ -105,7 +105,6 @@ After 50 nonempty blocks, a visible prompt guides Claude/Codex through `muninn r
 Per-prompt recall switch: if `recall.off` exists in the data directory, the UserPromptSubmit hook
 prints `{}` without opening the database. The switch does not affect SessionStart. Default OFF:
 `--fresh` creates it (`--upgrade` never does). To turn it on: `docs/REFERENCE.md`.
-
 With learning on and shown memories, the SessionStart `systemMessage` is one line with counts.
 While learning is off (the default), the learning notice replaces that line.
 
