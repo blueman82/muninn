@@ -521,6 +521,7 @@ Codex reports a command inside its shell. Muninn removes one known shell and che
 
 **Known risk.** Do not trust transcript text. It can ask a run to read other files.
 A Codex run has no such hook. `read-only` stops writes, but the run can read each file that you can read.
+
 Muninn checks the commands after the run.
 A refused command has then already run, and its output has reached the model provider.
 The check covers command runs only. It does not cover the reads of tools such as `view_image` and `multi_agent`.
