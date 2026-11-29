@@ -82,8 +82,8 @@ class Admission:
 def _ends(source: sqlite3.Row, starts: list[int], safe: int) -> list[int]:
     """Find where each record ends, reading at most one byte past ``safe``.
 
-    The next indexed offset would add the unindexed records between. A file
-    that cannot be read gives empty records, and admission names the cause.
+    The next indexed offset would add the unindexed records between. If the
+    read fails, each record is empty, and admission names the cause.
 
     Args:
         source: Source of the records.
@@ -116,7 +116,7 @@ def _head(
         conn: Open store.
         source: Source of the line.
         first: Physical line.
-        fallback: Offset to give when the file cannot be read.
+        fallback: Offset to give when the read of the file fails.
 
     Returns:
         The offset where line ``first`` starts.
