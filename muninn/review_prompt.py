@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import shlex
 from collections.abc import Sequence
 from pathlib import Path
@@ -10,6 +11,11 @@ from pathlib import Path
 from muninn.knowledge_models import Kind, StrictModel
 
 LAUNCHER = Path(__file__).resolve().parent.parent / "bin" / "muninn"
+
+# Ids come from transcript files and enter the instructions and commands.
+_ID = r"[A-Za-z0-9][A-Za-z0-9._-]*"
+_SESSION = re.compile(_ID)
+_REF = re.compile(rf"(?:claude|codex|cursor):{_ID}:[0-9]+\.[0-9]+")
 
 _INSTRUCTIONS = """\
 You learn durable project knowledge from one part of a recorded session.
@@ -69,7 +75,12 @@ def build(session: str, refs: Sequence[str]) -> bytes:
 
     Returns:
         The bytes for standard input.
+
+    Raises:
+        ValueError: If a session id or a thread id is not a plain id.
     """
+    if not _SESSION.fullmatch(session) or not all(map(_REF.fullmatch, refs)):
+        raise ValueError("rejected_validation")
     launcher = shlex.quote(str(LAUNCHER))
     return _INSTRUCTIONS.format(
         session=session,

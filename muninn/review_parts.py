@@ -61,8 +61,8 @@ class _Line:
 class Admission:
     """Hold what each part of one admission shares.
 
-    ``skip_denied`` passes over a part with a refused scope, an erased line
-    or a line that did not parse, and goes on with the later parts.
+    ``skip_denied`` passes over a refused part and goes on with later parts.
+    The causes are a refused scope, an erased line or a parse failure.
     """
 
     conn: sqlite3.Connection

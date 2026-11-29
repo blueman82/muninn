@@ -27,7 +27,7 @@ class BrokenLineTests(LimitCase):
         self.run_ingest(full=True)
 
     def test_message_after_a_broken_line_is_learned(self) -> None:
-        """Only the broken line is skipped, with one log record."""
+        """Catch-up skips only the broken line and writes one log record."""
         self.chat(b"{broken\n")
         self.settle()
         self.assertEqual(self.covered(), sorted(self.candidates()))

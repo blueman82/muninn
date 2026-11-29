@@ -111,8 +111,9 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
 2. Check the owner line and the display or agreement line against the indexed `event`
    table: same `source_id`, `line`, `line_sha256`, and `kind` `prompt` or `reply` (columns
    verified, muninn/store_schema.py:104-114). Fork and replay copies cannot back a decision.
-3. Tests (changed 25 Nov): agent-facing CLI and hook output show the stored text, not the
-   full owner message (section 5); a `<muninn-recall` marker test; Claude Code shape adjacency tests (scratch test:
+3. Tests (changed 25 Nov). Agent-facing CLI and hook output show the stored text.
+   They do not show the full owner message (section 5). Add a `<muninn-recall` marker test.
+   Add Claude Code shape adjacency tests (scratch test:
    /private/tmp/claude-501/-Users-harrison-Github-muninn/3bd7a8e6-2667-4302-9786-2e2d3177597f/scratchpad/claude_adj_test.py).
 4. Document: in-flight learning requests and pre-upgrade staged candidates fail once after
    the upgrade, then work normally. Pre-upgrade decision displays must be shown again.
@@ -215,8 +216,8 @@ Owner answer (2026-11-16): accept the 2,000-byte cap for agent paths (hook recal
 - Pages: every eligible memory in that order is split into consecutive pages that fit
   the provider's start-block limit (Claude and Cursor 4,000 bytes, Codex 2,800). Page 1
   is the start block; `muninn know context --page N [--provider P]` prints page N as
-  text. A memory larger than a page is shown alone as "memory too long: run muninn know
-  show K_x". The footer "▓ k more memories. Before you write code, run: muninn
+  text. A page shows a memory larger than itself alone, as "memory too long: run muninn
+  know show K_x". The footer "▓ k more memories. Before you write code, run: muninn
   know context --page N+1" replaces the
   old omission line; Codex adds `--provider codex`. Page 1 now stops at the first memory
   that does not fit, where the old block skipped it and tried later ones.
