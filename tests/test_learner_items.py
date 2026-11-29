@@ -369,6 +369,10 @@ class RunTests(LearnerRunCase):
                 "sonnet",
                 "-c",
                 "model_reasoning_effort=low",
+                "-c",
+                'web_search="disabled"',
+                "-c",
+                "sandbox_workspace_write.network_access=false",
                 "-",
             ],
         )

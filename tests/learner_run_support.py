@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REF = re.compile(r"(?:claude|codex):[0-9a-f-]{36}:[0-9]+\.[0-9]+")
 
 PROGRAM = r"""
-import json, os, re, subprocess, sys, time
+import json, os, re, shlex, subprocess, sys, time
 from pathlib import Path
 
 base = Path(__file__).resolve().parent.parent
@@ -159,7 +159,13 @@ if mode == "fail":
     sys.exit(1)
 answer = plan.get("answer", {"items": plan["items"]})
 if argv[:1] == ["exec"]:
-    tool = {"type": "command_execution", "aggregated_output": "x" * 300000}
+    read = shlex.join([plan["root"] + "/bin/muninn", "search", "zebra"])
+    script = plan.get("command", read)
+    tool = {
+        "type": "command_execution",
+        "command": shlex.join(["/bin/zsh", "-lc", script]),
+        "aggregated_output": "x" * 300000,
+    }
     said = {"type": "agent_message", "text": json.dumps(answer)}
     extra = [{"type": plan["extra"]}] if plan.get("extra") else []
     for item in (tool, *extra, said):
