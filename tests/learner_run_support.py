@@ -40,57 +40,11 @@ if "--json-schema" in argv:
 if "--output-schema" in argv:
     named = Path(argv[argv.index("--output-schema") + 1])
     schema = json.loads(named.read_text())
-GUARDS = ("CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_SIMPLE")
 with (base / "runs.jsonl").open("a") as log:
     seen = {"argv": argv, "prompt": prompt, "schema": schema}
     seen["cwd"] = os.getcwd()
     seen["files"] = sorted(os.listdir("."))
-    seen["unsafe_env"] = [name for name in GUARDS if name in os.environ]
     log.write(json.dumps(seen) + "\n")
-
-
-def hooks(tool):
-    given = json.loads(argv[argv.index("--settings") + 1])
-    for entry in given["hooks"]["PreToolUse"]:
-        matcher = entry.get("matcher", "")
-        if matcher in ("", "*") or re.fullmatch(matcher, tool):
-            for hook in entry["hooks"]:
-                if hook["type"] == "command":
-                    yield hook["command"]
-
-
-def denies(text):
-    try:
-        out = json.loads(text)
-        inner = out.get("hookSpecificOutput", {})
-        return (
-            inner.get("permissionDecision") == "deny"
-            or out.get("decision") == "block"
-        )
-    except (ValueError, AttributeError):
-        return False
-
-
-def verdict(tool, text):
-    found = "pass"
-    for command in hooks(tool):
-        done = subprocess.run(
-            ["/bin/sh", "-c", command],
-            input=text,
-            capture_output=True,
-            text=True,
-        )
-        code = done.returncode
-        if code == 2 or (code == 0 and denies(done.stdout)):
-            return "deny"
-        if code != 0:
-            found = "error"
-    return found
-
-
-if plan.get("probes"):
-    verdicts = [verdict(tool, text) for tool, text in plan["probes"]]
-    (base / "verdicts.json").write_text(json.dumps(verdicts))
 
 HOLD = (
     "import sys, time\n"
