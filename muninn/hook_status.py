@@ -19,13 +19,12 @@ def learning_status() -> str:
     )
 
 
-def status_line(event: str, trace: Mapping[str, object], total: int) -> str:
+def status_line(event: str, trace: Mapping[str, object]) -> str:
     """Count loaded SessionStart context or report a hook error.
 
     Args:
         event: Provider hook event name.
         trace: Content-free result of building the context.
-        total: Number of eligible memories.
 
     Returns:
         The status line, or an empty string for prompt recall.
@@ -43,7 +42,7 @@ def status_line(event: str, trace: Mapping[str, object], total: int) -> str:
         )
         return f"muninn: memory loaded ({status})"
     return (
-        f"muninn: the AI got {shown} of {total} memories."
+        f"muninn: the AI got {shown} of {trace['knowledge_total']} memories."
         " To see them: muninn know context"
     )
 
