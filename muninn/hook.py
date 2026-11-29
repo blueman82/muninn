@@ -278,8 +278,8 @@ def _respond(
         trace["skipped"] = "subagent"
         return {}
     text = _build_text(build, data, env, trace)
-    # Popped, not left in the trace: the stage log must never see entry text.
-    shown = cast("list[str]", trace.pop("shown", []))
+    # Popped, not left in the trace: the stage log gets no field for it.
+    total = cast("int", trace.pop("knowledge_total", 0))
     if not text:
         return {}
     out: dict[str, object] = {
@@ -292,7 +292,7 @@ def _respond(
     if isinstance(issue, str):
         out["systemMessage"] = issue
         return out
-    line = status_line(event, trace, shown)
+    line = status_line(event, trace, total)
     if line:
         out["systemMessage"] = line
     return out
@@ -324,7 +324,6 @@ def _start_block(
         project = next(iter(knowledge_scopes(conn, ids, False)), None)
         if project is None:
             trace["knowledge_ids"] = []
-            trace["shown"] = []
             block = frame(
                 "",
                 [

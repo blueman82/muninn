@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Mapping
+from typing import cast
 
-from muninn.hook_banner import Item, item_lines
+from muninn.hook_banner import Item
 from muninn.hook_frame import frame
 from muninn.knowledge_models import KnowledgeContext
 
@@ -18,15 +19,13 @@ def learning_status() -> str:
     )
 
 
-def status_line(
-    event: str, trace: Mapping[str, object], shown: list[str]
-) -> str:
-    """Describe loaded SessionStart context or report a hook error.
+def status_line(event: str, trace: Mapping[str, object], total: int) -> str:
+    """Count loaded SessionStart context or report a hook error.
 
     Args:
         event: Provider hook event name.
         trace: Content-free result of building the context.
-        shown: The sanitized knowledge entries included in the block.
+        total: Number of eligible memories.
 
     Returns:
         The status line, or an empty string for prompt recall.
@@ -35,39 +34,35 @@ def status_line(
         return f"muninn: memory unavailable ({trace['error']})"
     if event != "SessionStart":
         return ""
-    omitted = bool(trace.get("knowledge_omitted"))
+    shown = len(cast("list[str]", trace.get("knowledge_ids", [])))
     if not shown:
         status = (
             "knowledge omitted by byte limit"
-            if omitted
+            if trace.get("knowledge_omitted")
             else "no eligible knowledge displayed"
         )
         return f"muninn: memory loaded ({status})"
-    head = f"muninn: memory loaded ({len(shown)} knowledge entries)"
-    if omitted:
-        head += "; some knowledge omitted by byte limit"
-    return "\n".join([head, *shown])
+    return (
+        f"muninn: the AI got {shown} of {total} memories."
+        " To see them: muninn know context"
+    )
 
 
 def start_trace(
     shown: list[Item], context: KnowledgeContext, trace: dict[str, object]
 ) -> None:
-    """Record the shown memory codes and lines of a session-start block.
+    """Record the shown memory codes and the total of a session-start block.
 
     Args:
         shown: The memories the block shows, in order.
         context: Every eligible memory the block was cut from.
         trace: Receives ``knowledge_ids``, ``knowledge_omitted`` and the
-            ``shown`` lines for the human status message.
+            ``knowledge_total`` for the human status message.
     """
+    total = len(context.notes) + len(context.guides)
     trace["knowledge_ids"] = [item.ident for item in shown]
-    trace["knowledge_omitted"] = context.truncated or len(shown) < (
-        len(context.notes) + len(context.guides)
-    )
-    trace["shown"] = [
-        printable(f"{item.ident} {item_lines(number, item)[0]}")
-        for number, item in enumerate(shown, 1)
-    ]
+    trace["knowledge_omitted"] = context.truncated or len(shown) < total
+    trace["knowledge_total"] = total
 
 
 def printable(text: str) -> str:
