@@ -27,11 +27,11 @@ from muninn.review_models import (
     ObservedConfig,
     ProcessIdentity,
     Receipt,
-    ReviewContext,
     ReviewPolicy,
     ReviewStats,
     Usage,
 )
+from tests.policy_patch import ReviewContext
 from tests.test_review_models import (
     ATTEMPT,
     DIGEST,

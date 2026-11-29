@@ -298,7 +298,7 @@ A correction without the specified restrictions could relabel a preference as a 
 
 That would bypass the authority check.
 
-Sources: [result reconciliation](../muninn/review_supervisor_result.py), [`round` validation](../muninn/review_rounds.py), and [candidate authority checks](../muninn/review_commit.py).
+Sources: result reconciliation (removed file `muninn/review_supervisor_result.py`), `round` validation (removed file `muninn/review_rounds.py`), and [candidate authority checks](../muninn/review_commit.py).
 
 ### 2. Safely contained failures can become repeated owner reminders
 
@@ -309,7 +309,7 @@ Keep the diagnostic record.
 
 Change when SessionStart shows it.
 
-Sources: [issue selection](../muninn/review_recovery.py) and [SessionStart use](../muninn/hook.py).
+Sources: issue selection (removed file `muninn/review_recovery.py`) and [SessionStart use](../muninn/hook.py).
 
 ### 3. Failure records lose the relevant phase
 
@@ -318,7 +318,7 @@ The supervisor callback defaults the diagnostic `stage` to `review`.
 The broad label hides if the error came from model formatting, `evidence` checks, or storage.
 Some older `attempts` have no recorded `stage` with this information.
 
-Sources: [result reconciliation](../muninn/review_supervisor_result.py), [supervisor error recording](../muninn/review_supervisor.py), and [historical information fallback](../muninn/review_recovery.py).
+Sources: result reconciliation (removed file `muninn/review_supervisor_result.py`), supervisor error recording (removed file `muninn/review_supervisor.py`), and historical information fallback (removed file `muninn/review_recovery.py`).
 
 ### 4. Stored unresolved questions cannot be read through ordinary commands
 

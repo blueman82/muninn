@@ -41,7 +41,8 @@ class ScopeCatchupTests(RequestCase):
     def test_all_includes_verified_older_late_import(self) -> None:
         self.select("all")
         self.catch_up()
-        self.assertEqual(self.count(), 1)
+        # The small test limit splits the two lines into two parts.
+        self.assertEqual(self.count(), 2)
 
     def test_now_excludes_older_late_import(self) -> None:
         self.select("now")
@@ -74,4 +75,5 @@ class ScopeCatchupTests(RequestCase):
             "UPDATE learning_setup SET project_id=?", (self.scope.project_id,)
         )
         self.catch_up()
-        self.assertEqual(self.count(), 1)
+        # The small test limit splits the two lines into two parts.
+        self.assertEqual(self.count(), 2)

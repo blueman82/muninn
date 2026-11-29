@@ -5,6 +5,7 @@
 Accepted by the owner on 2026-11-15. Revised and accepted 2026-11-16 (full-message proof,
 2,000-byte agent-path cap). It changes the rule ADR 0017:79-80 keeps and supersedes
 ADR 0018 :156-176, :192-200; the rest of ADR 0018 stays (section 4).
+Section 5 changed with the owner's approval on 2026-11-25.
 Installation and live verification stay different checks.
 
 ## Context
@@ -77,20 +78,19 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
 | Replay (:313) | `intent_key` UNIQUE (verified, store_decision_schema.py:44) + one reply, one decision |
 | Negated or conditional reply (:194-195) | **not by code**: the agent judges meaning (risk) |
 
-### 5. Who sees what, and size (changed 16 Nov)
-- Owner views show the model text beside the proof: `know list`, `know show`,
-  `know decision show`, `know decision status` (verified, muninn/cli_parser.py:206-240).
-- Agent and model paths show only the proof: hook recall (verified, muninn/hook.py:338),
-  `know context` (verified, muninn/cli_know.py:94), `know search`, review model input
-  (verified, review_rounds.py:255).
-- Size: a proof is one or two full messages, each up to 64 KiB (verified, `TEXT_LIMIT`,
-  muninn/event_model.py:37). Context is capped at 12,000 bytes (verified,
-  muninn/review_models.py:185; tools/default_codex_policy.json:11). `knowledge_context`
-  stops at its limit and sets `truncated` (verified, muninn/hook.py:338-350). One long
-  assistant proposal can fill recall and push other memories out (inferred).
-- Proposed cap (owner question): in agent paths, a proof over 2,000 bytes is not cut; the
-  agent gets the memory id and "proof too long: run `muninn know show K_x`". No partial
-  proof, so no lost condition (inferred). Owner views always show the full proof.
+### 5. Who sees what (changed 25 Nov, the owner approved it on 2026-11-25)
+- Agent and model paths show the stored text. For learned knowledge, that text is one
+  clean sentence that the model wrote.
+- These paths are session start, `know context`, `know context --page`, `know search`,
+  the knowledge in `search`, and recall.
+- The full owner message is on request only: `muninn know show --proof K_ID`.
+- `know list`, `know show` and the decision views keep their proofs beside the text.
+- The learner keeps an item only when its quote is in the cited message. That message
+  must be a direct owner message (section 1).
+- Code does not compare the sentence with the message.
+- The 2,000-byte cap on proofs in agent paths has no use now, because agents get no proof.
+- This replaces the 2026-11-16 rule that agent paths show only the proof. The "Open
+  question" and the "Agent paths" implementation note below record that earlier rule.
 
 ### 6. Versions and digests (changed 16 Nov)
 - Result schema digest: no change versus main; no new field (verified, main
@@ -111,8 +111,9 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
 2. Check the owner line and the display or agreement line against the indexed `event`
    table: same `source_id`, `line`, `line_sha256`, and `kind` `prompt` or `reply` (columns
    verified, muninn/store_schema.py:104-114). Fork and replay copies cannot back a decision.
-3. Tests: agent-facing CLI and hook output never contain the model text; a `<muninn-recall`
-   marker test; Claude Code shape adjacency tests (scratch test:
+3. Tests (changed 25 Nov). Agent-facing CLI and hook output show the stored text.
+   They do not show the full owner message (section 5). Add a `<muninn-recall` marker test.
+   Add Claude Code shape adjacency tests (scratch test:
    /private/tmp/claude-501/-Users-harrison-Github-muninn/3bd7a8e6-2667-4302-9786-2e2d3177597f/scratchpad/claude_adj_test.py).
 4. Document: in-flight learning requests and pre-upgrade staged candidates fail once after
    the upgrade, then work normally. Pre-upgrade decision displays must be shown again.
@@ -121,16 +122,16 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
 
 - Plain-speech and agreement decisions are learned. Lists and conditions stay whole,
   because the proof is the full message. Approvals need no fixed sentence.
-- Agents get the owner's and the assistant's real words, not the model's text.
+- Agents get the model's clean sentence. The real words are on request (section 5).
 - Stored knowledge keeps its authority (verified, knowledge_read.py:239-244).
 - Accepted risks (owner, 2026-11-15):
   - The agent can read an unclear reply ("ok wait") as approval (both paths).
   - Text the owner pastes into their own message counts as owner text (as Hermes 77a30e91).
   - A Cursor `stop` hook `followup_message` looks like owner text.
-  - The model can misjudge adversarial text. Its text can differ from the proof; only
-    owner views show it, beside the proof.
+  - The model can misjudge adversarial text. Its text can differ from the proof. Agent
+    paths show it without the proof (changed 25 Nov, section 5).
   - Mitigation: show the proof; `muninn know retract`.
-- (changed 16 Nov) Long proofs use recall bytes (section 5).
+- (changed 25 Nov) Agents get no proofs, so no byte limit for a proof applies (section 5).
 
 ## Test impact
 
@@ -155,6 +156,7 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
 4. `allow_global` stays `false`; all learning stays project scope for now.
 5. Cursor: trust.
 6. The model text appears only in owner views; agent paths print only the proof.
+   Section 5 replaced this rule on 2026-11-25.
 7. (2026-11-16) Codex `<send_user_message_question_reply>` items labelled `user` are
    trusted whole, assistant question text included (option A). No code change.
 
@@ -214,8 +216,8 @@ Owner answer (2026-11-16): accept the 2,000-byte cap for agent paths (hook recal
 - Pages: every eligible memory in that order is split into consecutive pages that fit
   the provider's start-block limit (Claude and Cursor 4,000 bytes, Codex 2,800). Page 1
   is the start block; `muninn know context --page N [--provider P]` prints page N as
-  text. A memory larger than a page is shown alone as "memory too long: run muninn know
-  show --proof K_x". The footer "▓ k more memories. Before you write code, run: muninn
+  text. A page shows a memory larger than itself alone, as "memory too long: run muninn
+  know show K_x". The footer "▓ k more memories. Before you write code, run: muninn
   know context --page N+1" replaces the
   old omission line; Codex adds `--provider codex`. Page 1 now stops at the first memory
   that does not fit, where the old block skipped it and tried later ones.

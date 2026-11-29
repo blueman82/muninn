@@ -42,7 +42,7 @@ from muninn.review_models import ReviewPolicy
 from muninn.review_read_budget import ReadBudget, uncharged
 from muninn.review_selectors import MAX_SCAN_BYTES, check_tombstones
 from muninn.review_state import baseline as setup_baseline
-from muninn.review_windows import candidate_rows, resume_line
+from muninn.review_windows import resume_line
 
 
 def source_row(conn: sqlite3.Connection, source: SourceRef) -> sqlite3.Row:
@@ -226,31 +226,46 @@ def source_admission(
         conn.execute("RELEASE review_source_admission")
 
 
-def reconciliation_windows(
+def pending_interval(
     conn: sqlite3.Connection,
     policy: ReviewPolicy,
     now: float,
     source: sqlite3.Row,
     *,
     budget: ReadBudget,
-    limit: int | None = None,
-    free_boundary: bool = False,
-) -> tuple[tuple[EvidenceWindow, Scope], ...]:
-    """Expose one source's complete new intervals by mapped scope."""
+    recover: bool = False,
+) -> tuple[int, int] | None:
+    """Give the new lines of a source up to its last prompt or reply.
+
+    Args:
+        conn: Caller-owned transaction.
+        policy: Installed policy.
+        now: Time of the check.
+        source: The source row.
+        budget: Read grant of the boundary check.
+        recover: Catch-up checks only the stored hash of the boundary, so
+            an erased boundary does not block later lines.
+
+    Returns:
+        The first and last line, or None when nothing is new. The lines up
+        to the source cursor count as examined.
+
+    Raises:
+        ValueError: If the source shrank or its boundary changed.
+    """
     require_transaction(conn, now)
-    output: list[tuple[EvidenceWindow, Scope]] = []
     last, last_hash = boundary(conn, source)
     progress = source_progress(conn, source, now)
     if (
         last == progress["examined_line"] == progress["eligible_line"]
         and last_hash == progress["boundary_hash"]
     ):
-        return ()
+        return None
     if last < progress["examined_line"]:
         raise ValueError("evidence_changed")
     if progress["eligible_line"]:
         validate = (
-            validate_cursor_boundary if limit else validate_window_boundary
+            validate_cursor_boundary if recover else validate_window_boundary
         )
         # ADR 0026: a free boundary read charges no bytes and no records.
         validate(
@@ -264,43 +279,21 @@ def reconciliation_windows(
                 through_line=progress["eligible_line"],
                 boundary_hash=progress["boundary_hash"],
             ),
-            MAX_SCAN_BYTES if free_boundary else policy.max_input_bytes,
-            budget=uncharged() if free_boundary else budget,
+            MAX_SCAN_BYTES,
+            budget=uncharged(),
         )
     first = resume_line(conn, source, progress, budget) + 1
-    rows = candidate_rows(conn, source["id"], first - 1, last, budget, limit)
-    for row in rows:
-        output.append(
-            (
-                EvidenceWindow(
-                    source=SourceRef(
-                        provider=source["provider"],
-                        thread_id=source["thread_id"],
-                    ),
-                    from_line=first,
-                    through_line=row["line"],
-                    boundary_hash=row["line_sha256"],
-                ),
-                Scope(
-                    project_id=(
-                        None if row["kind"] == "global" else row["key"]
-                    ),
-                    task=None,
-                ),
-            )
-        )
-        first = row["line"] + 1
+    through = conn.execute(
+        "SELECT max(line) FROM event WHERE source_id=? AND line>=? "
+        "AND line<=? AND kind IN ('prompt','reply')",
+        (source["id"], first, last),
+    ).fetchone()[0]
     conn.execute(
         "UPDATE review_source SET examined_line=?,updated_at=? "
         "WHERE provider=? AND thread_id=?",
-        (
-            rows[-1]["line"] if limit is not None and rows else last,
-            now,
-            source["provider"],
-            source["thread_id"],
-        ),
+        (last, now, source["provider"], source["thread_id"]),
     )
-    return tuple(output)
+    return None if through is None else (first, through)
 
 
 def mark_eligible(

@@ -195,7 +195,7 @@ muninn learn list
 ```
 
 Current knowledge uses `K_` UUID IDs and explicit revisions.
-Context contains current applicable notes with source proof and a guide index.
+Context contains current applicable notes with their stored sentences and a guide index. Get the full owner message with `muninn know show --proof K_ID`.
 It does not include withheld, expired, superseded, retracted, erased or unsupported guidance.
 Open guides with `muninn know show K_ID`, then open cited source records before using them.
 
@@ -258,7 +258,7 @@ Cursor has individual native `sessionStart`, `sessionEnd` and `preCompact` handl
 
 Startup refresh binds the native workspace independently of history capture.
 sessionEnd imports the specified ended conversation without `message_count` as a prerequisite.
-End/precompact enqueue bounded learning windows only while learning is on (`muninn learn on`).
+End/precompact queue the new lines for learning only while learning is on (`muninn learn on`).
 Busy or unavailable capture gets no acknowledgment of durable storage.
 Recovery cannot prove the specified missed notification or cutoff.
 

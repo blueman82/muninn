@@ -1,100 +1,140 @@
-"""Run learning reviews one at a time on the serve process's main thread."""
+"""Run one headless learning run at a time on the serve main thread."""
 
 from __future__ import annotations
 
 import os
 import sqlite3
+import sys
 import tempfile
 import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from muninn import (
     review_prompt,
     review_provider_claude,
     review_provider_codex,
-    review_snapshot,
     store,
 )
 from muninn.decision_requests import continue_decisions
 from muninn.review_activation import digest
-from muninn.review_call import CallOutcome, run_call
+from muninn.review_call import run_call
 from muninn.review_claims import UNKNOWN_CONFIG
+from muninn.review_codes import CODES
+from muninn.review_commit import CommitContext, commit_review
+from muninn.review_commit_state import EVIDENCE_ERRORS
 from muninn.review_db import catch_up_due, database, is_contention
-from muninn.review_instructions import artifact
+from muninn.review_items import OwnerMessage, admit_owners, judge
 from muninn.review_json import canonical_json, canonical_json_value
-from muninn.review_learner_result import execute, failure_code
-from muninn.review_learner_round import Round
-from muninn.review_models import RequestView, ReviewContext
-from muninn.review_request_views import request_view
+from muninn.review_models import RequestView
+from muninn.review_read_budget import EvidenceLimitError
+from muninn.review_request_views import request_row, request_view
 from muninn.review_requests import (
     claim_or_refuse_attempt,
     fail_attempt,
     recover_attempts,
 )
-from muninn.review_rounds import round_schema, unwrap_round
 from muninn.review_settings import POLICY, Settings, load
 
 _PROVIDERS = {
     "claude": review_provider_claude,
     "codex": review_provider_codex,
 }
-# The CLI envelope around a result carries usage data; allow for it.
-_ENVELOPE_FACTOR = 4
+# A Codex run streams the output of its read commands before the answer.
+_MAX_STDOUT = 64 * 1024 * 1024
+# Claude Code turns hooks off in these modes, and the guard is a hook.
+_NO_HOOK_MODES = ("CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_SIMPLE")
+_FAILURES = {
+    "cli_missing": "unavailable",
+    "cli_failed": "unavailable",
+    "timeout": "deadline",
+}
 
 
-def _initialize(home: Path, pending: Round, artifact: bytes) -> None:
-    """Prepare original evidence and the prompt for the next call."""
-    if not pending.initialized:
-        version = review_snapshot.read(home, pending.context.scope)
-        pending.context, pending.initial, pending.knowledge = (
-            review_prompt.initialize(home, pending.context)
-        )
-        if version != review_snapshot.read(home, pending.context.scope):
-            raise ValueError("rejected_revision")
-        pending.context = pending.context.model_copy(
-            update={"knowledge_digest": version}
-        )
-        pending.initialized = True
-    pending.context = review_prompt.refresh(home, pending.context)
-    pending.prompt = review_prompt.assemble(
-        artifact,
-        pending.context,
-        pending.initial,
-        pending.knowledge,
-        pending.history,
-        correction=pending.correction,
+@dataclass
+class _Job:
+    """Hold one claimed request until the learner writes its outcome."""
+
+    view: RequestView
+    attempt_id: str
+    session: str
+    owners: dict[str, OwnerMessage] = field(
+        default_factory=dict[str, OwnerMessage]
+    )
+    answer: review_prompt.Answer = field(
+        default_factory=lambda: review_prompt.Answer(items=[])
+    )
+    code: str | None = None
+    ended: float = 0.0
+
+
+def _code(error: ValueError | OSError) -> str:
+    """Keep known failure causes without exposing exception text."""
+    if isinstance(error, OSError):
+        return "unavailable"
+    cause = error.code if isinstance(error, EvidenceLimitError) else str(error)
+    if cause not in CODES:
+        cause = EVIDENCE_ERRORS.get(cause, "config")
+    return cause
+
+
+def _fail(conn: sqlite3.Connection, job: _Job, code: str) -> None:
+    """Record a failure unless the store already fenced the attempt."""
+    try:
+        fail_attempt(conn, job.attempt_id, code, job.ended)
+    except ValueError as exc:
+        if str(exc) != "rejected_fenced":
+            raise
+
+
+def _end_call(conn: sqlite3.Connection, job: _Job) -> None:
+    """Record when the run of this attempt ended, and how."""
+    conn.execute(
+        "UPDATE review_call SET state='completed',ended_at=?,outcome=? "
+        "WHERE attempt_id=?",
+        (job.ended, job.code or "completed", job.attempt_id),
     )
 
 
 class Learner:
-    """Take one request at a time and finish it before the tick returns."""
+    """Take one request at a time and keep its outcome until a save."""
 
-    def __init__(self, home: Path) -> None:
-        """Remember the data directory; no attempt is recovered yet."""
-        self.home = home
-        self._recovered = False
-        self._catchup = (0, 0.0)
-
-    def tick(self, now: float) -> None:
-        """Run at most one request when learning is on.
+    def __init__(
+        self, home: Path, stopping: Callable[[], bool] = lambda: False
+    ) -> None:
+        """Remember the data directory. It recovers no attempt yet.
 
         Args:
-            now: Current time in seconds since the epoch.
+            home: Data directory.
+            stopping: Asked during a run. True ends the run.
+        """
+        self.home = home
+        self.stopping = stopping
+        self._recovered = False
+        self._catchup = (0, 0.0)
+        self._job: _Job | None = None
+
+    def tick(self, now: float) -> None:
+        """Save a waiting outcome, or run at most one ready request.
+
+        Args:
+            now: Time in seconds since the epoch used to choose ready work.
 
         Raises:
             sqlite3.OperationalError: For a database error that is not
                 contention.
         """
-        # A call blocks serve for up to the policy deadline.
-        # ponytail: worker thread if the heartbeat stalls.
         try:
-            settings = load(self.home)
-        except ValueError:
-            return
-        if not settings.enabled:
-            return
-        try:
-            self._tick(settings, now)
+            if self._job is not None:
+                self._write(self._job)
+                return
+            try:
+                settings = load(self.home)
+            except ValueError:
+                return
+            if settings.enabled:
+                self._tick(settings, now)
         except (store.BusyError, store.StoreUnavailableError):
             return
         except sqlite3.OperationalError as exc:
@@ -102,128 +142,213 @@ class Learner:
                 raise
 
     def _tick(self, settings: Settings, now: float) -> None:
-        """Recover once, continue decisions, then review one request."""
+        """Recover once, continue decisions, then run one request."""
         if not self._recovered:
-            self._recover(now)
+            with database(self.home) as conn:
+                recover_attempts(conn, time.time())
+            self._recovered = True
         self._catchup = catch_up_due(self.home, POLICY, now, self._catchup)
-        continue_decisions(self.home, now)
-        pending = self._claim(now)
-        while pending is not None and self._round(settings, pending, now):
-            pass
+        continue_decisions(self.home, time.time())
+        try:
+            job = self._claim(now)
+            if job is None:
+                return
+            if job.owners and not self._run(settings, job):
+                # Stopped: the next start recovers the attempt.
+                self._recovered = False
+                return
+        except BaseException:
+            # No attempt may stay running and block the queue.
+            self._recovered = False
+            raise
+        job.ended = job.ended or time.time()
+        self._job = job
+        self._write(job)
 
-    def _recover(self, now: float) -> None:
-        """Fence attempts that a stopped process left running."""
-        with database(self.home) as conn:
-            recover_attempts(conn, now)
-        self._recovered = True
+    def _claim(self, now: float) -> _Job | None:
+        """Claim the oldest ready request, new work before history.
 
-    def _claim(self, now: float) -> Round | None:
-        """Claim the oldest ready request, new work before history."""
-        with database(self.home) as conn:
+        All writes happen under one writer lock, so a busy lock can never
+        leave a claimed attempt behind.
+
+        Args:
+            now: Time used to choose ready work.
+
+        Returns:
+            The job, or None when nothing is ready or the claim failed.
+
+        Raises:
+            ValueError: If the claim fails for an unexpected cause.
+        """
+        with database(self.home, transaction=False) as conn:
             row = conn.execute(
-                "SELECT * FROM review_request WHERE candidate_id IS NULL "
+                "SELECT id FROM review_request WHERE candidate_id IS NULL "
                 "AND state IN ('pending','waiting') "
                 "AND (retry_at IS NULL OR retry_at<=?) "
                 "ORDER BY CASE WHEN trigger='history' "
-                "THEN 1 ELSE 0 END,created_at,id LIMIT 1",
+                "THEN 1 ELSE 0 END,created_at,from_line,id LIMIT 1",
                 (now,),
             ).fetchone()
             if row is None:
                 return None
-            view = request_view(row)
-            attempt = claim_or_refuse_attempt(conn, view.id, now)
+            at = time.time()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                attempt = claim_or_refuse_attempt(conn, row["id"], at, now)
+            except ValueError as exc:
+                if str(exc) != "review_concurrency":
+                    raise
+                conn.rollback()
+                return None
+            conn.commit()
             if isinstance(attempt, RequestView):
                 return None
-        context = ReviewContext(
-            request_id=view.id,
-            attempt_id=attempt.id,
-            generation=1,
-            scope=view.scope,
-            policy=POLICY,
-            admitted_windows=(view.window,),
-            evidence_ids=(),
-            round_index=1,
-            deadline=time.monotonic() + POLICY.deadline_seconds,
-        )
-        return Round(context, {}, {})
-
-    def _round(self, settings: Settings, pending: Round, now: float) -> bool:
-        """Run one call and reconcile it; True asks for another round."""
-        context = pending.context
-        try:
-            _initialize(self.home, pending, artifact())
-            with database(self.home) as conn:
+            claimed = request_row(conn, row["id"])
+            view = request_view(claimed)
+            job = _Job(view, attempt.id, claimed["session_root"])
+            try:
+                job.owners = admit_owners(conn, self.home, view)
+            except (ValueError, OSError) as exc:
+                conn.rollback()
+                job.ended = time.time()
+                conn.execute("BEGIN IMMEDIATE")
+                _fail(conn, job, _code(exc))
+                conn.commit()
+                return None
+            if job.owners:
                 conn.execute(
                     "INSERT INTO review_call(attempt_id,round_index,"
                     "budget_account_id,policy_digest,state,reserved_at,"
                     "requested_json,observed_json) "
-                    "VALUES(?,?,'learner',?,'reserved',?,'{}',?)",
+                    "VALUES(?,1,'learner',?,'reserved',?,'{}',?)",
                     (
-                        context.attempt_id,
-                        context.round_index,
+                        attempt.id,
                         digest(POLICY),
-                        now,
+                        time.time(),
                         canonical_json(UNKNOWN_CONFIG),
                     ),
                 )
-        except (ValueError, OSError) as exc:
-            self._fail(context, failure_code(exc, "config"), now)
-            return False
-        outcome = self._call(settings, pending)
-        with database(self.home) as conn:
-            conn.execute(
-                "UPDATE review_call SET state='completed',ended_at=?,"
-                "outcome=? WHERE attempt_id=? AND round_index=?",
-                (
-                    now,
-                    outcome.error_code or "completed",
-                    context.attempt_id,
-                    context.round_index,
-                ),
-            )
-        return execute(self.home, pending, outcome, now, self._fail)
+        return job
 
-    def _call(self, settings: Settings, pending: Round) -> CallOutcome:
-        """Run the provider CLI once; failures carry a code, never text."""
+    def _run(self, settings: Settings, job: _Job) -> bool:
+        """Run the provider CLI once in a new empty folder.
+
+        Args:
+            settings: Learner settings.
+            job: Claimed job. It gets the answer or a failure code.
+
+        Returns:
+            False when a stop request ended the run.
+        """
+        try:
+            outcome = self._answer(settings, job)
+        except ValueError as exc:
+            outcome = str(exc)
+        except OSError:
+            outcome = "cli_failed"
+        job.ended = time.time()
+        if outcome == "stopped":
+            return False
+        if outcome is not None:
+            job.code = _FAILURES.get(outcome, "rejected_validation")
+        return True
+
+    def _answer(self, settings: Settings, job: _Job) -> str | None:
+        """Fill the job's answer, or name why the run gave none.
+
+        Args:
+            settings: Learner settings.
+            job: Claimed job. It gets the answer.
+
+        Returns:
+            None after an answer, else the code of a run with none.
+
+        Raises:
+            ValueError: With the code of an unusable result.
+        """
         provider = _PROVIDERS[settings.provider]
         executable = provider.find_executable()
         if executable is None:
-            return CallOutcome(b"", "cli_missing")
-        context = pending.context
-        limit = context.policy.max_output_bytes * _ENVELOPE_FACTOR
-        schema = canonical_json_value(round_schema())
-        with tempfile.TemporaryDirectory(prefix="muninn-learn-") as name:
-            work = Path(name)
-            (work / "schema.json").write_text(schema)
+            return "cli_missing"
+        schema = canonical_json_value(review_prompt.Answer.model_json_schema())
+        with tempfile.TemporaryDirectory(prefix="muninn-learn-") as temp:
+            base = Path(temp)
+            work = base / "work"
+            work.mkdir()
+            (base / "schema.json").write_text(schema)
+            env = {
+                name: value
+                for name, value in os.environ.items()
+                if name not in _NO_HOOK_MODES
+            }
+            # The read commands of the run must read this learner's store.
+            env["MUNINN_HOME"] = str(self.home.resolve())
+            env["MUNINN_PYTHON"] = sys.executable
             out = run_call(
                 provider.argv(settings, schema, executable, work),
-                pending.prompt,
+                review_prompt.build(job.session, [*job.owners]),
                 work,
-                os.environ,
-                max(context.deadline - time.monotonic(), 1.0),
-                limit,
+                env,
+                POLICY.deadline_seconds,
+                _MAX_STDOUT,
+                self.stopping,
             )
         if out.error_code is not None:
-            return CallOutcome(
-                b"",
-                "deadline" if out.error_code == "timeout" else out.error_code,
-            )
-        try:
-            body = provider.decode(out.stdout, limit)
-            return CallOutcome(unwrap_round(body), None)
-        except ValueError as exc:
-            return CallOutcome(b"", str(exc))
+            return out.error_code
+        body = provider.decode(out.stdout, POLICY.max_output_bytes)
+        job.answer = review_prompt.Answer.model_validate_json(
+            body, strict=True
+        )
+        return None
 
-    def _fail(
-        self,
-        context: ReviewContext,
-        code: str,
-        now: float,
-    ) -> None:
-        """Record the failure and let the request retry when it may."""
-        with database(self.home) as conn:
+    def _write(self, job: _Job) -> None:
+        """Save the outcome. A busy lock keeps it for a later tick."""
+        with database(self.home, transaction=False) as conn:
+            conn.execute("BEGIN IMMEDIATE")
             try:
-                fail_attempt(conn, context.attempt_id, code, now)
+                _end_call(conn, job)
+                if job.code is None:
+                    self._commit(conn, job)
+                else:
+                    _fail(conn, job, job.code)
+                    conn.commit()
             except ValueError as exc:
-                if str(exc) != "rejected_fenced":
-                    raise
+                conn.rollback()
+                job.code = _code(exc)
+                conn.execute("BEGIN IMMEDIATE")
+                _end_call(conn, job)
+                _fail(conn, job, job.code)
+                conn.commit()
+        self._job = None
+
+    def _commit(self, conn: sqlite3.Connection, job: _Job) -> None:
+        """Judge the items and apply them in one checked commit."""
+        row = request_row(conn, job.view.id)
+        if (
+            row["state"] != "running"
+            or row["current_attempt_id"] != job.attempt_id
+        ):
+            raise ValueError("rejected_fenced")
+        result = judge(
+            conn, self.home, job.view, job.owners, job.answer, POLICY
+        )
+        evidence = tuple(
+            r[0]
+            for r in conn.execute(
+                "SELECT evidence_id FROM review_input WHERE request_id=?",
+                (job.view.id,),
+            )
+        )
+        conn.commit()
+        commit_review(
+            conn,
+            CommitContext(
+                home=self.home,
+                request_id=job.view.id,
+                attempt_id=job.attempt_id,
+                generation=1,
+                evidence_ids=evidence,
+                now=time.time(),
+            ),
+            result,
+        )

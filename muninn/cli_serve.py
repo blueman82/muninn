@@ -99,7 +99,9 @@ class _Poller:
         self.beat_failed = False  # logged already in this pass
         self.stop_requested = False  # a stop signal has arrived
         self.stop_generation = uuid.uuid4().hex
-        self.learner = Learner(home)
+        self.learner = Learner(home, self._during_run)
+        # Exception class name to the time of its last log line.
+        self.learn_errors: dict[str, float] = {}
 
     def _on_signal(self, signum: int, frame: FrameType | None) -> None:
         """Remember stopping without touching interrupted resources."""
@@ -148,9 +150,24 @@ class _Poller:
             self.conn = None
 
     def _review_tick(self) -> None:
-        """Advance SQLite only on main between ingestion transactions."""
-        if not self.stop_requested:
+        """Advance learning on main. An error there never stops the poller."""
+        if self.stop_requested:
+            return
+        try:
             self.learner.tick(time.time())
+        except Exception as exc:
+            # Class name only, like a pass error. Log each class once an
+            # hour. The sleep loop asks again every tenth of a second.
+            name = type(exc).__name__
+            now = time.monotonic()
+            if now - self.learn_errors.get(name, _NEVER) >= 3600:
+                self.learn_errors[name] = now
+                obs.log_poller(self.home, {"event": "error", "exc": name})
+
+    def _during_run(self) -> bool:
+        """Show life during a learning run. True asks the run to end."""
+        self._stamp()
+        return self._requested()
 
     def _requested(self) -> bool:
         """Remember a native stop request at a transaction boundary."""
@@ -171,6 +188,10 @@ class _Poller:
             self.conn is None or not self.conn.in_transaction
         ):
             raise _ServeStopError
+        self._stamp()
+
+    def _stamp(self) -> None:
+        """Write the alive stamp, at most every few seconds."""
         now = time.monotonic()
         if now - self.alive_at < ALIVE_EVERY_S:
             return
@@ -297,7 +318,6 @@ class _Poller:
         try:
             while not self._requested():
                 began = time.monotonic()
-                self._review_tick()
                 self.step()
                 self._review_tick()
                 if not self.stop_requested:

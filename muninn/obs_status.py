@@ -171,7 +171,7 @@ def review_health(
         Check arguments with safe codes and counts, never stored explanations.
     """
     rows = conn.execute(
-        "SELECT a.started_at,a.ended_at,a.generation,"
+        "SELECT a.started_at,a.ended_at,"
         "r.state,EXISTS(SELECT 1 FROM review_call c WHERE c.attempt_id=a.id "
         "AND c.ended_at IS NULL),a.error_code,a.outcome "
         "FROM review_attempt a JOIN review_request r ON r.id=a.request_id"
@@ -179,27 +179,17 @@ def review_health(
     control = conn.execute(
         "SELECT generation FROM review_control WHERE singleton=1"
     ).fetchone()
-    generation = None if control is None else control[0]
     counts = dict.fromkeys(
         (
             "process_deadline",
             "commit_delay",
             "cancel_delay",
             "abandoned",
-            "auth",
             "config",
         ),
         0,
     )
-    for (
-        started,
-        ended,
-        epoch,
-        state,
-        process_pending,
-        error,
-        outcome,
-    ) in rows:
+    for started, ended, state, process_pending, error, outcome in rows:
         overdue = ended is None and now > started + POLICY.deadline_seconds
         counts["process_deadline"] += error == "deadline" or (
             overdue and bool(process_pending)
@@ -208,22 +198,10 @@ def review_health(
             overdue and not process_pending and state == "running"
         )
         counts["cancel_delay"] += overdue and state == "cancelled"
-        counts["abandoned"] += outcome == "abandoned" or (
-            ended is None and generation is not None and epoch != generation
-        )
-        if error in ("auth", "config"):
-            counts[error] += 1
+        counts["abandoned"] += outcome == "abandoned"
+        counts["config"] += error == "config"
     output: list[tuple[str, bool | None, str, str]] = [
-        (
-            "review_" + key,
-            None if key == "abandoned" and control is None else not value,
-            (
-                "generation_unavailable"
-                if key == "abandoned" and control is None
-                else str(value)
-            ),
-            "warn",
-        )
+        ("review_" + key, not value, str(value), "warn")
         for key, value in counts.items()
     ]
     output.append(

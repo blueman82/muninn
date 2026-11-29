@@ -11,7 +11,6 @@ from muninn.knowledge_models import (
     AffectedRevision,
     AttemptId,
     Digest,
-    EvidenceId,
     RequestId,
     ReviewResult,
     SchemaVersion,
@@ -181,21 +180,6 @@ class ProposalInput(StrictModel):
 
     request_id: RequestId
     result: ReviewResult
-
-
-class ReviewContext(StrictModel):
-    """Share admitted data between review runtime and budget consumers."""
-
-    request_id: RequestId
-    attempt_id: AttemptId
-    generation: PositiveInt
-    scope: Scope
-    policy: ReviewPolicy
-    admitted_windows: tuple[EvidenceWindow, ...]
-    evidence_ids: tuple[EvidenceId, ...]
-    round_index: PositiveInt
-    deadline: PositiveSeconds
-    knowledge_digest: Digest | None = None
 
 
 class ReviewDetail(StrictModel):

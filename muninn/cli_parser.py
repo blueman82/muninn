@@ -201,7 +201,7 @@ def _add_knowledge(cmd: _Commands) -> None:
     p.add_argument(
         "--proof",
         action="store_true",
-        help="print only the full proof, without the model text",
+        help="print only the full proof, without the stored text",
     )
     p = know.add("context")
     p.add_argument("--task")

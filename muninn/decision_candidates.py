@@ -202,7 +202,6 @@ def stage_candidate(
         result,
         scope,
         evidence,
-        defer_candidate_failure=False,
         allow_missing_owner=True,
     )
     disposition = _disposition(conn, value.disposition, scope)

@@ -309,24 +309,6 @@ class ReviewRequestTests(RequestCase):
             1,
         )
 
-    def test_auth_fault_has_no_automatic_retry(self) -> None:
-        request = self.enqueue()
-        attempt = self.transaction(
-            lambda: review_requests.claim_attempt(self.conn, request.id, 12.0)
-        )
-        failed = self.transaction(
-            lambda: review_requests.fail_attempt(
-                self.conn, attempt.id, "auth", 13.0
-            )
-        )
-        self.assertEqual((failed.state, failed.retry_at), ("failed", None))
-        with self.assertRaises(ValueError):
-            self.transaction(
-                lambda: review_requests.claim_attempt(
-                    self.conn, request.id, 100.0
-                )
-            )
-
     def test_caller_transaction_is_required(self) -> None:
         with self.assertRaisesRegex(ValueError, "transaction"):
             review_requests.enqueue_review(

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 from muninn.hook_banner import BAR, Item, banner, more_line, paginate
 from muninn.hook_frame import (
     BLOCK_LIMIT,
@@ -20,8 +18,6 @@ from muninn.knowledge_models import (
     NoteBody,
 )
 
-type Show = Callable[[KnowledgeView], KnowledgeView]
-
 # Agents read the first page, so the owner's decisions come first. Kinds
 # not named here sort after facts.
 _KIND_ORDER = {
@@ -31,11 +27,6 @@ _KIND_ORDER = {
     "procedure": 1,
     "fact": 2,
 }
-
-
-def _as_stored(view: KnowledgeView) -> KnowledgeView:
-    """Show a view unchanged, for callers that already prepared it."""
-    return view
 
 
 def _ordered(context: KnowledgeContext) -> list[KnowledgeView | GuideIndex]:
@@ -58,15 +49,14 @@ def _ordered(context: KnowledgeContext) -> list[KnowledgeView | GuideIndex]:
     return [*notes, *context.guides]
 
 
-def _item(entry: KnowledgeView | GuideIndex, show: Show) -> Item:
-    """Turn one note, shown for agents, or one guide title into an item."""
+def _item(entry: KnowledgeView | GuideIndex) -> Item:
+    """Turn one note or one guide title into an item."""
     if isinstance(entry, GuideIndex):
         return Item(entry.id, clean(entry.title, None), ())
-    view = show(entry)
-    body = view.body
+    body = entry.body
     assert isinstance(body, NoteBody)
     return Item(
-        view.id,
+        entry.id,
         clean(body.content, None),
         tuple(clean(c, None) for c in body.conditions),
     )
@@ -86,7 +76,6 @@ def start_pages(
     limit: int,
     flag: str,
     *,
-    show: Show = _as_stored,
     stop_after: int | None = None,
 ) -> list[list[Item]]:
     """Split eligible memories into session-start sized pages.
@@ -96,8 +85,6 @@ def start_pages(
         label: Name of the mapped scope shown in the header.
         limit: The provider's session-start byte limit.
         flag: Extra ``know context`` option the footer must repeat.
-        show: Prepares a note for agents; called only for notes the pages
-            reach, because the shown text sets each item's size.
         stop_after: Build at most this many pages.
 
     Returns:
@@ -108,7 +95,7 @@ def start_pages(
 
     def get(at: int) -> Item:
         if at not in shown:
-            shown[at] = _item(entries[at], show)
+            shown[at] = _item(entries[at])
         return shown[at]
 
     def fits(page: list[Item], left: int, number: int) -> bool:
@@ -120,7 +107,7 @@ def start_pages(
         return max(len(block.encode()), len(shown.encode())) <= limit
 
     def too_long(item: Item) -> Item:
-        text = f"memory too long: run muninn know show --proof {item.ident}"
+        text = f"memory too long: run muninn know show {item.ident}"
         return Item(item.ident, text, ())
 
     return paginate(len(entries), get, fits, too_long, stop_after)
@@ -133,7 +120,6 @@ def render_block(
     notes: tuple[str, ...] = (),
     limit: int = BLOCK_LIMIT,
     flag: str = "",
-    show: Show = _as_stored,
 ) -> tuple[str, list[Item]]:
     """Render the first page of memories as the session-start block.
 
@@ -143,7 +129,6 @@ def render_block(
         notes: Extra diagnostic lines, kept only when they fit.
         limit: Maximum UTF-8 bytes, including the complete frame.
         flag: Extra ``know context`` option the footer must repeat.
-        show: Prepares a note for agents, for the notes page 1 reaches.
 
     Returns:
         Bounded untrusted evidence with whole memories only, or an empty
@@ -151,9 +136,7 @@ def render_block(
         the block shows.
     """
     total = len(context.notes) + len(context.guides)
-    pages = start_pages(
-        context, scope_label, limit, flag, show=show, stop_after=1
-    )
+    pages = start_pages(context, scope_label, limit, flag, stop_after=1)
     extra = [clean(note, 200) for note in notes]
     # Under a very small limit, keep the count and the pointer to the
     # memories before the optional help lines.
@@ -184,7 +167,6 @@ def render_page(
     *,
     limit: int = BLOCK_LIMIT,
     flag: str = "",
-    show: Show = _as_stored,
 ) -> str:
     """Render one page of memories for ``muninn know context --page``.
 
@@ -194,7 +176,6 @@ def render_page(
         number: The 1-based page; page 1 matches the session-start block.
         limit: The provider's session-start byte limit that sets the pages.
         flag: Extra ``know context`` option the footer must repeat.
-        show: Prepares a note for agents, for notes up to this page.
 
     Returns:
         The page inside the untrusted-data frame. Only pages up to this one
@@ -205,7 +186,7 @@ def render_page(
     """
     total = len(context.notes) + len(context.guides)
     pages = start_pages(
-        context, scope_label, limit, flag, show=show, stop_after=number
+        context, scope_label, limit, flag, stop_after=number
     ) or [[]]
     if not 1 <= number <= len(pages):
         raise ValueError("page_unavailable")

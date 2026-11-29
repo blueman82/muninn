@@ -98,7 +98,6 @@ class EntryTest(unittest.TestCase):
             "evidence_limit",
             "source_unavailable",
             "rejected_authority",
-            "auth",
             "config",
         ):
             with self.subTest(code=code):

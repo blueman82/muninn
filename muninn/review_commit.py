@@ -20,7 +20,6 @@ from muninn.review_candidates import (
 )
 from muninn.review_candidates import (
     OwnerSupport,
-    ProposalRejectedError,
     validate_batch,
 )
 from muninn.review_commit_state import (
@@ -44,7 +43,6 @@ from muninn.review_progress import (
 from muninn.review_read_budget import EvidenceLimitError, ReadBudget
 from muninn.review_requests import fail_attempt, request_view
 from muninn.review_settings import POLICY
-from muninn.review_snapshot import snapshot
 from muninn.tombstones import require_current_tombstones
 
 
@@ -210,8 +208,6 @@ def commit_review(
     conn: sqlite3.Connection,
     context: CommitContext,
     result: ReviewResult,
-    *,
-    defer_candidate_failure: bool = False,
 ) -> Receipt:
     """Commit an entire checked review under the caller's held writer lock.
 
@@ -219,7 +215,6 @@ def commit_review(
         conn: Connection under the caller's writer lock; no active transaction.
         context: Current attempt and admitted evidence identities.
         result: Proposed content, never lifecycle instructions.
-        defer_candidate_failure: Leave eligible candidate refusals unfinished.
 
     Returns:
         The single durable success receipt, including on a repeated call.
@@ -239,18 +234,6 @@ def commit_review(
             require_transaction(conn, context.now)
             row = _current(conn, context)
             policy = POLICY
-            if (
-                context.knowledge_digest is not None
-                and context.knowledge_digest
-                != snapshot(conn, request_view(row).scope)
-            ):
-                raise CommitRejectedError("rejected_revision")
-            if (
-                policy.policy_id.endswith("-v3")
-                and row["origin"] == "review"
-                and context.knowledge_digest is None
-            ):
-                raise CommitRejectedError("rejected_revision")
             try:
                 result = parse_result(
                     canonical_json(result).encode(), policy.max_output_bytes
@@ -267,9 +250,10 @@ def commit_review(
                 result,
                 request_view(row).scope,
                 evidence,
-                defer_candidate_failure=defer_candidate_failure,
                 owner=OwnerSupport(
-                    _pairs(conn, budget),
+                    # The gaps are a second pass over admitted bytes,
+                    # so they must not share the evidence allowance.
+                    _pairs(conn, ReadBudget(policy.max_input_bytes)),
                     fence.owner_evidence_id if fence else None,
                 ),
             )
@@ -280,8 +264,6 @@ def commit_review(
         return receipt
     except BaseException as exc:
         conn.rollback()
-        if isinstance(exc, ProposalRejectedError) and defer_candidate_failure:
-            raise
         if isinstance(exc, CommitRejectedError):
             _failure(conn, context, str(exc))
         raise

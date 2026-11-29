@@ -1,13 +1,16 @@
-"""Build and decode one Claude CLI call."""
+"""Build and decode one Claude CLI run."""
 
 from __future__ import annotations
 
-import os
-import shutil
+import shlex
+import sys
 from pathlib import Path
 from typing import cast
 
+from muninn import review_guard
+from muninn.review_call import find_program
 from muninn.review_json import canonical_json_value, load_object
+from muninn.review_prompt import LAUNCHER
 from muninn.review_settings import Settings
 
 NAME = "claude"
@@ -15,23 +18,43 @@ NAME = "claude"
 
 def find_executable() -> str | None:
     """Find claude on PATH, then in the usual user install places."""
-    found = shutil.which("claude")
-    if found:
-        return found
-    for path in (
-        Path.home() / ".local" / "bin" / "claude",
-        Path("/opt/homebrew/bin/claude"),
-        Path("/usr/local/bin/claude"),
-    ):
-        if path.is_file() and os.access(path, os.X_OK):
-            return str(path)
-    return None
+    return find_program(NAME)
+
+
+def _hook_settings() -> str:
+    """Give the settings text that puts the guard before each tool call."""
+    words = (
+        sys.executable,
+        "-I",
+        "-B",
+        str(Path(review_guard.__file__).resolve()),
+        str(LAUNCHER),
+    )
+    # A hook that fails to start must refuse too.
+    command = shlex.join(words) + " || exit 2"
+    hook = {"type": "command", "command": command}
+    return canonical_json_value(
+        {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [hook]}]}}
+    )
 
 
 def argv(
     settings: Settings, schema_json: str, executable: str, workdir: Path
 ) -> tuple[str, ...]:
-    """Fix every option so the call has no tools, settings or session."""
+    """Fix every option so the run can only use the Muninn read commands.
+
+    Args:
+        settings: Learner settings.
+        schema_json: Answer schema.
+        executable: Path of the claude program.
+        workdir: Unused. The caller starts the program there.
+
+    Returns:
+        The full command line.
+    """
+    allowed = tuple(
+        f"Bash({LAUNCHER} {command}:*)" for command in review_guard.READS
+    )
     return (
         executable,
         "-p",
@@ -40,14 +63,17 @@ def argv(
         "--output-format",
         "json",
         "--tools",
-        "",
+        "Bash",
+        "--allowedTools",
+        *allowed,
         "--strict-mcp-config",
         "--mcp-config",
         '{"mcpServers":{}}',
         "--setting-sources",
         "",
+        "--settings",
+        _hook_settings(),
         "--no-session-persistence",
-        "--safe-mode",
         "--disable-slash-commands",
         "--model",
         settings.model,
@@ -57,27 +83,27 @@ def argv(
 
 
 def decode(stdout: bytes, limit: int) -> bytes:
-    """Return the canonical structured result of a successful call.
+    """Return the canonical structured result of a successful run.
 
     Raises:
-        ValueError: With output_limit or invalid_native_output.
+        ValueError: With cli_failed for an error answer, else with
+            output_limit or invalid_native_output.
     """
-    if len(stdout) > limit:
-        raise ValueError("output_limit")
     try:
         envelope = load_object(stdout)
-        if (
-            envelope.get("type") != "result"
-            or envelope.get("subtype") != "success"
-            or envelope.get("is_error") is not False
-        ):
-            raise ValueError("invalid_native_output")
-        result = envelope.get("structured_output")
-        if not isinstance(result, dict):
-            raise ValueError("invalid_native_output")
-        body = canonical_json_value(cast(dict[str, object], result)).encode()
     except (ValueError, RecursionError, UnicodeError):
         raise ValueError("invalid_native_output") from None
+    if envelope.get("is_error") is True:
+        raise ValueError("cli_failed")
+    result = envelope.get("structured_output")
+    if (
+        envelope.get("type") != "result"
+        or envelope.get("subtype") != "success"
+        or envelope.get("is_error") is not False
+        or not isinstance(result, dict)
+    ):
+        raise ValueError("invalid_native_output")
+    body = canonical_json_value(cast(dict[str, object], result)).encode()
     if len(body) > limit:
         raise ValueError("output_limit")
     return body

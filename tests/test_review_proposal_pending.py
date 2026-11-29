@@ -12,11 +12,11 @@ from muninn import (
     store_maint,
     tombstones,
 )
-from muninn.review_models import AttemptView, ReviewContext
+from muninn.review_models import AttemptView
 from muninn.tombstone_key import TOMBSTONE_FILE
 from tests.home_support import initialize, interrupt_erasure
 from tests.ingest_support import TID
-from tests.policy_patch import reserve_call
+from tests.policy_patch import ReviewContext, reserve_call
 from tests.test_review_commit import CommitCase
 
 

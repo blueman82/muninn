@@ -9,9 +9,17 @@ from importlib import import_module
 from unittest import mock
 
 from muninn import review_settings
+from muninn.knowledge_models import (
+    AttemptId,
+    EvidenceId,
+    RequestId,
+    Scope,
+    StrictModel,
+)
 from muninn.review_claims import UNKNOWN_CONFIG
+from muninn.review_evidence_models import EvidenceWindow, PositiveInt
 from muninn.review_json import canonical_json
-from muninn.review_models import CallView, ReviewContext, ReviewPolicy
+from muninn.review_models import CallView, PositiveSeconds, ReviewPolicy
 from muninn.review_progress import digest
 from muninn.review_request_views import call_view
 
@@ -28,6 +36,20 @@ _CONSUMERS = (
     "review_learner",
     "review_requests",
 )
+
+
+class ReviewContext(StrictModel):
+    """Name one claimed attempt and the data a test admits for it."""
+
+    request_id: RequestId
+    attempt_id: AttemptId
+    generation: PositiveInt
+    scope: Scope
+    policy: ReviewPolicy
+    admitted_windows: tuple[EvidenceWindow, ...]
+    evidence_ids: tuple[EvidenceId, ...]
+    round_index: PositiveInt
+    deadline: PositiveSeconds
 
 
 def patched_policy(policy: ReviewPolicy) -> contextlib.ExitStack:

@@ -47,18 +47,13 @@ class ReviewCatchupTests(RequestCase):
             )
         ]
 
-    def test_short_preindex_session_recovers_one_interval_per_pass(
-        self,
-    ) -> None:
+    def test_short_preindex_session_is_recovered_in_one_part(self) -> None:
         self.assertEqual(self.windows(), [])
         self.step()
-        self.assertEqual(self.windows(), [(1, 2)])
+        self.assertEqual(self.windows(), [(1, 3)])
         self.after_id = 0
         self.step()
-        self.assertEqual(self.windows(), [(1, 2), (3, 3)])
-        self.after_id = 0
-        self.step()
-        self.assertEqual(self.windows(), [(1, 2), (3, 3)])
+        self.assertEqual(self.windows(), [(1, 3)])
 
     def test_indexed_preactivation_history_stays_excluded(self) -> None:
         self.transaction(
@@ -164,11 +159,8 @@ class ReviewCatchupTests(RequestCase):
             (TID, self.window(2, 2).boundary_hash),
         )
         self.step()
-        self.assertEqual(self.windows(), [])
-        self.conn.execute(
-            "DELETE FROM event WHERE source_id=? AND line=2",
-            (self.need_source()["id"],),
-        )
+        self.assertEqual(self.windows(), [(3, 3)])
+        self.after_id = 0
         self.step()
         self.assertEqual(self.windows(), [(3, 3)])
         self.assertEqual(
@@ -191,74 +183,72 @@ class ReviewCatchupTests(RequestCase):
         self.policy = self.policy.model_copy(update={"max_input_bytes": 4000})
         use_policy(self, self.policy)
         self.step()
-        self.assertEqual(self.windows(), [(1, 2)])
+        self.assertEqual(self.windows(), [(1, 2), (3, 3)])
         self.step()
-        self.assertEqual(self.windows(), [(1, 2), (1, 2)])
+        self.assertEqual(self.windows(), [(1, 2), (1, 2), (3, 3)])
 
     def test_recall_modes_do_not_control_learning_admission(self) -> None:
         for mode in ("off", "advisory", "on"):
             with self.subTest(mode=mode):
                 (self.home / f"recall.{mode}").touch()
                 self.step()
-        self.assertEqual(self.windows(), [(1, 2), (3, 3)])
-
-    def test_large_remaining_source_returns_its_first_candidate_promptly(
-        self,
-    ) -> None:
-        self.append(
-            self.path,
-            [user_msg(number, "later") for number in range(4, 504)],
-        )
-        self.run_ingest()
-        with mock.patch.object(review_read_budget, "MAX_SQL_STEPS", 3000):
-            self.step()
-            self.step()
-        self.assertEqual(self.windows(), [(1, 2), (3, 3)])
+        self.assertEqual(self.windows(), [(1, 3)])
 
     def test_sql_exhaustion_preserves_transaction_and_pending_work(
         self,
     ) -> None:
+        self.step()
+        self.append(self.path, [{"type": "noop"}])
+        self.run_ingest()
+        self.transaction(
+            lambda: self.conn.execute(
+                "UPDATE review_source SET examined_line=4"
+            )
+        )
+        self.append(self.path, [user_msg(5, "after the observed tail")])
+        self.run_ingest()
+        progress = "SELECT * FROM review_source"
+        before = tuple(self.conn.execute(progress).fetchone())
+        self.after_id = 0
         with mock.patch.object(review_read_budget, "MAX_SQL_STEPS", 1):
             self.step()
-        self.assertEqual(self.windows(), [])
-        self.assertEqual(
-            self.conn.execute("SELECT count(*) FROM review_source").fetchone()[
-                0
-            ],
-            0,
-        )
+        self.assertEqual(self.windows(), [(1, 3)])
+        self.assertEqual(tuple(self.conn.execute(progress).fetchone()), before)
+        self.after_id = 0
         self.step()
-        self.assertEqual(self.windows(), [(1, 2)])
+        self.assertEqual(self.windows(), [(1, 5)])
 
     def test_erasing_an_admitted_boundary_does_not_block_later_work(
         self,
     ) -> None:
         self.step()
+        self.conn.execute("UPDATE review_request SET state='completed'")
         self.conn.execute(
             "INSERT INTO tombstone(provider,level,thread_id,line,"
-            "line_sha256,created_at) VALUES('codex','line',?,2,?,11.0)",
-            (TID, self.window(2, 2).boundary_hash),
+            "line_sha256,created_at) VALUES('codex','line',?,3,?,11.0)",
+            (TID, self.window(3, 3).boundary_hash),
         )
         self.append(self.path, [user_msg(4, "after erasure")])
         self.run_ingest()
         self.step()
         self.step()
-        self.assertEqual(self.windows(), [(1, 2), (3, 3), (4, 4)])
+        self.assertEqual(self.windows(), [(1, 3), (4, 4)])
 
     def test_erased_cursor_hash_still_rejects_rewritten_original(self) -> None:
         self.step()
+        self.conn.execute("UPDATE review_request SET state='completed'")
         self.conn.execute(
             "INSERT INTO tombstone(provider,level,thread_id,line,"
-            "line_sha256,created_at) VALUES('codex','line',?,2,?,11.0)",
-            (TID, self.window(2, 2).boundary_hash),
+            "line_sha256,created_at) VALUES('codex','line',?,3,?,11.0)",
+            (TID, self.window(3, 3).boundary_hash),
         )
-        self.records[1] = user_msg(1, "rewritten erased original")
+        self.records[2] = user_msg(2, "rewritten erased original")
         self.records.append(user_msg(4, "later prompt"))
         self.path.write_bytes(b"".join(map(line, self.records)))
         self.bump(self.path)
         self.run_ingest()
         self.step()
-        self.assertEqual(self.windows(), [(1, 2)])
+        self.assertEqual(self.windows(), [(1, 3)])
 
     def test_missing_activation_cannot_admit_history(self) -> None:
         self.conn.execute("UPDATE review_control SET activated_at=NULL")
@@ -310,7 +300,7 @@ class ReviewCatchupTests(RequestCase):
         self.append(self.path, [user_msg(5, "after noop")])
         self.run_ingest()
         self.step()
-        self.assertEqual(self.windows(), [(1, 2), (3, 3), (4, 5)])
+        self.assertEqual(self.windows(), [(1, 5)])
         for row in self.conn.execute("SELECT id FROM review_request"):
             self.receipt(row[0])
         completed = self.transaction(
@@ -332,7 +322,7 @@ class ReviewCatchupTests(RequestCase):
         self.append(self.path, [user_msg(5, "after legacy observation")])
         self.run_ingest()
         self.step()
-        self.assertEqual(self.windows(), [(1, 2), (3, 3), (4, 5)])
+        self.assertEqual(self.windows(), [(1, 5)])
 
     def test_scope_refusal_survives_restart_and_a_later_scope_grant(
         self,

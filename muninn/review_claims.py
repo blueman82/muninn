@@ -88,7 +88,18 @@ def _ready(
     now: float,
     proposal: bool,
 ) -> bool:
-    """Keep operator retries distinct from automatic readiness limits."""
+    """Keep operator retries distinct from automatic readiness limits.
+
+    Only a decision application has an attempt limit. A learner request
+    is always claimable after a temporary failure or a stop.
+
+    Returns:
+        Whether an operator asked for this attempt.
+
+    Raises:
+        ValueError: If the request is not ready, another one runs, or a
+            decision application has no attempt left.
+    """
     if proposal and row["candidate_id"] is not None:
         raise ValueError("rejected_fenced")
     states = {"pending", "waiting"}
@@ -110,7 +121,7 @@ def _ready(
     operator = row["candidate_id"] is None and (
         proposal or row["cancel_code"] == "operator_retry"
     )
-    if count >= policy.max_attempts and not operator:
+    if count >= policy.max_attempts and row["candidate_id"] is not None:
         raise ValueError("review_attempt_limit")
     return operator
 
@@ -216,14 +227,31 @@ def claim_or_refuse(
     conn: sqlite3.Connection,
     request_id: RequestId,
     now: float,
+    ready_at: float | None = None,
 ) -> AttemptView | RequestView:
-    """Durably refuse only source admission faults before attempt creation."""
+    """Durably refuse only source admission faults before attempt creation.
+
+    Args:
+        conn: Caller-owned transaction.
+        request_id: Request to claim.
+        now: Start time of the attempt.
+        ready_at: Time to compare with a retry wait. Default ``now``.
+
+    Returns:
+        The new attempt, or the request when it refuses or completes it.
+
+    Raises:
+        ValueError: If the request is not ready or its read fails for a
+            cause other than its source.
+    """
     require_transaction(conn, now)
     row = request_row(conn, request_id)
     if _receipt_attempt(conn, request_id) is not None:
         return request_view(row)
     policy = POLICY
-    operator = _ready(conn, row, policy, now, False)
+    operator = _ready(
+        conn, row, policy, now if ready_at is None else ready_at, False
+    )
     current = _current_attempt(conn, row)
     if current is not None and current["ended_at"] is None:
         raise ValueError("rejected_fenced")

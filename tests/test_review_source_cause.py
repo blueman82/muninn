@@ -1,4 +1,4 @@
-"""Check recorded causes, replay and that no error text is kept."""
+"""Check recorded causes and that no record keeps error text."""
 
 from __future__ import annotations
 
@@ -7,16 +7,20 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError, field_validator
 
-from muninn import review_codes, review_requests
-from muninn.review_learner_result import failure_code
-from muninn.review_read_budget import EVIDENCE_LIMIT_CODES
+from muninn import review_codes, review_learner, review_requests
 
 SECRET_MARKER = "SECRET-MARKER-7f3a"
 NEW_CODES = (
     "source_unavailable",
     "review_policy_required",
     "incomplete_window",
-    "budget_clock_reversed",
+)
+_LIMITS = (
+    "evidence_byte_limit",
+    "evidence_limit",
+    "evidence_record_limit",
+    "evidence_selection_limit",
+    "evidence_work_limit",
 )
 _KEPT = (
     *NEW_CODES,
@@ -27,10 +31,10 @@ _KEPT = (
     "rejected_revision",
     "rejected_scope",
     "rejected_validation",
-    "prompt_limit",
     "deadline",
-    *sorted(EVIDENCE_LIMIT_CODES),
+    *_LIMITS,
 )
+_code = review_learner._code
 _DOCS = Path(__file__).resolve().parents[1] / "docs" / "REFERENCE.md"
 
 
@@ -60,7 +64,7 @@ class CodeCoverageTests(unittest.TestCase):
 
     def test_kept_codes_survive_and_have_explanations(self) -> None:
         for code in _KEPT:
-            kept = failure_code(ValueError(code), "config")
+            kept = _code(ValueError(code))
             self.assertEqual(kept, code)
             self.assertIn(kept, review_codes.EXPLANATIONS, code)
             self.assertNotEqual(
@@ -83,12 +87,12 @@ class PrivacyTests(unittest.TestCase):
     """ADR 0004: error text never becomes a stored or shown code."""
 
     def test_failure_code_ignores_message_text(self) -> None:
-        for error in (
-            validation_error(),
-            OSError(SECRET_MARKER),
-            ValueError(SECRET_MARKER),
+        for error, code in (
+            (validation_error(), "config"),
+            (OSError(SECRET_MARKER), "unavailable"),
+            (ValueError(SECRET_MARKER), "config"),
         ):
-            self.assertEqual(failure_code(error, "config"), "config")
+            self.assertEqual(_code(error), code)
 
     def test_explain_never_echoes_error_text(self) -> None:
         for error in (validation_error(), OSError(SECRET_MARKER)):

@@ -7,15 +7,6 @@ from typing import Literal
 from muninn.review_selectors import MAX_RECORDS, MAX_SCAN_BYTES
 
 MAX_SQL_STEPS = 100_000
-EVIDENCE_LIMIT_CODES = frozenset(
-    {
-        "evidence_limit",
-        "evidence_byte_limit",
-        "evidence_record_limit",
-        "evidence_work_limit",
-        "evidence_selection_limit",
-    }
-)
 
 
 class EvidenceLimitError(ValueError):

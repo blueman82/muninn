@@ -5,13 +5,14 @@ from __future__ import annotations
 import io
 import json
 import os
+import time
 from contextlib import redirect_stdout
 from unittest import mock
 
 from muninn import cli_hook, review_requests
 from tests.ingest_support import TID, line
 from tests.test_classify import user_msg
-from tests.test_review_learner import NOTE, LearnerCase, final
+from tests.test_review_learner import LearnerCase
 
 
 class OrdinaryLearningTests(LearnerCase):
@@ -20,7 +21,15 @@ class OrdinaryLearningTests(LearnerCase):
     def test_session_end_saves_ordinary_supported_knowledge_without_d(
         self,
     ) -> None:
-        self.fake(final(NOTE))
+        self.fake(
+            {
+                "sentence": "Use Python.",
+                "kind": "decision",
+                "ref": f"codex:{TID}:4.1",
+                "quote": "Use Python",
+                "context_ref": None,
+            }
+        )
         self.transaction(
             lambda: review_requests.cancel_request(
                 self.conn, self.request.id, 12.0
@@ -61,7 +70,8 @@ class OrdinaryLearningTests(LearnerCase):
                 "SELECT 1 FROM review_request WHERE trigger='hook'"
             ).fetchone()
         )
-        self.learner.tick(13.0)
+        # The session end joins no earlier request: one tick runs it.
+        self.learner.tick(time.time())
         self.assertGreater(
             self.conn.execute("SELECT count(*) FROM knowledge").fetchone()[0],
             0,

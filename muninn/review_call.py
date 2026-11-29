@@ -1,13 +1,18 @@
-"""Run one bounded provider process and report a content-free outcome."""
+"""Find and run one bounded provider process. Report a content-free outcome."""
 
 from __future__ import annotations
 
+import contextlib
 import os
+import shutil
 import signal
 import subprocess
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+_POLL_S = 0.2
 
 
 @dataclass(frozen=True)
@@ -18,6 +23,30 @@ class CallOutcome:
     error_code: str | None
 
 
+def find_program(name: str) -> str | None:
+    """Find a program on PATH, then in the usual user install places.
+
+    The launchd job has a short PATH, so the search needs them.
+
+    Args:
+        name: Program name.
+
+    Returns:
+        The path, or None.
+    """
+    found = shutil.which(name)
+    if found:
+        return found
+    for path in (
+        Path.home() / ".local" / "bin" / name,
+        Path("/opt/homebrew/bin") / name,
+        Path("/usr/local/bin") / name,
+    ):
+        if path.is_file() and os.access(path, os.X_OK):
+            return str(path)
+    return None
+
+
 def run_call(
     argv: Sequence[str],
     prompt: bytes,
@@ -25,6 +54,7 @@ def run_call(
     env: Mapping[str, str],
     timeout: float,
     limit: int,
+    stopping: Callable[[], bool] = lambda: False,
 ) -> CallOutcome:
     """Feed the prompt to the process and collect bounded stdout.
 
@@ -33,11 +63,12 @@ def run_call(
         prompt: Bytes written to standard input.
         cwd: Working directory of the process.
         env: Complete process environment.
-        timeout: Seconds before the process group is killed.
+        timeout: Seconds before it kills the process group.
         limit: Largest accepted stdout size in bytes.
+        stopping: Asked a few times each second. True ends the run.
 
     Returns:
-        The outcome with one of the codes cli_missing, timeout,
+        The outcome with one of the codes cli_missing, timeout, stopped,
         cli_failed or output_limit on failure.
     """
     try:
@@ -52,12 +83,25 @@ def run_call(
         )
     except OSError:
         return CallOutcome(b"", "cli_missing")
+    deadline = time.monotonic() + timeout
+    pending: bytes | None = prompt
     try:
-        out, _ = proc.communicate(prompt, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)
-        proc.communicate()
-        return CallOutcome(b"", "timeout")
+        while True:
+            try:
+                out, _ = proc.communicate(pending, timeout=_POLL_S)
+                break
+            except subprocess.TimeoutExpired:
+                pending = None
+                if stopping():
+                    return CallOutcome(b"", "stopped")
+                if time.monotonic() >= deadline:
+                    return CallOutcome(b"", "timeout")
+    finally:
+        # The process owns its group, so its own children end with it.
+        if proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
     if proc.returncode != 0:
         return CallOutcome(b"", "cli_failed")
     if len(out) > limit:

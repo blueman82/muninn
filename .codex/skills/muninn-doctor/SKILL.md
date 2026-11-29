@@ -96,14 +96,14 @@ They read no transcript text.
 - `review_admission` reports `open` when learning is on and `closed` when it is off.
   This is informational.
 
-- `review_auth` and `review_config` report attempt-history counts with those finite error codes.
+- `review_config` reports the number of past attempts with the error code `config`.
 
 - `review_process_deadline` reports a recorded deadline error or an unfinished attempt past the deadline.
   It does not prove that a related OS task is active or that it stopped.
 
 - `review_commit_delay` and `review_cancel_delay` report finalisation that did not finish on time.
 
-- `review_abandoned` reports abandoned attempts, or unfinished attempts from an older generation.
+- `review_abandoned` reports recorded abandoned attempts.
 
 - `review_coverage_gaps` and `review_capture_gaps` report eligible records without corresponding proof that the work completed.
   Equal endpoints cannot prove that content between them did not change.

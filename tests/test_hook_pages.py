@@ -6,7 +6,6 @@ import json
 import re
 import time
 import unittest
-from functools import partial
 from unittest import mock
 
 from muninn import hook, hook_start, knowledge_push, knowledge_write
@@ -220,79 +219,6 @@ class OrderTests(HookCase):
         )
 
 
-class PageLookupTests(HookCase):
-    """Show only as many notes as page 1 needs."""
-
-    def test_proof_lookups_stop_after_page_1(self) -> None:
-        for i in range(12):
-            self.add(
-                content=f"Memory {i}: " + "detail " * 60, created_at=20.0 + i
-            )
-        with mock.patch(
-            "muninn.hook.proof_view", wraps=hook.proof_view
-        ) as shown:
-            text = self.body(self.start_hook())
-        packed = len(CODE.findall(text))
-        self.assertTrue(0 < packed < 12)
-        self.assertEqual(shown.call_count, packed + 1)
-
-
-class LazyEqualsEagerTests(HookCase):
-    """Show notes lazily with the same output as showing all first."""
-
-    def test_lazy_pages_equal_eager_pages(self) -> None:
-        # A proof longer than the model text changes how pages pack.
-        self.conn.execute(
-            "UPDATE review_evidence SET excerpt=? WHERE id=?",
-            ("Use Python here. " * 40, self.evidence[0].id),
-        )
-        for i in range(6):
-            self.add(
-                kind="decision", content=f"Model {i}.", created_at=1.0 + i
-            )
-        for i in range(8):
-            self.add(content=f"Fact {i}: " + "detail " * 40, created_at=9.0)
-        now = time.time()
-        eager = knowledge_push.knowledge_context(
-            self.conn, self.scope, None, now
-        )
-        lazy = knowledge_push.knowledge_context(
-            self.conn, self.scope, None, now, proofs=False
-        )
-        show = partial(hook.proof_view, self.conn)
-        for limit in (hook.BLOCK_LIMIT, hook.CODEX_BLOCK_LIMIT):
-            with self.subTest(limit=limit):
-                self.assertEqual(
-                    hook_start.render_block(
-                        lazy, "repo", limit=limit, show=show
-                    )[0],
-                    hook_start.render_block(eager, "repo", limit=limit)[0],
-                )
-                pages: list[str] = []
-                while True:
-                    try:
-                        page = hook_start.render_page(
-                            eager, "repo", len(pages) + 1, limit=limit
-                        )
-                    except ValueError:
-                        break
-                    self.assertEqual(
-                        hook_start.render_page(
-                            lazy,
-                            "repo",
-                            len(pages) + 1,
-                            limit=limit,
-                            show=show,
-                        ),
-                        page,
-                    )
-                    self.assertLessEqual(len(page.encode()), limit)
-                    pages.append(page)
-                # A decision reaches page 2 as its owner proof.
-                self.assertIn("[owner] Use Python here.", pages[1])
-                self.assertNotIn("Model ", "".join(pages))
-
-
 class PageCliManyTests(CliLearningCase):
     """Print several pages through the CLI for each provider."""
 
@@ -327,9 +253,9 @@ class PageCliManyTests(CliLearningCase):
             with self.subTest(provider=provider):
                 first = self.page(1, "--provider", provider)
                 self.assertTrue(first.startswith(OPEN))
-                # The decision comes first and shows its owner proof.
-                self.assertIn("1. [owner] Use Python for this project.", first)
-                self.assertNotIn("Model decision.", first)
+                # The decision comes first and shows its stored sentence.
+                self.assertIn("1. Model decision.", first)
+                self.assertNotIn("[owner]", first)
                 self.assertIn(f"--page 2{flag}\n", first)
                 second = self.page(2, "--provider", provider)
                 self.assertTrue(second.startswith(OPEN))

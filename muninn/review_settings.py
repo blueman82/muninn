@@ -12,9 +12,9 @@ from pydantic import ValidationError
 
 from muninn import file_sync, platform_io
 from muninn.knowledge_models import StrictModel, Text
-from muninn.review_instructions import PROMPT_DIGEST
 from muninn.review_json import canonical_json_value, result_schema
 from muninn.review_models import ReviewPolicy
+from muninn.review_prompt import PROMPT_DIGEST
 
 FILE_NAME = "learning.json"
 
@@ -87,11 +87,11 @@ def _policy() -> ReviewPolicy:
         result_schema_digest=hashlib.sha256(
             canonical_json_value(result_schema()).encode()
         ).hexdigest(),
-        max_rounds=2,
+        max_rounds=1,
         max_input_bytes=1_048_576,
-        max_output_bytes=32768,
+        max_output_bytes=262_144,
         context_bytes=12000,
-        deadline_seconds=120.0,
+        deadline_seconds=600.0,
         max_attempts=3,
         retry_backoff_seconds=[5.0, 30.0],
         concurrency=1,

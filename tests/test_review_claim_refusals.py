@@ -15,9 +15,9 @@ from muninn import (
 from muninn.knowledge_models import Scope
 from muninn.review_evidence_models import SourceRef
 from muninn.review_json import canonical_json
-from muninn.review_models import AttemptView, RequestView, ReviewContext
+from muninn.review_models import AttemptView, RequestView
 from tests.ingest_support import line, primary, rollout
-from tests.policy_patch import reserve_call, use_policy
+from tests.policy_patch import ReviewContext, reserve_call, use_policy
 from tests.test_review_requests import RequestCase
 
 
@@ -264,7 +264,7 @@ class ClaimRefusalTests(RequestCase):
             finally:
                 self.conn.execute("ROLLBACK")
 
-    def test_concurrency_and_attempt_limits_are_not_source_refusals(
+    def test_concurrency_is_no_source_refusal_and_attempts_no_limit(
         self,
     ) -> None:
         other = self.enqueue(self.window(2, 2))
@@ -274,11 +274,9 @@ class ClaimRefusalTests(RequestCase):
         for now in (12.0, 14.0):
             attempt = self.worker(now=now)
             self.fail_worker(attempt, "unavailable", now)
-        self.conn.execute(
-            "UPDATE review_request SET state='pending' WHERE id=?",
-            (self.request.id,),
-        )
-        self.transaction(lambda: self.guard("review_attempt_limit"))
+        # Temporary failures never use up the claims of a request.
+        attempt = self.worker(now=9000.0)
+        self.assertEqual(attempt.request_id, self.request.id)
 
     def test_only_exact_source_codes_are_classified(self) -> None:
         codes = (

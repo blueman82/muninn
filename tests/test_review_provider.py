@@ -45,7 +45,7 @@ class ClaudeTests(unittest.TestCase):
                 "json",
             ),
         )
-        self.assertIn(("--tools", ""), list(pairwise(got)))
+        self.assertIn(("--tools", "Bash"), list(pairwise(got)))
         self.assertIn(("--setting-sources", ""), list(pairwise(got)))
         self.assertIn("--no-session-persistence", got)
         self.assertEqual(got[-4:], ("--model", "sonnet", "--effort", "low"))
@@ -54,8 +54,9 @@ class ClaudeTests(unittest.TestCase):
         self.assertEqual(claude.decode(_envelope(), 100), b'{"a":2,"b":1}')
 
     def test_decode_rejects_bad_envelopes(self) -> None:
+        with self.assertRaisesRegex(ValueError, "cli_failed"):
+            claude.decode(_envelope(is_error=True), 1000)
         for raw in (
-            _envelope(is_error=True),
             _envelope(subtype="error"),
             _envelope(structured_output="text"),
             b"[]",
@@ -84,7 +85,7 @@ class CodexTests(unittest.TestCase):
     """Codex argv and JSONL decoding."""
 
     def test_argv_is_exact(self) -> None:
-        got = codex.argv(SETTINGS, "{}", "codex", Path("/w"))
+        got = codex.argv(SETTINGS, "{}", "codex", Path("/r/work"))
         self.assertEqual(
             got,
             (
@@ -97,9 +98,9 @@ class CodexTests(unittest.TestCase):
                 "read-only",
                 "--skip-git-repo-check",
                 "-C",
-                "/w",
+                "/r/work",
                 "--output-schema",
-                "/w/schema.json",
+                "/r/schema.json",
                 "--json",
                 "--model",
                 "sonnet",
@@ -120,7 +121,7 @@ class CodexTests(unittest.TestCase):
         raw = "\n".join(json.dumps(x) for x in lines).encode()
         self.assertEqual(codex.decode(raw, 1000), b'{"a":2,"b":1}')
 
-    def test_decode_rejects_tool_use_and_missing_message(self) -> None:
+    def test_decode_rejects_commands_alone_and_missing_message(self) -> None:
         tool = json.dumps(
             {"type": "item.completed", "item": {"type": "command_execution"}}
         ).encode()
