@@ -66,3 +66,21 @@ class UnindexedRecordTests(LimitCase):
         self.assertEqual(self.covered(), [2, 4, 5])
         self.assertEqual(self.windows(), [(1, 2), (4, 5)])
         self.assertEqual([r.get("skipped_lines") for r in self.skipped()], [1])
+
+    def test_new_lines_that_start_with_a_large_record_stay_together(
+        self,
+    ) -> None:
+        """Muninn skips the record once and makes one part of the rest."""
+        self.load([head(), user_msg(1, "q one"), reply(2, "a one")])
+        self.settle()
+        # A part that ran does not join the lines that follow it.
+        self.conn.execute("UPDATE review_request SET state='completed'")
+        noise = {"type": "event_msg", "payload": {"text": "z" * 70_000}}
+        later = [user_msg(4, "q two"), reply(5, "a two")]
+        later += [user_msg(6, "q three"), reply(7, "a three")]
+        self.records += [noise, *later]
+        self.append(self.path, self.records[3:])
+        self.run_ingest()
+        self.settle()
+        self.assertEqual(self.windows(), [(1, 3), (5, 8)])
+        self.assertEqual([r.get("skipped_lines") for r in self.skipped()], [1])

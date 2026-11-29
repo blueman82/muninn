@@ -107,6 +107,44 @@ def _ends(source: sqlite3.Row, starts: list[int], safe: int) -> list[int]:
     return ends
 
 
+def _head(
+    conn: sqlite3.Connection, source: sqlite3.Row, first: int, fallback: int
+) -> int:
+    """Find the byte offset of a physical line, which may have no event.
+
+    Args:
+        conn: Open store.
+        source: Source of the line.
+        first: Physical line.
+        fallback: Offset to give when the file cannot be read.
+
+    Returns:
+        The offset where line ``first`` starts.
+    """
+    if first == 1:
+        return 0
+    known = conn.execute(
+        "SELECT line,byte_offset FROM event WHERE source_id=? AND line<? "
+        "ORDER BY line DESC LIMIT 1",
+        (source["id"], first),
+    ).fetchone()
+    number, offset = known or (1, 0)
+    root = ingest.default_roots().get(source["root"])
+    if root is None:
+        return fallback
+    try:
+        with open_regular(root / source["path"], root=root) as handle:
+            handle.seek(offset)
+            for _ in range(first - number):
+                # Bounded reads keep one large record out of memory.
+                while chunk := handle.readline(65_536):
+                    if chunk.endswith(b"\n"):
+                        break
+            return handle.tell()
+    except (OSError, ValueError):
+        return fallback
+
+
 def _lines(
     conn: sqlite3.Connection,
     source: sqlite3.Row,
@@ -148,6 +186,7 @@ def _lines(
     ends = _ends(source, starts, safe) if jsonl else starts
     output: list[_Line] = []
     previous = first - 1
+    after = _head(conn, source, first, starts[0]) if jsonl and rows else 0
     for row, end in zip(rows, ends, strict=True):
         output.append(
             _Line(
@@ -157,12 +196,13 @@ def _lines(
                 row["prompts"],
                 row["start"] if jsonl else 0,
                 end if jsonl else 0,
-                output[-1].end if output else row["start"] if jsonl else 0,
+                after,
                 row["scopes"] > 1
                 or any(previous < n <= row["line"] for n in bad),
             )
         )
         previous = row["line"]
+        after = output[-1].end
     return output
 
 
@@ -405,9 +445,9 @@ def admit_parts(job: Admission, first: int, last: int) -> list[RequestView]:
     requests: list[RequestView] = []
     safe = safe_limit(job.policy.max_input_bytes)
     lines = _lines(conn, source, first, last, safe)
-    if first == 1 and lines and lines[0].start > safe:
+    if lines and lines[0].start - lines[0].after > safe:
         # The lines before the first indexed one alone pass the limit.
-        _skip(job, 1, lines[0].number - 1, "evidence_byte_limit")
+        _skip(job, first, lines[0].number - 1, "evidence_byte_limit")
         first = lines[0].number
     for start, held in _split(lines, first, safe):
         requests += _pass_over(job, start, held)
