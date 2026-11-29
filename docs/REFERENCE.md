@@ -197,7 +197,7 @@ Each guide step has `key`, `claim`, and `depends_on`.
 Dependencies can refer only to steps before that step.
 
 A preference, a decision, a global change, or a replacement of a preference or decision needs owner support (ADR 0022).
-The model cites evidence by ID only. Muninn does not compare the claim text with the evidence.
+In a proposal, the model cites evidence by ID only. Muninn does not compare the claim text with the evidence.
 Owner support needs a cited `direct_owner` owner message with a full-field selector (`start` and `end` null).
 A partial span gives no owner support.
 For agreement, the claim also cites the final assistant reply directly before the owner reply.

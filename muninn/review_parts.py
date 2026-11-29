@@ -2,10 +2,10 @@
 
 A part holds at most `MAX_OWNER` prompts, one mapped scope, and at most the
 safe limit of original bytes. ADR 0026 gives each part its
-own read budget. Muninn skips a single record that does not fit, and lines
-with no indexed event that do not fit before the next indexed line. In
-catch-up it also skips a part with a line that did not parse. Each such skip
-gets one content-free `review_skipped` log record.
+own read budget. Muninn skips a single record that does not fit. It also
+skips lines with no indexed event that do not fit before the next indexed
+line. In catch-up it skips a part with a line that did not parse. Each such
+skip gets one content-free `review_skipped` log record.
 """
 
 from __future__ import annotations
