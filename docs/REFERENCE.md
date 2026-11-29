@@ -479,6 +479,7 @@ For each part of a session with an owner message, the poller starts one headless
 The run uses the provider program.
 The prompt names the session id and the ref of each owner message of the part.
 It holds no transcript text.
+
 A session id or thread id starts with an ASCII letter or digit.
 It holds only those, `.`, `_` and `-`.
 For a different id, Muninn starts no run and fails the request with `rejected_validation`.
