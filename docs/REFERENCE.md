@@ -847,9 +847,10 @@ When memories are left out, the footer `▓ <k> more memories. Before you write 
 The `usage` text tells agents to check current revisions and open cited `originals`.
 
 Preview eligibility is not a truth guarantee.
-With shown memories, the Claude/Codex `systemMessage` is one line with counts and no memory text or id.
+While learning is off (the default), the Claude/Codex SessionStart `systemMessage` is the learning notice.
+With learning on and shown memories, it is one line with counts and no memory text or id.
 The line is `muninn: the AI got <shown> of <total> memories. To see them: muninn know context`.
-With no shown memory, it distinguishes knowledge that does not fit from no eligible knowledge.
+With learning on and no shown memory, it tells omitted knowledge apart from no eligible knowledge.
 The status's content is not logged.
 Prompt recall adds a human-facing line only when a 50-`delivery` `review` is due.
 
