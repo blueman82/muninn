@@ -420,9 +420,10 @@ A rejected batch commits no part of its knowledge changes.
 Evidence selection and window-boundary verification use one physical source scan, then Muninn rereads the selected record before admission.
 
 Muninn splits the new lines of a session into parts. Each part gets its own read budget of `max_input_bytes` (ADR 0026). The limit includes source traversal, not only selected text.
-A part holds at most 20 owner messages and the safe limit of original bytes. Muninn cuts no line away.
+A part holds at most 20 owner messages and the safe limit of original bytes. Muninn splits lines into more parts to fit.
 
-It skips a single record that alone passes the limit, and writes one `review_skipped` log record with `error_code` and `skipped_lines`.
+It skips a single record that alone passes the limit. It also skips lines with no indexed event that do not fit before the next indexed line.
+Each such skip writes one `review_skipped` log record with `error_code` and `skipped_lines`.
 Catch-up also skips a part with a line that did not parse, with the same record. It then goes on with the later parts.
 A later read over its allowance fails the request with `evidence_limit`.
 

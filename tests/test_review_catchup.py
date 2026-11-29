@@ -183,9 +183,9 @@ class ReviewCatchupTests(RequestCase):
         self.policy = self.policy.model_copy(update={"max_input_bytes": 4000})
         use_policy(self, self.policy)
         self.step()
-        self.assertEqual(self.windows(), [(1, 2)])
+        self.assertEqual(self.windows(), [(1, 2), (3, 3)])
         self.step()
-        self.assertEqual(self.windows(), [(1, 2), (1, 2)])
+        self.assertEqual(self.windows(), [(1, 2), (1, 2), (3, 3)])
 
     def test_recall_modes_do_not_control_learning_admission(self) -> None:
         for mode in ("off", "advisory", "on"):

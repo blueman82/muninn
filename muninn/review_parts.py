@@ -1,8 +1,9 @@
 """Split the new lines of a session into parts that one run can read.
 
 A part holds at most `MAX_OWNER` prompts, one mapped scope, and at most the
-safe limit of original bytes. It cuts no line away. ADR 0026 gives each part
-its own read budget. Muninn skips a single record that does not fit. In
+safe limit of original bytes. ADR 0026 gives each part its
+own read budget. Muninn skips a single record that does not fit, and lines
+with no indexed event that do not fit before the next indexed line. In
 catch-up it also skips a part with a line that did not parse. Each such skip
 gets one content-free `review_skipped` log record.
 """
@@ -14,8 +15,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from muninn import ingest
 from muninn.knowledge_models import Scope
 from muninn.obs_log import log_call
+from muninn.platform_io import open_regular
 from muninn.review_evidence_models import EvidenceWindow, SourceRef
 from muninn.review_models import RequestView, ReviewPolicy
 from muninn.review_progress import mark_eligible, unsuppressed_window
@@ -53,6 +56,8 @@ class _Line:
     prompts: int
     start: int
     end: int
+    # Where the unindexed records before this line start.
+    after: int
     # The line must stand alone: admission refuses it, not its neighbours.
     alone: bool
 
@@ -74,8 +79,40 @@ class Admission:
     skip_denied: bool = False
 
 
+def _ends(source: sqlite3.Row, starts: list[int], safe: int) -> list[int]:
+    """Find where each record ends, reading at most one byte past ``safe``.
+
+    The next indexed offset would add the unindexed records between. A file
+    that cannot be read gives empty records, and admission names the cause.
+
+    Args:
+        source: Source of the records.
+        starts: Byte offset of each record.
+        safe: Byte limit of one part.
+
+    Returns:
+        The end offset of each record.
+    """
+    root = ingest.default_roots().get(source["root"])
+    if root is None:
+        return starts
+    ends: list[int] = []
+    try:
+        with open_regular(root / source["path"], root=root) as handle:
+            for start in starts:
+                handle.seek(start)
+                ends.append(start + len(handle.readline(safe + 1)))
+    except (OSError, ValueError):
+        return starts
+    return ends
+
+
 def _lines(
-    conn: sqlite3.Connection, source: sqlite3.Row, first: int, last: int
+    conn: sqlite3.Connection,
+    source: sqlite3.Row,
+    first: int,
+    last: int,
+    safe: int,
 ) -> list[_Line]:
     """Read the indexed lines of an interval in order."""
     rows = conn.execute(
@@ -105,18 +142,13 @@ def _lines(
             ),
         )
     }
-    after = conn.execute(
-        "SELECT byte_offset FROM event WHERE source_id=? AND line>? "
-        "ORDER BY line,part LIMIT 1",
-        (source["id"], last),
-    ).fetchone()
     # Imported Cursor records have no byte offsets.
     jsonl = source["provider"] != "cursor"
-    ends = [row["start"] for row in rows[1:]]
-    ends.append(source["cursor_bytes"] if after is None else after[0])
+    starts = [row["start"] for row in rows]
+    ends = _ends(source, starts, safe) if jsonl else starts
     output: list[_Line] = []
     previous = first - 1
-    for row, end in zip(rows, ends, strict=False):
+    for row, end in zip(rows, ends, strict=True):
         output.append(
             _Line(
                 row["line"],
@@ -125,6 +157,7 @@ def _lines(
                 row["prompts"],
                 row["start"] if jsonl else 0,
                 end if jsonl else 0,
+                output[-1].end if output else row["start"] if jsonl else 0,
                 row["scopes"] > 1
                 or any(previous < n <= row["line"] for n in bad),
             )
@@ -264,18 +297,22 @@ def _admit(
     except ValueError as exc:
         if str(exc) != "evidence_limit":
             raise
-        if len(lines) > 1:
+        lead = lines[0].number > first and (
+            len(lines) == 1 or lines[0].end - lines[0].after > safe
+        )
+        if len(lines) > 1 and not lead:
             half = len(lines) // 2
             return _admit(job, first, lines[:half]) + _admit(
                 job, lines[half - 1].number + 1, lines[half:]
             )
-        if lines[0].number > first:
-            return _admit(job, lines[0].number, lines)
         limit = (
             exc.code
             if isinstance(exc, EvidenceLimitError)
             else "evidence_limit"
         )
+        if lead:
+            _skip(job, first, lines[0].number - 1, limit)
+            return _admit(job, lines[0].number, lines)
         _skip(job, window.from_line, window.through_line, limit)
         return []
     return [] if request is None else [request]
@@ -366,8 +403,8 @@ def admit_parts(job: Admission, first: int, last: int) -> list[RequestView]:
     if job.trigger != "explicit":
         first = _take_waiting(conn, source, first)
     requests: list[RequestView] = []
-    lines = _lines(conn, source, first, last)
     safe = safe_limit(job.policy.max_input_bytes)
+    lines = _lines(conn, source, first, last, safe)
     if first == 1 and lines and lines[0].start > safe:
         # The lines before the first indexed one alone pass the limit.
         _skip(job, 1, lines[0].number - 1, "evidence_byte_limit")

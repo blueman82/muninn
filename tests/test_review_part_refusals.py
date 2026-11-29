@@ -1,4 +1,4 @@
-"""Check that a refused part does not drop the owner messages after it."""
+"""Check that a refused or skipped line does not drop owner messages."""
 
 from __future__ import annotations
 
@@ -48,3 +48,21 @@ class BrokenLineTests(LimitCase):
         wanted = sorted(self.candidates() - {4})
         self.assertEqual(self.covered(), wanted)
         self.assertEqual(len(self.skipped()), 1)
+
+
+class UnindexedRecordTests(LimitCase):
+    """A large record with no event is the only line that Muninn skips."""
+
+    def test_messages_around_a_large_unindexed_record_are_learned(
+        self,
+    ) -> None:
+        """The message before it stays, and the skip has one log record."""
+        noise = {"type": "event_msg", "payload": {"text": "z" * 70_000}}
+        before = [head(), user_msg(1, "q one")]
+        after = [user_msg(3, "q two"), reply(4, "a two")]
+        self.load([*before, noise, *after])
+        self.settle()
+        self.assertEqual(self.candidates(), {2, 4, 5})
+        self.assertEqual(self.covered(), [2, 4, 5])
+        self.assertEqual(self.windows(), [(1, 2), (4, 5)])
+        self.assertEqual([r.get("skipped_lines") for r in self.skipped()], [1])
