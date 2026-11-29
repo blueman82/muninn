@@ -27,9 +27,7 @@ Read the session only with these commands:
 {launcher} open REF --context 3
 {search}
 {launcher} quote-check REF "WORDS"
-Replace REF and WORDS. Run one command at a time. A command with one of
-the operators ; | & $ ` < > ( ) or with a line break is refused.
-So is a command with * ? [ {{ ~ ^ # outside quotes.
+Replace REF and WORDS. Run one command at a time.
 
 Open each of these owner messages and read it fully:
 {refs}

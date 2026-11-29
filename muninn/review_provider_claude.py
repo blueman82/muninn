@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-import shlex
-import sys
 from pathlib import Path
 from typing import cast
 
-from muninn import review_guard
 from muninn.review_call import find_program
 from muninn.review_json import canonical_json_value, load_object
 from muninn.review_prompt import LAUNCHER
 from muninn.review_settings import Settings
 
 NAME = "claude"
+_READS = ("session", "open", "search", "quote-check")
 
 
 def find_executable() -> str | None:
@@ -21,27 +19,10 @@ def find_executable() -> str | None:
     return find_program(NAME)
 
 
-def _hook_settings() -> str:
-    """Give the settings text that puts the guard before each tool call."""
-    words = (
-        sys.executable,
-        "-I",
-        "-B",
-        str(Path(review_guard.__file__).resolve()),
-        str(LAUNCHER),
-    )
-    # A hook that fails to start must refuse too.
-    command = shlex.join(words) + " || exit 2"
-    hook = {"type": "command", "command": command}
-    return canonical_json_value(
-        {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [hook]}]}}
-    )
-
-
 def argv(
     settings: Settings, schema_json: str, executable: str, workdir: Path
 ) -> tuple[str, ...]:
-    """Fix every option so the run can only use the Muninn read commands.
+    """Fix every option and allow the Muninn read commands.
 
     Args:
         settings: Learner settings.
@@ -52,9 +33,7 @@ def argv(
     Returns:
         The full command line.
     """
-    allowed = tuple(
-        f"Bash({LAUNCHER} {command}:*)" for command in review_guard.READS
-    )
+    allowed = tuple(f"Bash({LAUNCHER} {command}:*)" for command in _READS)
     return (
         executable,
         "-p",
@@ -71,8 +50,6 @@ def argv(
         '{"mcpServers":{}}',
         "--setting-sources",
         "",
-        "--settings",
-        _hook_settings(),
         "--no-session-persistence",
         "--disable-slash-commands",
         "--model",

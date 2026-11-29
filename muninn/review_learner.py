@@ -43,8 +43,6 @@ _PROVIDERS = {
 }
 # A Codex run streams the output of its read commands before the answer.
 _MAX_STDOUT = 64 * 1024 * 1024
-# Claude Code turns hooks off in these modes, and the guard is a hook.
-_NO_HOOK_MODES = ("CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_SIMPLE")
 _FAILURES = {
     "cli_missing": "unavailable",
     "cli_failed": "unavailable",
@@ -276,11 +274,7 @@ class Learner:
             work = base / "work"
             work.mkdir()
             (base / "schema.json").write_text(schema)
-            env = {
-                name: value
-                for name, value in os.environ.items()
-                if name not in _NO_HOOK_MODES
-            }
+            env = dict(os.environ)
             # The read commands of the run must read this learner's store.
             env["MUNINN_HOME"] = str(self.home.resolve())
             env["MUNINN_PYTHON"] = sys.executable
