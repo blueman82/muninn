@@ -423,6 +423,7 @@ Muninn splits the new lines of a session into parts. Each part gets its own read
 A part holds at most 20 owner messages and the safe limit of original bytes. Muninn cuts no line away.
 
 It skips a single record that alone passes the limit, and writes one `review_skipped` log record with `error_code` and `skipped_lines`.
+Catch-up also skips a part with a line that did not parse, with the same record. It then goes on with the later parts.
 A later read over its allowance fails the request with `evidence_limit`.
 
 | Code | Meaning and response |

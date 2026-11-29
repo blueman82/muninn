@@ -2,8 +2,9 @@
 
 A part holds at most `MAX_OWNER` prompts, one mapped scope, and at most the
 safe limit of original bytes. It cuts no line away. ADR 0026 gives each part
-its own read budget. Muninn skips a single record that does not fit. The log
-gets one content-free `review_skipped` record.
+its own read budget. Muninn skips a single record that does not fit. In
+catch-up it also skips a part with a line that did not parse. Each such skip
+gets one content-free `review_skipped` log record.
 """
 
 from __future__ import annotations
@@ -60,8 +61,8 @@ class _Line:
 class Admission:
     """Hold what each part of one admission shares.
 
-    ``skip_denied`` passes over a part with a refused scope or erased line.
-    It also keeps earlier parts when a later one is incomplete.
+    ``skip_denied`` passes over a part with a refused scope, an erased line
+    or a line that did not parse, and goes on with the later parts.
     """
 
     conn: sqlite3.Connection
@@ -310,6 +311,42 @@ def _take_waiting(
         first = row["from_line"]
 
 
+def _pass_over(
+    job: Admission, first: int, lines: list[_Line]
+) -> list[RequestView]:
+    """Admit a part, or pass over what a lasting cause refuses.
+
+    Args:
+        job: The admission.
+        first: First physical line of the part.
+        lines: Indexed lines of the part.
+
+    Returns:
+        The requests of the part.
+
+    Raises:
+        ValueError: If the cause can end later, or ``skip_denied`` is off.
+    """
+    try:
+        return _admit(job, first, lines)
+    except ValueError as exc:
+        code = str(exc)
+        broken = code == "incomplete_window"
+        if not job.skip_denied or not (broken or code in _DENIED):
+            raise
+        indexed = lines[0].number
+        # The cause can be in the lines before the first indexed one.
+        if indexed > first and code != "rejected_scope":
+            if broken:
+                _skip(job, first, indexed - 1, "rejected_evidence")
+            return _pass_over(job, indexed, lines)
+        if broken:
+            _skip(job, first, lines[-1].number, "rejected_evidence")
+        else:
+            _examine(job, lines[-1].number)
+        return []
+
+
 def admit_parts(job: Admission, first: int, last: int) -> list[RequestView]:
     """Admit an interval of one source as one request for each part.
 
@@ -335,17 +372,6 @@ def admit_parts(job: Admission, first: int, last: int) -> list[RequestView]:
         # The lines before the first indexed one alone pass the limit.
         _skip(job, 1, lines[0].number - 1, "evidence_byte_limit")
         first = lines[0].number
-    parts = _split(lines, first, safe)
-    for start, lines in parts:
-        try:
-            requests += _admit(job, start, lines)
-        except ValueError as exc:
-            if not job.skip_denied:
-                raise
-            if str(exc) in _DENIED:
-                _examine(job, lines[-1].number)
-            elif requests:
-                break
-            else:
-                raise
+    for start, held in _split(lines, first, safe):
+        requests += _pass_over(job, start, held)
     return requests

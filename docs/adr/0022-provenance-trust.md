@@ -111,8 +111,8 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
 2. Check the owner line and the display or agreement line against the indexed `event`
    table: same `source_id`, `line`, `line_sha256`, and `kind` `prompt` or `reply` (columns
    verified, muninn/store_schema.py:104-114). Fork and replay copies cannot back a decision.
-3. Tests: agent-facing CLI and hook output never contain the model text; a `<muninn-recall`
-   marker test; Claude Code shape adjacency tests (scratch test:
+3. Tests (changed 25 Nov): agent-facing CLI and hook output show the stored text, not the
+   full owner message (section 5); a `<muninn-recall` marker test; Claude Code shape adjacency tests (scratch test:
    /private/tmp/claude-501/-Users-harrison-Github-muninn/3bd7a8e6-2667-4302-9786-2e2d3177597f/scratchpad/claude_adj_test.py).
 4. Document: in-flight learning requests and pre-upgrade staged candidates fail once after
    the upgrade, then work normally. Pre-upgrade decision displays must be shown again.
@@ -127,8 +127,8 @@ Update `owner_instructions` (decision_words.py:19-33) and both `skills/muninn-kn
   - The agent can read an unclear reply ("ok wait") as approval (both paths).
   - Text the owner pastes into their own message counts as owner text (as Hermes 77a30e91).
   - A Cursor `stop` hook `followup_message` looks like owner text.
-  - The model can misjudge adversarial text. Its text can differ from the proof; only
-    owner views show it, beside the proof.
+  - The model can misjudge adversarial text. Its text can differ from the proof. Agent
+    paths show it without the proof (changed 25 Nov, section 5).
   - Mitigation: show the proof; `muninn know retract`.
 - (changed 25 Nov) Agents get no proofs, so no byte limit for a proof applies (section 5).
 
