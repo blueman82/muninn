@@ -637,8 +637,16 @@ This is different from measured worker `usage` below.
 
 `stats` always reports `ai_commands`, the muninn commands of each AI session in the two call logs.
 It has `sessions_total`, the number of sessions with one or more commands.
+It has `sessions_with_lookups`, the number of sessions with one or more lookups.
 It also has `sessions`, with 20 entries at the maximum, the newest command first.
-Each entry has `actor`, `commands` and `last_at`.
+Each entry has `actor`, `commands`, `lookups`, `by_command` and `last_at`.
+
+A lookup is a command that reads knowledge or session text.
+These are `search`, `open`, `quote-check`, `sessions` and `session`.
+`know list`, `know show`, `know search`, `know context` and `know unresolved` are also lookups.
+Other commands, such as `stats`, `doctor` and a bare `know`, are no lookups.
+`by_command` gives the count for each logged command name of the session.
+The sum of its values equals `commands`.
 
 Hook lines are not commands, and failed commands count.
 Subagent commands count for their session.
