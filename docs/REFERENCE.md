@@ -750,7 +750,7 @@ Do not raise limits or replay history only to clear a count.
 
 ### Reviewing automatic recall
 
-A SessionStart block that shows items asks for one line for each item, used or not:
+A SessionStart block that shows items asks for the rating line of an item in the reply that uses it:
 `Memory K_<id>: useful/noise/uncertain — reason`.
 `know context --page` does not ask.
 Under a very small byte limit, the block can leave out this request.
@@ -765,6 +765,9 @@ Each entry has `provider`, `session`, `at`, `session_status` and `items`.
 Each of the `items` has an `id` and an `assessment`.
 
 An `assessment` has `rating`, `reason_preview` and `ref`, or only the rating `unassessed`.
+For a start-block item, `unassessed` means that the session has no rating line for it.
+This is usual for an item that the AI did not use.
+
 The rating can be in any assistant reply of the session, also in a subagent reply.
 A primary reply wins over a subagent reply.
 Among replies of one class, the first line wins.
