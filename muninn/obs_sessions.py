@@ -13,6 +13,20 @@ from muninn.obs_log import session_tag
 
 AI_ACTOR = re.compile(r"(claude|codex):([\w-]{1,12})")
 _SHOWN = 20
+LOOKUPS = frozenset(
+    {
+        "search",
+        "open",
+        "quote-check",
+        "sessions",
+        "session",
+        "know list",
+        "know show",
+        "know search",
+        "know context",
+        "know unresolved",
+    }
+)
 
 
 def call_records(home: Path) -> Iterator[dict[str, object]]:
@@ -72,10 +86,13 @@ def ai_commands(conn: sqlite3.Connection, home: Path) -> dict[str, object]:
         home: Data directory.
 
     Returns:
-        ``sessions_total`` and the ``sessions`` with the newest commands.
+        ``sessions_total``, ``sessions_with_lookups`` and the ``sessions``
+        with the newest commands. Each entry counts its commands, its
+        knowledge lookups and each command name.
     """
     index = indexed_sessions(conn)
-    sessions: dict[str, tuple[int, float]] = {}
+    names: dict[str, dict[str, int]] = {}
+    lasts: dict[str, float] = {}
     for call in call_records(home):
         actor, cmd, at = call.get("actor"), call.get("cmd"), call.get("at")
         if not (
@@ -94,13 +111,25 @@ def ai_commands(conn: sqlite3.Connection, home: Path) -> dict[str, object]:
         roots = index.get((match[1], match[2]), set[str]())
         if len(roots) == 1:
             actor = f"{match[1]}:{session_tag(next(iter(roots)))}"
-        count, last = sessions.get(actor, (0, at))
-        sessions[actor] = (count + 1, max(last, at))
-    newest = sorted(sessions.items(), key=lambda s: s[1][1], reverse=True)
+        by = names.setdefault(actor, {})
+        by[cmd] = by.get(cmd, 0) + 1
+        lasts[actor] = max(lasts.get(actor, at), at)
+    lookups = {
+        actor: sum(n for cmd, n in by.items() if cmd in LOOKUPS)
+        for actor, by in names.items()
+    }
+    newest = sorted(lasts, key=lambda a: lasts[a], reverse=True)
     return {
-        "sessions_total": len(sessions),
+        "sessions_total": len(names),
+        "sessions_with_lookups": sum(1 for n in lookups.values() if n),
         "sessions": [
-            {"actor": actor, "commands": count, "last_at": last}
-            for actor, (count, last) in newest[:_SHOWN]
+            {
+                "actor": actor,
+                "commands": sum(names[actor].values()),
+                "lookups": lookups[actor],
+                "by_command": names[actor],
+                "last_at": lasts[actor],
+            }
+            for actor in newest[:_SHOWN]
         ],
     }
