@@ -49,7 +49,7 @@ Line length is 79 (black and ruff, set in `pyproject.toml`). Run the CLI from so
 
 - `classify.FLAG_MARKERS` flags all text in the store that has that marker, `<muninn-recall`, or the CLI notice sentence. A block that the user copies in does not come back as a usual prompt.
 
-- Entry headlines also go to the human in the `systemMessage` of the hook. The code replaces control characters. The code does not write headlines to a log.
+- The `systemMessage` line of SessionStart holds only counts for the human. It holds no memory text and no memory id.
 
 - A change to a marker or a frame delimiter touches `hook_frame.py`, `event_model.py` and the tests together. The markers are in `event_model.py`.
 
