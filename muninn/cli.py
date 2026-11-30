@@ -1,7 +1,8 @@
 """The muninn command line: argument handling, dispatch and the JSON answer.
 
 Every answer is one JSON object carrying notice, index_age_s, poller and
-logged.  Exit codes: 0 ok, 2 refused or bad usage, 3 busy, 4 store
+logged.  The one exception is ``search`` for a person at a terminal, which
+prints plain text.  Exit codes: 0 ok, 2 refused or bad usage, 3 busy, 4 store
 unavailable (doctor: 0 healthy, 1 not).  Readers never write the store; each
 call appends one allowlisted line to calls.jsonl.  Text fields are redacted
 again just before printing, so a line stored before a redaction rule existed
@@ -42,6 +43,7 @@ from muninn.cli_core import Env, Handler, Out, Record, Result
 from muninn.cli_hook_contract import PROVIDERS
 from muninn.cli_output import redacted
 from muninn.cli_parser import build_parser
+from muninn.cli_search_text import search_text
 from muninn.hook_status import printable
 from muninn.query.index_age import freshness
 
@@ -141,6 +143,15 @@ def _answer(
         print("\n".join(map(printable, out["banner"].splitlines())))
         return code
     pretty = getattr(args, "pretty", False) or os.environ.get("MUNINN_PRETTY")
+    if (
+        args.cmd == "search"
+        and "error" not in out
+        and record["actor"] == "user"
+        and not pretty
+        and sys.stdout.isatty()
+    ):
+        print(search_text(out, args.argv))
+        return code
     print(json.dumps(out, sort_keys=True, indent=2 if pretty else None))
     return code
 
@@ -193,6 +204,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_usage(sys.stderr)
         return 2
     args.pretty = pretty
+    args.argv = given
     return _run(args, os.environ)
 
 

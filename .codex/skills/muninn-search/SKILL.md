@@ -9,6 +9,8 @@ Returns current eligible knowledge previews and ranked events from earlier sessi
 
     muninn search "words that were actually said"
 
+An AI session gets the answer as JSON. A person at a terminal gets plain text.
+
 Search terms match stored text. Use distinctive words from the source.
 
 With `recall.advisory`, the prompt hook gives search instructions but does not search. `recall.off` stays silent; with neither mode file, automatic recall can supply previews.
