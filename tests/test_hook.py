@@ -32,6 +32,14 @@ from tests.hook_support import (
 )
 
 
+def counts(shown: int, total: int) -> str:
+    """Return the SessionStart line for the human."""
+    return (
+        f"muninn: the AI got {shown} of {total} memories."
+        " To see them: muninn know context"
+    )
+
+
 class SessionStartTests(HookCase):
     """The block pushed at session start and how it escapes its text."""
 
@@ -47,12 +55,7 @@ class SessionStartTests(HookCase):
                 self.assertEqual(
                     list(out), ["hookSpecificOutput", "systemMessage"]
                 )
-                status = str(out["systemMessage"])
-                self.assertIn("1 knowledge entries", status)
-                self.assertIn(first, status)
-                # A decision shows its stored sentence.
-                self.assertIn("Use the zebra cache", status)
-                self.assertNotIn("[owner]", status)
+                self.assertEqual(out["systemMessage"], counts(1, 1))
                 block = hook_output(out)
                 self.assertEqual(
                     set(block), {"hookEventName", "additionalContext"}
@@ -101,8 +104,8 @@ class SessionStartTests(HookCase):
             " code, run: muninn know context --page 2",
             text,
         )
-        self.assertIn(
-            f"{len(shown)} knowledge entries", str(out["systemMessage"])
+        self.assertEqual(
+            out["systemMessage"], counts(len(shown), len(numbers))
         )
 
     def test_delimiter_escape(self) -> None:
@@ -178,9 +181,7 @@ class SessionStartLimitTests(HookCase):
         shown = re.findall(r"^▓ \d+: (K_[0-9a-f]{32})$", text, re.M)
         self.assertTrue(0 < len(shown) < 8, shown)
         self.assertEqual(shown[0], numbers[-1])
-        self.assertIn(
-            f"{len(shown)} knowledge entries", str(out["systemMessage"])
-        )
+        self.assertEqual(out["systemMessage"], counts(len(shown), 8))
 
     def test_note_is_one_line_and_complete_or_omitted(self) -> None:
         ident = self.add()
@@ -234,7 +235,7 @@ class FailOpenTests(HookCase):
         out = self.start_hook(env={"MUNINN_HOOK_DISABLE": "0"})
         self.assertIn("hookSpecificOutput", out)
 
-    def test_the_status_line_is_terminal_safe_and_stays_out_of_the_log(
+    def test_the_status_line_holds_no_stored_text_and_no_log_data(
         self,
     ) -> None:
         ident = self.add(content="Use the zebra cache")
@@ -243,10 +244,7 @@ class FailOpenTests(HookCase):
         out = hook.session_start(
             self.payload(), "claude", self.env, trace=trace
         )
-        line = str(out["systemMessage"])
-        self.assertNotIn("\x1b", line)
-        self.assertNotIn("\r", line)
-        self.assertIn("Use the zebra [31m cache now", line)
+        self.assertEqual(out["systemMessage"], counts(1, 1))
         self.assertNotIn("shown", trace)
 
     def test_hook_fail_open(self) -> None:

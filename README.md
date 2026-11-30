@@ -103,8 +103,10 @@ Recall asks the model to report `Memory R<number>: useful/noise/uncertain` with 
 After 50 nonempty blocks, a visible prompt guides Claude/Codex through `muninn recall-review`. [Review instructions](docs/REFERENCE.md#reviewing-automatic-recall) cover source checks and acknowledgement; metadata stores no conversation text.
 
 Per-prompt recall switch: if `recall.off` exists in the data directory, the UserPromptSubmit hook
-prints `{}` without opening the database; SessionStart is unaffected and shows you the entries it
-pushed (a `systemMessage` line). Default OFF: `--fresh` creates it (`--upgrade` never does). To turn it on: `docs/REFERENCE.md`.
+prints `{}` without opening the database. The switch does not affect SessionStart. Default OFF:
+`--fresh` creates it (`--upgrade` never does). To turn it on: `docs/REFERENCE.md`.
+With learning on and shown memories, the SessionStart `systemMessage` is one line with counts.
+While learning is off (the default), the learning notice replaces that line.
 
 `<muninn-memory` and `<muninn-recall` are the only automatic-injection markers. Ingest flags any
 stored text that contains either (or the CLI notice sentence), so pasted blocks are excluded from
