@@ -767,6 +767,7 @@ Each of the `items` has an `id` and an `assessment`.
 An `assessment` has `rating`, `reason_preview` and `ref`, or only the rating `unassessed`.
 For a start-block item, `unassessed` means that the session has no rating line for it.
 This is usual for an item that the AI did not use.
+
 The rating can be in any assistant reply of the session, also in a subagent reply.
 A primary reply wins over a subagent reply.
 Among replies of one class, the first line wins.
