@@ -112,8 +112,8 @@ def start_pages(
         text = f"memory too long: run muninn know show {item.ident}"
         return Item(item.ident, text, ())
 
-    # Under a limit too small for the sentence and one look-up line, the
-    # memories matter more than the request to rate them.
+    # A memory matters more than the request to rate it. So a tight
+    # limit drops the request first.
     if entries and not fits([too_long(get(0))], len(entries) - 1, 1):
         ask.clear()
     return paginate(len(entries), get, fits, too_long, stop_after)

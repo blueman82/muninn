@@ -32,8 +32,8 @@ source preview hash, not the complete body or rendered block hash.
 newest sessions. The model rates each with a `Memory K_<id>` line, in a primary or
 subagent reply. A missing line counts as `unassessed`, and `start_assessments`
 counts the ratings by provider. `--batch` and `--ack` don't change this list. An
-`unresolved` session has no single indexed match. Cursor blocks and blocks with no
-log line aren't listed.
+`unresolved` session has no single indexed match. The list leaves out Cursor
+blocks and blocks with no log line.
 
 After reviewing a complete batch, acknowledge it explicitly:
 

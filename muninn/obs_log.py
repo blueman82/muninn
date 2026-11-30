@@ -395,6 +395,10 @@ def log_poller(home: Path, record: Mapping[str, object]) -> bool:
     return _append(home, "poller.log", _encode(line))
 
 
+# The `cmd` of a logged SessionStart hook call.
+START_CMD = "hook session-start"
+
+
 def session_tag(ident: str) -> str:
     r"""Cut a session id to the 12 ``[\w-]`` characters the log keeps."""
     return re.sub(r"[^\w-]", "", ident)[:12]

@@ -638,6 +638,7 @@ This is different from measured worker `usage` below.
 It has `sessions_total`, the number of sessions with one or more commands.
 It also has `sessions`, with 20 entries at the maximum, the newest command first.
 Each entry has `actor`, `commands` and `last_at`.
+
 Hook lines are not commands, and failed commands count.
 Subagent commands count for their session.
 An actor with no single matching indexed session stays as the log has it.
@@ -746,6 +747,7 @@ A SessionStart block that shows items asks for one line for each item, used or n
 `know context --page` does not ask.
 Under a very small byte limit, the block can leave out this request.
 `recall-review` takes the shown ids from the `hook session-start` lines of the two call logs.
+
 It always reports `start_blocks`, with one entry for each session and 50 entries at the maximum.
 The newest start block comes first.
 `--batch` and `--ack` do not change this list.
@@ -753,15 +755,16 @@ The newest start block comes first.
 Each entry has `provider`, `session`, `at`, `session_status` and `items`.
 `session` is the 12-character tag of the log actor, and `at` is the time of the newest start block.
 Each of the `items` has an `id` and an `assessment`.
+
 An `assessment` has `rating`, `reason_preview` and `ref`, or only the rating `unassessed`.
 The rating can be in any assistant reply of the session, also in a subagent reply.
 A primary reply wins over a subagent reply.
 Among replies of one class, the first line wins.
 `start_assessments` counts the ratings for each provider.
 
-A block with no log line is not reviewed.
+The review leaves out a block with no log line.
 An example is a line that log rotation dropped, or a call with `MUNINN_NO_CALLLOG=1`.
-Cursor blocks are not reviewed, because the log keeps no Cursor actor.
+The review also leaves out Cursor blocks, because the log keeps no Cursor actor.
 With no matching indexed session, or two matching sessions, `session_status` is `unresolved`.
 
 Each nonempty recall block asks the model to tell you `Memory R<number>: useful/noise/uncertain — reason`.

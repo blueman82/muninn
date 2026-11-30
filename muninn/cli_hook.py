@@ -15,7 +15,7 @@ from typing import Any
 
 from muninn import hook, hook_cursor, hook_learn, obs, store
 from muninn.cli_hook_contract import PROVIDERS
-from muninn.obs_log import fits_line, session_tag
+from muninn.obs_log import START_CMD, fits_line, session_tag
 
 __all__ = ["HOOKS", "hook_main"]
 
@@ -175,9 +175,7 @@ def _log_lines(record: dict[str, Any], env: Mapping[str, str]) -> None:
     home = store.data_home(env)
     ids: list[str] = record.get("knowledge_ids", [])
     while (
-        record["cmd"] == "hook session-start"
-        and len(ids) > 1
-        and not fits_line(record)
+        record["cmd"] == START_CMD and len(ids) > 1 and not fits_line(record)
     ):
         count = len(ids) - 1
         while count > 1 and not fits_line(

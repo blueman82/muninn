@@ -99,9 +99,7 @@ is flagged in the hook block; every CLI answer carries the poller's state.
   Recovery cannot prove the exact missed cutoff. Cursor resume/postcompact injection remains unproven:
   explicitly run `muninn know context` to refresh. Already injected context cannot be retracted.
 
-Recall asks the model to report `Memory R<number>: useful/noise/uncertain` with a reason; they're self-assessments.
-The session-start block asks for one `Memory K_<id>` line of the same form for each item.
-`muninn recall-review` lists those ratings for each session.
+Recall asks the model to report `Memory R<number>: useful/noise/uncertain` with a reason; they're self-assessments. The session-start block asks for one `Memory K_<id>` line per item, and `muninn recall-review` lists them.
 After 50 nonempty blocks, a visible prompt guides Claude/Codex through `muninn recall-review`. [Review instructions](docs/REFERENCE.md#reviewing-automatic-recall) cover source checks and acknowledgement; metadata stores no conversation text.
 
 Per-prompt recall switch: if `recall.off` exists in the data directory, the UserPromptSubmit hook

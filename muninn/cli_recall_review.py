@@ -13,6 +13,7 @@ from typing import cast
 
 from muninn import recall_audit, store
 from muninn.cli_core import Env, Out, Record, Result, read_store
+from muninn.obs_log import START_CMD
 from muninn.obs_sessions import AI_ACTOR, call_records, indexed_sessions
 from muninn.query.answers import event_ref, preview
 from muninn.query.guard import guarded
@@ -131,7 +132,7 @@ def _start_blocks(home: Path) -> list[Out]:
             call.get(key) for key in ("actor", "at", "knowledge_ids")
         )
         if not (
-            call.get("cmd") == "hook session-start"
+            call.get("cmd") == START_CMD
             and isinstance(actor, str)
             and isinstance(at, int | float)
             and isinstance(ids, list)
