@@ -1,0 +1,106 @@
+"""AI sessions in the call logs: their records, sources and commands."""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from collections.abc import Iterator
+from pathlib import Path
+from typing import cast
+
+from muninn.obs_log import session_tag
+
+AI_ACTOR = re.compile(r"(claude|codex):([\w-]{1,12})")
+_SHOWN = 20
+
+
+def call_records(home: Path) -> Iterator[dict[str, object]]:
+    """Read both call logs, oldest first.
+
+    Args:
+        home: Data directory.
+
+    Yields:
+        Each line that holds a JSON object. A missing file and a torn or
+        foreign line give nothing.
+    """
+    for name in ("calls.jsonl.1", "calls.jsonl"):
+        try:
+            text = (home / name).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            try:
+                record: object = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            if isinstance(record, dict):
+                yield cast("dict[str, object]", record)
+
+
+def indexed_sessions(
+    conn: sqlite3.Connection,
+) -> dict[tuple[str, str], set[str]]:
+    """Map the session tags of the call log to indexed sessions.
+
+    Args:
+        conn: Read connection.
+
+    Returns:
+        For each provider and tag, the ``session_root`` of every primary or
+        subagent source whose thread or session gives that tag.
+    """
+    found: dict[tuple[str, str], set[str]] = {}
+    for provider, thread, root in conn.execute(
+        "SELECT provider, thread_id, session_root FROM source"
+        " WHERE thread_class IN ('primary', 'subagent')"
+    ):
+        for ident in (thread, root):
+            found.setdefault((provider, session_tag(ident)), set()).add(root)
+    return found
+
+
+def ai_commands(conn: sqlite3.Connection, home: Path) -> dict[str, object]:
+    """Count the muninn commands of each AI session in the call logs.
+
+    Hook lines are not commands, and the commands of a learning run are not
+    those of a session of the person.
+
+    Args:
+        conn: Read connection.
+        home: Data directory.
+
+    Returns:
+        ``sessions_total`` and the ``sessions`` with the newest commands.
+    """
+    index = indexed_sessions(conn)
+    sessions: dict[str, tuple[int, float]] = {}
+    for call in call_records(home):
+        actor, cmd, at = call.get("actor"), call.get("cmd"), call.get("at")
+        if not (
+            isinstance(actor, str)
+            and isinstance(cmd, str)
+            and isinstance(at, int | float)
+        ):
+            continue
+        match = AI_ACTOR.fullmatch(actor)
+        if (
+            not match
+            or cmd.startswith("hook ")
+            or call.get("learning") is True
+        ):
+            continue
+        roots = index.get((match[1], match[2]), set[str]())
+        if len(roots) == 1:
+            actor = f"{match[1]}:{session_tag(next(iter(roots)))}"
+        count, last = sessions.get(actor, (0, at))
+        sessions[actor] = (count + 1, max(last, at))
+    newest = sorted(sessions.items(), key=lambda s: s[1][1], reverse=True)
+    return {
+        "sessions_total": len(sessions),
+        "sessions": [
+            {"actor": actor, "commands": count, "last_at": last}
+            for actor, (count, last) in newest[:_SHOWN]
+        ],
+    }

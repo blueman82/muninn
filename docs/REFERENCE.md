@@ -634,6 +634,23 @@ Those totals can include sources repaired subsequently.
 It also adds `usage_totals` for each provider.
 This is different from measured worker `usage` below.
 
+`stats` always reports `ai_commands`, the muninn commands of each AI session in the two call logs.
+It has `sessions_total`, the number of sessions with one or more commands.
+It also has `sessions`, with 20 entries at the maximum, the newest command first.
+Each entry has `actor`, `commands` and `last_at`.
+
+Hook lines are not commands, and failed commands count.
+Subagent commands count for their session.
+An actor with no single matching indexed session stays as the log has it.
+There is no count of sessions that did not use Muninn.
+
+A command from a plain terminal has the actor `user`, so it counts for no AI session.
+A command that you type in the shell of an AI session counts for that session.
+`ai_commands` leaves out learning runs.
+Their log lines have `learning`.
+A denied log write lowers the `ai_commands` counts.
+An example is the Codex sandbox.
+
 `stats` always reports `retrieval_outcomes` from the same call-log window.
 It has `window_lines`.
 `search` has `calls`, `zero`, `outside`, and `noterms`.
@@ -724,6 +741,31 @@ Do not raise limits or replay history only to clear a count.
 ## Per-prompt retrieval modes
 
 ### Reviewing automatic recall
+
+A SessionStart block that shows items asks for one line for each item, used or not:
+`Memory K_<id>: useful/noise/uncertain — reason`.
+`know context --page` does not ask.
+Under a very small byte limit, the block can leave out this request.
+`recall-review` takes the shown ids from the `hook session-start` lines of the two call logs.
+
+It always reports `start_blocks`, with one entry for each session and 50 entries at the maximum.
+The newest start block comes first.
+`--batch` and `--ack` do not change this list.
+
+Each entry has `provider`, `session`, `at`, `session_status` and `items`.
+`session` is the 12-character tag of the log actor, and `at` is the time of the newest start block.
+Each of the `items` has an `id` and an `assessment`.
+
+An `assessment` has `rating`, `reason_preview` and `ref`, or only the rating `unassessed`.
+The rating can be in any assistant reply of the session, also in a subagent reply.
+A primary reply wins over a subagent reply.
+Among replies of one class, the first line wins.
+`start_assessments` counts the ratings for each provider.
+
+The review leaves out a block with no log line.
+An example is a line that log rotation dropped, or a call with `MUNINN_NO_CALLLOG=1`.
+The review also leaves out Cursor blocks, because the log keeps no Cursor actor.
+With no matching indexed session, or two matching sessions, `session_status` is `unresolved`.
 
 Each nonempty recall block asks the model to tell you `Memory R<number>: useful/noise/uncertain — reason`.
 This is a model `assessment`. It does not guarantee a correct result.

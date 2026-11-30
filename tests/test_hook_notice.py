@@ -62,6 +62,7 @@ class SessionStartNoticeTests(HookCase):
             bar,
             hook_frame.SEARCH_HINT,
             hook_frame.OPEN_HINT,
+            hook_frame.RATE_HINT,
             CLOSE,
         ]
         self.assertEqual(self.body(self.start_hook()), "\n".join(expected))

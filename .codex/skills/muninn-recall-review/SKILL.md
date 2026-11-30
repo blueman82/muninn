@@ -28,6 +28,13 @@ unavailable originals and changed hashes stay unresolved; do not substitute a
 later knowledge revision or unrelated evidence. The knowledge `sha256` is the
 source preview hash, not the complete body or rendered block hash.
 
+`start_blocks` lists the items that each session got at its start, for the 50
+newest sessions. The model rates each with a `Memory K_<id>` line, in a primary or
+subagent reply. A missing line counts as `unassessed`, and `start_assessments`
+counts the ratings by provider. `--batch` and `--ack` don't change this list. An
+`unresolved` session has no single indexed match. The list leaves out Cursor
+blocks and blocks with no log line.
+
 After reviewing a complete batch, acknowledge it explicitly:
 
     muninn recall-review --batch 1 --ack

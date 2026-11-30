@@ -278,6 +278,8 @@ class Learner:
             # The read commands of the run must read this learner's store.
             env["MUNINN_HOME"] = str(self.home.resolve())
             env["MUNINN_PYTHON"] = sys.executable
+            # Marks the log lines of the run's own muninn commands.
+            env["MUNINN_LEARNING_RUN"] = "1"
             out = run_call(
                 provider.argv(settings, schema, executable, work),
                 review_prompt.build(job.session, [*job.owners]),
