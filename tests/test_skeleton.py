@@ -11,12 +11,13 @@ import unittest
 from collections.abc import Sequence
 from pathlib import Path
 
+from muninn import __version__
 from muninn.cli import main
 from tests.hook_support import launcher_args
 
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCHER = ROOT / "bin" / "muninn"
-VERSION_LINE = "muninn 0.1.0\n"
+VERSION_LINE = f"muninn {__version__}\n"
 
 
 def call_main(argv: Sequence[str]) -> tuple[int, str, str]:
