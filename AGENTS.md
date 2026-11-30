@@ -50,7 +50,7 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - New log fields go through the allowlist in `muninn/obs_log.py`.
 
-- Output is JSON on stdout. `--pretty` changes only the indentation. The muninn provider hooks must keep a compact JSON output and exit 0.
+- Output is JSON on stdout. `--pretty` changes only the indentation. One exception: `search` prints plain text for a person at a terminal (owner decision, 30 November 2026). The muninn provider hooks must keep a compact JSON output and exit 0.
 
 - Do not write to the `HOME`, launchd domain or provider config of a user in tests. Use a temp `MUNINN_HOME` and the fakes in `tests/test_installer.py`.
 

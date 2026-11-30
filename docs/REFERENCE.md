@@ -1,7 +1,8 @@
 # muninn reference
 
 All commands print one JSON object on stdout.
-`--pretty` or `MUNINN_PRETTY=1` indents it.
+`--pretty` or `MUNINN_PRETTY=1` indents it. Without them, `search` prints plain text for a person at a terminal.
+An AI session, a pipe, a file, `--pretty` and `MUNINN_PRETTY` get JSON from `search`.
 Hooks always print compact JSON.
 Apart from `serve` and the hooks, all answers also include these fields:
 
@@ -26,7 +27,7 @@ Apart from `serve` and the hooks, all answers also include these fields:
 `CODEX_HOME` and `CLAUDE_CONFIG_DIR` select provider homes (default `~/.codex` and `~/.claude`).
 `MUNINN_ROOTS` JSON map of provider root name to path (tests).
 `MUNINN_PYTHON` interpreter for `bin/muninn`.
-`MUNINN_PRETTY=1` indent.
+`MUNINN_PRETTY=1` indent. It also keeps `search` as JSON for a person at a terminal.
 `MUNINN_NO_CALLLOG=1` no `calls.jsonl` line.
 `MUNINN_HOOK_DISABLE=1` hooks print `{}`.
 `CLAUDE_CODE_SESSION_ID`, `CODEX_SESSION_ID`, `CODEX_THREAD_ID` identify the calling session, which search leaves out unless told not to.
@@ -37,7 +38,7 @@ Muninn runs only on macOS (ADR 0026).
 
 | Command | What it does | Primary fields in the answer |
 |---|---|---|
-| `muninn search QUERY` | Ranked knowledge and `events` for this repo. Worktrees use the primary repo scope. | `hits[]`, `knowledge[]` (current typed previews), `has_more`, `page`, `limit`, `stages`, `scope`, `other_scopes` |
+| `muninn search QUERY` | Ranked knowledge and `events` for this repo. Worktrees use the primary repo scope. A person at a terminal gets plain text: numbered hits with date, provider, kind, ref and snippet. An error stays JSON. | `hits[]`, `knowledge[]` (current typed previews), `has_more`, `page`, `limit`, `stages`, `scope`, `other_scopes` |
 | `muninn open REF` | One `event` in full with neighbors. REF is an `event` id or `provider:thread_id:line.part` | `text`, `neighbours[]`, `provenance`, `hash_ok`, `redacted`, `truncated`, `next_offset` |
 | `muninn sessions` | Sessions in scope, newest first | `sessions[]` (`session`, `provider`, `events`, `threads`, `forks`, `first_ts`, `last_ts`, `kinds`, `preview`) |
 | `muninn session ROOT` | One session's `events` across its threads, in sequence. ROOT is the `session` value from `sessions`. | `events[]` includes `id`, `ref`, `kind`, `role`, `ts`, `preview`, `answer_citable`, and `tag`. The answer also has `total`, `provider`, and `next_from`. Use `next_from` as `--from` for the next page. |

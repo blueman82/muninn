@@ -34,6 +34,8 @@ environment:
   MUNINN_HOOK_DISABLE=1   hooks print {}
   MUNINN_NO_CALLLOG=1     no calls.jsonl line
   --pretty (or MUNINN_PRETTY=1)  indented JSON for people; default is compact
+                        search prints text for a person at a terminal
+                        without --pretty. AI sessions and pipes get JSON.
   $MUNINN_HOME/recall.off the prompt hook prints {} (unlink it to recall)
   $MUNINN_HOME/recall.advisory gives search instructions without recall
 automatic injection is framed only as <muninn-memory ...> or
