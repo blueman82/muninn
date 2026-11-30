@@ -174,14 +174,16 @@ def _log_lines(record: dict[str, Any], env: Mapping[str, str]) -> None:
     """
     home = store.data_home(env)
     ids: list[str] = record.get("knowledge_ids", [])
-    while record["cmd"] == "hook session-start" and not fits_line(record):
+    while (
+        record["cmd"] == "hook session-start"
+        and len(ids) > 1
+        and not fits_line(record)
+    ):
         count = len(ids) - 1
         while count > 1 and not fits_line(
             record | {"knowledge_ids": ids[:count]}
         ):
             count -= 1
-        if count < 1:
-            break
         obs.log_call(home, record | {"knowledge_ids": ids[:count]}, env)
         ids = ids[count:]
         record = {key: record[key] for key in ("cmd", "actor")}

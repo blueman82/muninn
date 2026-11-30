@@ -49,7 +49,6 @@ REVIEW_PROMPT = (
 
 _ITEM = re.compile(r"K_[0-9a-f]{32}")
 _SESSIONS = 50
-_RATINGS = ("useful", "noise", "uncertain", "unassessed")
 
 
 def _near(row: sqlite3.Row, at: float) -> bool:
@@ -95,6 +94,17 @@ def _rating(rows: Iterable[sqlite3.Row], label: str) -> Out:
                     "ref": event_ref(row),
                 }
     return {"rating": "unassessed"}
+
+
+def _tally(
+    summary: dict[str, dict[str, int]], provider: str, assessment: Out
+) -> None:
+    """Count one assessment under its provider."""
+    ratings = summary.setdefault(
+        provider,
+        dict.fromkeys(("useful", "noise", "uncertain", "unassessed"), 0),
+    )
+    ratings[assessment["rating"]] += 1
 
 
 def _assessment(
@@ -170,9 +180,8 @@ def _resolve_starts(conn: sqlite3.Connection, blocks: list[Out]) -> Out:
             {"id": item, "assessment": _rating(replies, item)}
             for item in block["items"]
         ]
-        ratings = summary.setdefault(provider, dict.fromkeys(_RATINGS, 0))
         for item in items:
-            ratings[item["assessment"]["rating"]] += 1
+            _tally(summary, provider, item["assessment"])
         status = "indexed" if len(roots) == 1 else "unresolved"
         entries.append(block | {"session_status": status, "items": items})
     return {"start_blocks": entries, "start_assessments": summary}
@@ -190,11 +199,7 @@ def _resolve(conn: sqlite3.Connection, report: Out) -> Out:
             delivery["request_ref"] = event_ref(request)
             delivery["request_preview"] = preview(request["text"])
             delivery["assessment"] = _assessment(conn, request, delivery["id"])
-        ratings = summary.setdefault(
-            delivery["provider"],
-            dict.fromkeys(_RATINGS, 0),
-        )
-        ratings[delivery["assessment"]["rating"]] += 1
+        _tally(summary, delivery["provider"], delivery["assessment"])
     report["self_assessments"] = summary
     return report
 
