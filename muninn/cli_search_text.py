@@ -75,8 +75,8 @@ def search_text(out: Mapping[str, Any], argv: Sequence[str]) -> str:
     Returns:
         The text to print, with no trailing newline.
     """
-    hits: list[Mapping[str, Any]] = list(out.get("hits") or [])
-    knowledge: list[Mapping[str, Any]] = list(out.get("knowledge") or [])
+    hits: Sequence[Mapping[str, Any]] = out.get("hits") or []
+    knowledge: Sequence[Mapping[str, Any]] = out.get("knowledge") or []
     if not hits and not knowledge:
         return EMPTY
     lines: list[str] = []
@@ -91,6 +91,5 @@ def search_text(out: Mapping[str, Any], argv: Sequence[str]) -> str:
     noun = "hit" if len(hits) == 1 else "hits"
     lines.append(f"{len(hits)} {noun} on this page.")
     if out.get("has_more"):
-        page = out.get("page")
-        lines += _next_page(argv, page if isinstance(page, int) else 1)
+        lines += _next_page(argv, out["page"])
     return "\n".join(lines)
