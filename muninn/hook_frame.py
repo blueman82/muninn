@@ -40,7 +40,7 @@ OPEN_HINT = (
     + query.PREVIEW_NOTICE
 )
 RATE_HINT = (
-    "One line each, used or not:"
+    "Rate in the reply using it:"
     " Memory K_<id>: useful/noise/uncertain — reason"
 )
 RECALL_HINT = (
