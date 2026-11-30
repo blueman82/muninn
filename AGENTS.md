@@ -14,7 +14,7 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - `erase*` has `erase_collect`, `erase_family` and `erase_residue`. `tombstones` and `tombstone_key` handle tombstones. `tombstone_key` holds the HMAC key for content tombstones.
 
-- `hook*` has `hook_frame`, `hook_notes` and `hook_recall`. `obs*` has `obs_log`, `obs_stats` and `obs_status`. `obs` holds doctor. `scope` maps a directory to a scope.
+- `hook*` has `hook_frame`, `hook_notes` and `hook_recall`. `obs*` has `obs_log`, `obs_sessions`, `obs_stats` and `obs_status`. `obs` holds doctor. `scope` maps a directory to a scope.
 
 - `bin/muninn` is a launcher that finds the interpreter. Do not write a path in the code.
 

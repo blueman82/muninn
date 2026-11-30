@@ -48,7 +48,7 @@ _NUMBERS = frozenset(
         "review_due_batch",
     }
 )
-_FLAGS = frozenset({"hash_ok", "logged"})
+_FLAGS = frozenset({"hash_ok", "logged", "learning"})
 _ID_LISTS = (
     "returned_ids",
     "knowledge_ids",
@@ -295,6 +295,13 @@ def _encode(line: Mapping[str, object]) -> bytes:
     return text.encode() + b"\n"
 
 
+def fits_line(record: Mapping[str, object]) -> bool:
+    """Whether ``log_call`` can keep every id of the record on its line."""
+    # The unrounded time is never shorter than the one that is logged.
+    line = clean_record({**record, "at": time.time()})
+    return len(_encode(line)) <= LINE_BYTES
+
+
 def log_call(
     home: Path,
     record: Mapping[str, object],
@@ -388,6 +395,11 @@ def log_poller(home: Path, record: Mapping[str, object]) -> bool:
     return _append(home, "poller.log", _encode(line))
 
 
+def session_tag(ident: str) -> str:
+    r"""Cut a session id to the 12 ``[\w-]`` characters the log keeps."""
+    return re.sub(r"[^\w-]", "", ident)[:12]
+
+
 def actor(env: Mapping[str, str]) -> str:
     r"""Name the calling session as ``claude:<12>`` or ``codex:<12>``.
 
@@ -395,8 +407,8 @@ def actor(env: Mapping[str, str]) -> str:
         env: Environment holding the provider's session id variable.
 
     Returns:
-        ``user`` when no session id is set. The id is stripped to
-        ``[\w-]`` and cut to 12 characters so it fits the log allowlist.
+        ``user`` when no session id is set. The id becomes its session tag
+        so it fits the log allowlist.
     """
     for name, provider in (
         ("CLAUDE_CODE_SESSION_ID", "claude"),
@@ -404,6 +416,5 @@ def actor(env: Mapping[str, str]) -> str:
         ("CODEX_THREAD_ID", "codex"),
     ):
         if env.get(name):
-            ident = re.sub(r"[^\w-]", "", env[name])[:12]
-            return f"{provider}:{ident or 'unknown'}"
+            return f"{provider}:{session_tag(env[name]) or 'unknown'}"
     return "user"

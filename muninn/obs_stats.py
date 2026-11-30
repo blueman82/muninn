@@ -17,6 +17,7 @@ from typing import cast
 
 from muninn import classify, platform_io, review_settings, store
 from muninn.knowledge_read import read_snapshot
+from muninn.obs_sessions import ai_commands, call_records
 from muninn.obs_status import (
     ELIGIBLE,
     RECEIPTED,
@@ -111,30 +112,17 @@ def _scan_calls(home: Path) -> tuple[int, dict[str, object]]:
         cmd: {"calls": 0} | dict.fromkeys(misses, 0)
         for cmd, misses in _MISSES.items()
     }
-    for name in ("calls.jsonl.1", "calls.jsonl"):
-        try:
-            path = home / name
-            lines = path.read_text(
-                encoding="utf-8", errors="replace"
-            ).splitlines()
-        except (OSError, ValueError):
-            continue
-        for line in lines:
-            try:
-                call = json.loads(line)
-                bad += call.get("hash_ok") is False
-                cmd = call.get("cmd")
-                raw: object = call.get("stages")
-            except (ValueError, AttributeError):
-                continue  # a torn or foreign line is not a mismatch
-            window += 1
-            stages: dict[str, object] = (
-                cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
-            )
-            if isinstance(cmd, str) and cmd in counts:
-                counts[cmd]["calls"] += 1
-                for key, miss in _MISSES[cmd].items():
-                    counts[cmd][key] += stages.get(miss) == 1
+    for call in call_records(home):
+        bad += call.get("hash_ok") is False
+        cmd, raw = call.get("cmd"), call.get("stages")
+        window += 1
+        stages: dict[str, object] = (
+            cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
+        )
+        if isinstance(cmd, str) and cmd in counts:
+            counts[cmd]["calls"] += 1
+            for key, miss in _MISSES[cmd].items():
+                counts[cmd][key] += stages.get(miss) == 1
     return bad, {
         "window_lines": window,
         "search": counts["search"],
@@ -270,6 +258,7 @@ def stats(
     db = store.db_path(home)
     with read_snapshot(conn):
         out = _table_counts(conn)
+        out["ai_commands"] = ai_commands(conn, home)
         out["review"] = review_stats(conn, time.time(), home).model_dump(
             mode="json"
         )

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import re
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -16,6 +15,7 @@ from typing import Any
 
 from muninn import hook, hook_cursor, hook_learn, obs, store
 from muninn.cli_hook_contract import PROVIDERS
+from muninn.obs_log import fits_line, session_tag
 
 __all__ = ["HOOKS", "hook_main"]
 
@@ -103,14 +103,20 @@ def _provider(args: Sequence[str]) -> str | None:
 def _hook_actor(
     provider: str, payload: Mapping[str, Any], env: Mapping[str, str]
 ) -> str:
-    """Name the caller for the call log, from the hook payload's session."""
-    actor = obs.actor(env)
+    """Name the caller for the call log, from the hook payload's session.
+
+    The payload wins over an inherited session variable, which can belong to
+    an outer session. The allowlist drops every Cursor actor.
+
+    Returns:
+        The actor field of the log line.
+    """
     session = payload.get("session_id")
-    if actor == "user" and isinstance(session, str) and session:
-        # Strip to word characters: the id lands in a log line and must not
-        # carry anything but a short opaque tag.
-        return f"{provider}:{re.sub(r'[^\w-]', '', session)[:12] or 'unknown'}"
-    return actor
+    if not isinstance(session, str):
+        session = ""
+    if session or provider == "cursor":
+        return f"{provider}:{session_tag(session) or 'unknown'}"
+    return obs.actor(env)
 
 
 def _read_payload() -> dict[str, Any]:
@@ -147,8 +153,7 @@ def _log_stage(
     """Append the hook's stage line to the call log, best effort."""
     stage = {k: v for k, v in trace.items() if k != "skipped"}
     with contextlib.suppress(Exception):  # logging must never fail a hook
-        obs.log_call(
-            store.data_home(env),
+        _log_lines(
             stage
             | {
                 "cmd": f"hook {event}",
@@ -159,6 +164,29 @@ def _log_stage(
             },
             env,
         )
+
+
+def _log_lines(record: dict[str, Any], env: Mapping[str, str]) -> None:
+    """Log a hook record, with every id of a start block.
+
+    ``log_call`` halves an id list that is too long for its line, so the ids
+    of a start block continue on more lines.
+    """
+    home = store.data_home(env)
+    ids: list[str] = record.get("knowledge_ids", [])
+    while record["cmd"] == "hook session-start" and not fits_line(record):
+        count = len(ids) - 1
+        while count > 1 and not fits_line(
+            record | {"knowledge_ids": ids[:count]}
+        ):
+            count -= 1
+        if count < 1:
+            break
+        obs.log_call(home, record | {"knowledge_ids": ids[:count]}, env)
+        ids = ids[count:]
+        record = {key: record[key] for key in ("cmd", "actor")}
+        record["knowledge_ids"] = ids
+    obs.log_call(home, record, env)
 
 
 def hook_main(argv: Sequence[str], env: Mapping[str, str]) -> int:

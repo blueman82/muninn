@@ -153,6 +153,8 @@ def _run(args: Namespace, env: Env) -> int:
         "cmd": args.cmd,
         "actor": obs.actor(env),
     }
+    if env.get("MUNINN_LEARNING_RUN") == "1":
+        record["learning"] = True
     code, out = _dispatch(args, env, home, record)
     if out is None:  # serve prints nothing
         return code

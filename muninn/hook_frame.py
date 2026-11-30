@@ -39,6 +39,10 @@ OPEN_HINT = (
     " repeat the search with --page N+1. See `muninn --help` for cursors. "
     + query.PREVIEW_NOTICE
 )
+RATE_HINT = (
+    "One line each, used or not:"
+    " Memory K_<id>: useful/noise/uncertain — reason"
+)
 RECALL_HINT = (
     "Previews: navigation only; use opened, cited eligible originals or"
     " say unknown.\n"

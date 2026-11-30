@@ -6,6 +6,7 @@ from muninn.hook_banner import BAR, Item, banner, more_line, paginate
 from muninn.hook_frame import (
     BLOCK_LIMIT,
     OPEN_HINT,
+    RATE_HINT,
     SEARCH_HINT,
     USAGE,
     clean,
@@ -92,6 +93,7 @@ def start_pages(
     """
     entries = _ordered(context)
     shown: dict[int, Item] = {}
+    ask = [RATE_HINT]
 
     def get(at: int) -> Item:
         if at not in shown:
@@ -102,7 +104,7 @@ def start_pages(
         # Page 1 is also the start block, whose hints take more room.
         footer = more_line(left, 2, flag) if left else None
         lines = banner(_head(label, page, len(entries), ""), page, footer)
-        block = frame("", [USAGE, *lines, SEARCH_HINT, OPEN_HINT])
+        block = frame("", [USAGE, *lines, SEARCH_HINT, OPEN_HINT, *ask])
         shown = _page(label, page, len(entries), number, left, flag)
         return max(len(block.encode()), len(shown.encode())) <= limit
 
@@ -110,6 +112,10 @@ def start_pages(
         text = f"memory too long: run muninn know show {item.ident}"
         return Item(item.ident, text, ())
 
+    # Under a limit too small for the sentence and one look-up line, the
+    # memories matter more than the request to rate them.
+    if entries and not fits([too_long(get(0))], len(entries) - 1, 1):
+        ask.clear()
     return paginate(len(entries), get, fits, too_long, stop_after)
 
 
@@ -147,8 +153,10 @@ def render_block(
             USAGE,
             *banner(_head(scope_label, page, total, ""), page, footer),
         ]
+        ask = [RATE_HINT] if page else []
         for tail in (
-            [SEARCH_HINT, OPEN_HINT, *extra],
+            [SEARCH_HINT, OPEN_HINT, *ask, *extra],
+            [SEARCH_HINT, OPEN_HINT, *ask],
             [SEARCH_HINT, OPEN_HINT],
             [SEARCH_HINT],
             [],
