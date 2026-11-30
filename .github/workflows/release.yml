@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make the release of this version if there is none
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' muninn/__init__.py)
+          case "$version" in
+            '' | *[!0-9.]*)
+              echo "no version in muninn/__init__.py" >&2
+              exit 1
+              ;;
+          esac
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release v$version is there, nothing to do"
+            exit 0
+          fi
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "muninn $version" --generate-notes
