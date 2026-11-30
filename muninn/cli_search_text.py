@@ -28,7 +28,7 @@ def _field(item: Mapping[str, Any], key: str, missing: str = "-") -> str:
 
 
 def _wrapped(text: str, indent: str = INDENT) -> list[str]:
-    """Wrap text to the line limit; a long word such as a ref stays whole."""
+    """Wrap text to the line limit. A long word such as a ref stays whole."""
     return textwrap.wrap(
         text,
         WIDTH,
