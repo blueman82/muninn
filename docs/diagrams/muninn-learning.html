@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How Muninn learns</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --paper: #0b1124; --ink: #e8eef7; --muted: #9fb3cc; --accent: #f2b544; }
+body { font-family: 'Geist', system-ui, sans-serif; background: var(--paper); color: var(--ink); padding: 3rem 2rem; }
+.frame { max-width: 960px; margin: 0 auto; }
+.eyebrow { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.5rem; }
+h1 { font-family: 'Instrument Serif', serif; font-size: 1.75rem; font-weight: 400; letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 0.5rem; }
+.note { color: var(--muted); font-size: 0.85rem; margin-bottom: 1.25rem; max-width: 62ch; }
+.diagram-container { width: 100%; overflow-x: auto; }
+svg { width: 100%; min-width: 960px; display: block; }
+</style>
+</head>
+<body>
+<div class="frame">
+<p class="eyebrow">Sequence · Muninn</p>
+<h1>How Muninn learns</h1>
+<p class="note">Only while learning is on. A chat end or compact queues the new parts. The poller starts one run for each part with a message from you, checks each item, and saves it. The next chat gets it at its start.</p>
+<div class="diagram-container">
+<svg viewBox="0 0 960 756" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="muninn-learning-title muninn-learning-desc">
+<title id="muninn-learning-title">How Muninn learns</title>
+<desc id="muninn-learning-desc">Sequence of Muninn learning: a chat end or compact queues parts, the poller starts one model run per part, checks the answer, saves knowledge, and the next session start gets it as a memory block.</desc>
+<defs>
+  <marker id="muninn-learning-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#9fb3cc"/></marker>
+  <marker id="muninn-learning-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f2b544"/></marker>
+  <marker id="muninn-learning-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6cbcf7"/></marker>
+  <marker id="muninn-learning-arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#9fb3cc" stroke-width="1.2"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#0b1124"/>
+<rect x="104" y="112" width="752" height="472" rx="4" fill="rgba(232,238,247,0.04)" stroke="rgba(232,238,247,0.22)" stroke-width="1"/>
+<rect x="104" y="112" width="40" height="16" rx="2" fill="#0b1124" stroke="rgba(232,238,247,0.22)" stroke-width="1"/>
+<text x="124" y="124" fill="#9fb3cc" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">OPT</text>
+<text x="116" y="144" fill="#9fb3cc" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.04em">[learning is on]</text>
+<line x1="120" y1="96" x2="120" y2="680" stroke="rgba(232,238,247,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="360" y1="96" x2="360" y2="680" stroke="rgba(232,238,247,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="600" y1="96" x2="600" y2="680" stroke="rgba(232,238,247,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="840" y1="96" x2="840" y2="680" stroke="rgba(232,238,247,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+<rect x="596" y="204" width="8" height="352" fill="rgba(232,238,247,0.06)" stroke="#9fb3cc" stroke-width="0.8"/>
+<rect x="836" y="292" width="8" height="144" fill="rgba(232,238,247,0.06)" stroke="#9fb3cc" stroke-width="0.8"/>
+<rect x="356" y="204" width="8" height="48" fill="rgba(232,238,247,0.06)" stroke="#9fb3cc" stroke-width="0.8"/>
+<rect x="356" y="340" width="8" height="48" fill="rgba(232,238,247,0.06)" stroke="#9fb3cc" stroke-width="0.8"/>
+<rect x="356" y="548" width="8" height="16" fill="rgba(232,238,247,0.06)" stroke="#9fb3cc" stroke-width="0.8"/>
+<rect x="356" y="612" width="8" height="48" fill="rgba(232,238,247,0.06)" stroke="#9fb3cc" stroke-width="0.8"/>
+<path d="M 120,168 H 360" fill="none" stroke="#9fb3cc" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#muninn-learning-arrow-open)"/>
+<path d="M 596,208 H 364" fill="none" stroke="#9fb3cc" stroke-width="1.2" marker-end="url(#muninn-learning-arrow)"/>
+<path d="M 364,248 H 596" fill="none" stroke="#9fb3cc" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#muninn-learning-arrow)"/>
+<path d="M 604,296 H 836" fill="none" stroke="#6cbcf7" stroke-width="1.2" marker-end="url(#muninn-learning-arrow-link)"/>
+<path d="M 836,344 H 364" fill="none" stroke="#9fb3cc" stroke-width="1.2" marker-end="url(#muninn-learning-arrow)"/>
+<path d="M 364,384 H 836" fill="none" stroke="#9fb3cc" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#muninn-learning-arrow)"/>
+<path d="M 836,432 H 604" fill="none" stroke="#9fb3cc" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#muninn-learning-arrow)"/>
+<path d="M 604,472 H 632 Q 640,472 640,480 V 496 Q 640,504 632,504 H 604" fill="none" stroke="#9fb3cc" stroke-width="1.2" marker-end="url(#muninn-learning-arrow)"/>
+<path d="M 596,552 H 364" fill="none" stroke="#f2b544" stroke-width="1.4" marker-end="url(#muninn-learning-arrow-accent)"/>
+<path d="M 120,616 H 356" fill="none" stroke="#9fb3cc" stroke-width="1.2" marker-end="url(#muninn-learning-arrow)"/>
+<path d="M 356,656 H 120" fill="none" stroke="#f2b544" stroke-width="1.4" marker-end="url(#muninn-learning-arrow-accent)"/>
+<rect x="206.0" y="148" width="68" height="12" rx="2" fill="#141a2c"/>
+<text x="240.0" y="157" fill="#8a9bb8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">QUEUE PARTS</text>
+<rect x="448.0" y="188" width="64" height="12" rx="2" fill="#141a2c"/>
+<text x="480.0" y="197" fill="#8a9bb8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">READ QUEUE</text>
+<rect x="454.0" y="228" width="52" height="12" rx="2" fill="#141a2c"/>
+<text x="480.0" y="237" fill="#8a9bb8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ONE PART</text>
+<rect x="692.0" y="276" width="56" height="12" rx="2" fill="#141a2c"/>
+<text x="720.0" y="285" fill="#6cbcf7" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">START RUN</text>
+<rect x="684.0" y="324" width="72" height="12" rx="2" fill="#141a2c"/>
+<text x="720.0" y="333" fill="#8a9bb8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">MUNINN READS</text>
+<rect x="692.0" y="364" width="56" height="12" rx="2" fill="#141a2c"/>
+<text x="720.0" y="373" fill="#8a9bb8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CHAT TEXT</text>
+<rect x="686.0" y="412" width="68" height="12" rx="2" fill="#141a2c"/>
+<text x="720.0" y="421" fill="#8a9bb8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ANSWER JSON</text>
+<rect x="648" y="482" width="68" height="12" rx="2" fill="#141a2c"/>
+<text x="682.0" y="491" fill="#8a9bb8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CHECK ITEMS</text>
+<rect x="438.0" y="532" width="84" height="12" rx="2" fill="#141a2c"/>
+<text x="480.0" y="541" fill="#f2b544" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SAVE KNOWLEDGE</text>
+<rect x="208.0" y="596" width="64" height="12" rx="2" fill="#0b1124"/>
+<text x="240.0" y="605" fill="#8a9bb8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NEXT START</text>
+<rect x="204.0" y="636" width="72" height="12" rx="2" fill="#0b1124"/>
+<text x="240.0" y="645" fill="#f2b544" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">MEMORY BLOCK</text>
+<g>
+  <rect x="40" y="32" width="160" height="64" rx="6" fill="#0b1124"/>
+  <rect x="40" y="32" width="160" height="64" rx="6" fill="rgba(232,238,247,0.03)" stroke="rgba(232,238,247,0.3)" stroke-width="1"/>
+  <rect x="48" y="40" width="28" height="12" rx="2" fill="none" stroke="rgba(232,238,247,0.22)" stroke-width="0.8"/>
+  <text x="62.0" y="49" fill="#8a9bb8" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
+  <text x="120.0" y="70.0" fill="#e8eef7" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">AI session</text>
+  <text x="120.0" y="86.0" fill="#9fb3cc" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">hooks of the chat</text>
+</g>
+<g>
+  <rect x="280" y="32" width="160" height="64" rx="6" fill="#0b1124"/>
+  <rect x="280" y="32" width="160" height="64" rx="6" fill="rgba(242,181,68,0.08)" stroke="#f2b544" stroke-width="1"/>
+  <rect x="288" y="40" width="28" height="12" rx="2" fill="none" stroke="rgba(242,181,68,0.5)" stroke-width="0.8"/>
+  <text x="302.0" y="49" fill="#f2b544" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+  <text x="360.0" y="70.0" fill="#e8eef7" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Memory store</text>
+  <text x="360.0" y="86.0" fill="#9fb3cc" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">muninn.sqlite</text>
+</g>
+<g>
+  <rect x="520" y="32" width="160" height="64" rx="6" fill="#0b1124"/>
+  <rect x="520" y="32" width="160" height="64" rx="6" fill="#121a33" stroke="#e8eef7" stroke-width="1"/>
+  <rect x="528" y="40" width="28" height="12" rx="2" fill="none" stroke="rgba(232,238,247,0.4)" stroke-width="0.8"/>
+  <text x="542.0" y="49" fill="#e8eef7" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SVC</text>
+  <text x="600.0" y="70.0" fill="#e8eef7" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Poller</text>
+  <text x="600.0" y="86.0" fill="#9fb3cc" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">muninn serve</text>
+</g>
+<g>
+  <rect x="760" y="32" width="160" height="64" rx="6" fill="#0b1124"/>
+  <rect x="760" y="32" width="160" height="64" rx="6" fill="rgba(232,238,247,0.02)" stroke="rgba(232,238,247,0.2)" stroke-width="1" stroke-dasharray="4,3"/>
+  <rect x="768" y="40" width="28" height="12" rx="2" fill="none" stroke="rgba(232,238,247,0.22)" stroke-width="0.8"/>
+  <text x="782.0" y="49" fill="#8a9bb8" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">RUN</text>
+  <text x="840.0" y="70.0" fill="#e8eef7" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Learning run</text>
+  <text x="840.0" y="86.0" fill="#9fb3cc" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Claude or Codex CLI</text>
+</g>
+<line x1="40" y1="704" x2="920" y2="704" stroke="rgba(232,238,247,0.1)" stroke-width="0.8"/>
+<text x="40" y="720" fill="#9fb3cc" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+<line x1="40" y1="741" x2="64" y2="741" stroke="#f2b544" stroke-width="1.2" marker-end="url(#muninn-learning-arrow-accent)"/>
+<text x="72" y="744" fill="#9fb3cc" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Knowledge path</text>
+<line x1="172" y1="741" x2="196" y2="741" stroke="#6cbcf7" stroke-width="1.2" marker-end="url(#muninn-learning-arrow-link)"/>
+<text x="204" y="744" fill="#9fb3cc" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Model run</text>
+<line x1="278" y1="741" x2="302" y2="741" stroke="#9fb3cc" stroke-width="1.2" marker-end="url(#muninn-learning-arrow)"/>
+<text x="310" y="744" fill="#9fb3cc" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Call</text>
+<line x1="358" y1="741" x2="382" y2="741" stroke="#9fb3cc" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#muninn-learning-arrow)"/>
+<text x="390" y="744" fill="#9fb3cc" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Answer</text>
+<line x1="449" y1="741" x2="473" y2="741" stroke="#9fb3cc" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#muninn-learning-arrow-open)"/>
+<text x="481" y="744" fill="#9fb3cc" font-size="8.5" font-family="'Geist', system-ui, sans-serif">No wait</text>
+</svg>
+</div>
+</div>
+</body>
+</html>

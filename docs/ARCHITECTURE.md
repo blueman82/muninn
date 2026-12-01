@@ -1,37 +1,10 @@
 # Architecture
 
-```mermaid
-flowchart LR
-  subgraph Providers["Provider transcripts (read only)"]
-    CC["Claude Code<br/>~/.claude/projects"]
-    CX["Codex<br/>sessions + archived"]
-    CUR["Cursor database<br/>state.vscdb"]
-  end
-  P["poller<br/>muninn serve (60 s)<br/>launchd"]
-  CI["fresh install /<br/>muninn ingest --full"]
-  CH["Cursor preCompact<br/>exact conversation_id,<br/>message_count limit"]
-  DB[("muninn.sqlite<br/>events, knowledge,<br/>tombstones, FTS5")]
-  CLI["muninn CLI<br/>search, open, know,<br/>stats, doctor, compact,<br/>rebuild"]
-  H["hooks<br/>SessionStart,<br/>UserPromptSubmit"]
-  A["Claude Code / Codex<br/>session"]
-  L["status.json, poller.log,<br/>calls.jsonl"]
-  R[("recall-review.sqlite<br/>delivery ids, refs,<br/>hashes, checkpoints")]
-  CC --> P
-  CX --> P
-  P -->|"ingest: classify, redact"| DB
-  CUR --> CI
-  CUR --> CH
-  CH -->|"read-only import;<br/>no context injection"| DB
-  CI -->|"read-only import;<br/>no polling"| DB
-  P --> L
-  DB --> CLI
-  DB --> H
-  H -->|"nonempty recall metadata"| R
-  R -->|"recall-review"| CLI
-  H -->|"bounded, framed,<br/>untrusted-data"| A
-  A -->|"runs"| CLI
-  CLI --> L
-```
+![How Muninn works. The poller reads the chats into the memory store. Hooks give the memory to each new AI session.](diagrams/muninn-overview.png)
+
+![How Muninn learns. The poller starts one run for each new part of a chat. It checks each item and saves it.](diagrams/muninn-learning.png)
+
+The sources of the two pictures are `diagrams/muninn-overview.html` and `diagrams/muninn-learning.html`. Edit them with the diagram-design skill and the `muninn` style, then export each one as a PNG.
 
 - **One transcript-store writer at a time.** The poller, `ingest`, `erase`, `compact`, `rebuild` and
   normalized knowledge writers take an exclusive lock on `writer.lock`: `fcntl.flock`. Readers open the database read-only. The journal mode is
