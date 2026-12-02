@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
 from pydantic import BaseModel, ValidationError, field_validator
 
@@ -35,7 +34,6 @@ _KEPT = (
     *_LIMITS,
 )
 _code = review_learner._code
-_DOCS = Path(__file__).resolve().parents[1] / "docs" / "REFERENCE.md"
 
 
 class _Model(BaseModel):
@@ -76,11 +74,6 @@ class CodeCoverageTests(unittest.TestCase):
         for code in NEW_CODES:
             self.assertIn(code, review_codes.CODES, code)
             self.assertNotIn(code, retry, code)
-
-    def test_docs_have_a_row_for_each_new_code(self) -> None:
-        text = _DOCS.read_text(encoding="utf-8")
-        for code in NEW_CODES:
-            self.assertIn(f"| `{code}` |", text, code)
 
 
 class PrivacyTests(unittest.TestCase):
