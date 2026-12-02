@@ -128,14 +128,11 @@ def ai_commands(conn: sqlite3.Connection, home: Path) -> dict[str, object]:
     start: float | None = None
     for call in call_records(home):
         actor, cmd, at = call.get("actor"), call.get("cmd"), call.get("at")
+        if not isinstance(at, int | float):
+            continue
         # Each timed line shows that the log was on, also one of a person.
-        if isinstance(at, int | float):
-            start = at if start is None else min(start, at)
-        if not (
-            isinstance(actor, str)
-            and isinstance(cmd, str)
-            and isinstance(at, int | float)
-        ):
+        start = at if start is None else min(start, at)
+        if not (isinstance(actor, str) and isinstance(cmd, str)):
             continue
         match = AI_ACTOR.fullmatch(actor)
         if (
