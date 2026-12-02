@@ -87,9 +87,9 @@ def _sessions_without_lookups(
         lookups: Lookup count of each session name of the call logs.
 
     Returns:
-        The number of ``claude`` and ``codex`` sessions with a primary source
-        that is no fork replay, whose newest primary file change is at or
-        after ``start``, and whose name has no lookup.
+        The number of ``claude`` and ``codex`` sessions that pass three tests.
+        The session has a primary source that is no fork replay. Its newest
+        primary file change is at or after ``start``. Its name has no lookup.
     """
     rows = conn.execute(
         "SELECT provider, session_root FROM source"
