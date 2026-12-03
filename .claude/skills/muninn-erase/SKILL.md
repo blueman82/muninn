@@ -65,7 +65,7 @@ Do not claim that all possible provenance strings are content-free.
 14. Run `muninn doctor --pretty` after erasure.
 
 Erasure takes the writer lock.
-A poller pass in progress makes it exit 3 (busy).
+If a poller pass runs at that time, it exits 3 (busy).
 Dry runs can make an empty database when no database is on disk.
 Live erasure of a missing database refuses with exit 4 and `store_unavailable`, without making one.
 
