@@ -1,14 +1,12 @@
 """Keep each distinct event text and each distinct raw line one time.
 
-A key is an HMAC-SHA256 with ``tombstone.key``, never a plain hash, so a
-nobody can find a short erased text again from its key. A label in the HMAC
-input keeps text keys, raw line keys and ``ev2:`` content tags apart.
+A key is the SHA-256 of a label and the content. The label keeps text
+keys and raw line keys apart. Muninn has no secret key.
 """
 
 from __future__ import annotations
 
 import hashlib
-import hmac
 import sqlite3
 import zlib
 from collections.abc import Iterator, Mapping
@@ -41,45 +39,42 @@ _INSERT_EVENT = (
 )
 
 
-def text_key(key: bytes, text: str) -> str:
-    """Return the keyed identity of one event text.
+def text_key(text: str) -> str:
+    """Return the identity of one event text.
 
     Args:
-        key: The tombstone key of the store.
         text: The event text.
 
     Returns:
-        The hex HMAC-SHA256 of the labelled text.
+        The hex SHA-256 of the labelled text.
     """
     data = TEXT_LABEL + text.encode("utf-8", "surrogatepass")
-    return hmac.new(key, data, hashlib.sha256).hexdigest()
+    return hashlib.sha256(data).hexdigest()
 
 
-def line_key(key: bytes, body: bytes) -> str:
-    """Return the keyed identity of one raw line.
+def line_key(body: bytes) -> str:
+    """Return the identity of one raw line.
 
     Args:
-        key: The tombstone key of the store.
         body: The line bytes without CR or LF.
 
     Returns:
-        The hex HMAC-SHA256 of the labelled line.
+        The hex SHA-256 of the labelled line.
     """
-    return hmac.new(key, LINE_LABEL + body, hashlib.sha256).hexdigest()
+    return hashlib.sha256(LINE_LABEL + body).hexdigest()
 
 
-def text_id(conn: sqlite3.Connection, key: bytes, text: str) -> int:
+def text_id(conn: sqlite3.Connection, text: str) -> int:
     """Return the id of a stored text, and store the text if it is new.
 
     Args:
         conn: Writer connection inside the caller's transaction.
-        key: The tombstone key of the store.
         text: The event text.
 
     Returns:
         The ``event_text`` id.
     """
-    ident = text_key(key, text)
+    ident = text_key(text)
     conn.execute(
         "INSERT OR IGNORE INTO event_text(key, text) VALUES (?, ?)",
         (ident, text),
@@ -91,7 +86,6 @@ def text_id(conn: sqlite3.Connection, key: bytes, text: str) -> int:
 
 def add_event(
     conn: sqlite3.Connection,
-    key: bytes,
     event: Mapping[str, object],
     text: str,
     ident: int | None = None,
@@ -100,7 +94,6 @@ def add_event(
 
     Args:
         conn: Writer connection inside the caller's transaction.
-        key: The tombstone key of the store.
         event: A value for each name in ``EVENT_COLUMNS``.
         text: The event text.
         ident: The event id to keep, or None for a new id.
@@ -109,9 +102,7 @@ def add_event(
         The event id.
     """
     values = [event[name] for name in EVENT_COLUMNS]
-    cursor = conn.execute(
-        _INSERT_EVENT, (ident, *values, text_id(conn, key, text))
-    )
+    cursor = conn.execute(_INSERT_EVENT, (ident, *values, text_id(conn, text)))
     # A successful INSERT always sets lastrowid. Typeshed types it as
     # Optional because other statement kinds leave it None.
     return cast(int, cursor.lastrowid) if ident is None else ident
@@ -131,7 +122,6 @@ def has_secret(body: bytes) -> bool:
 
 def add_line(
     conn: sqlite3.Connection,
-    key: bytes,
     source_id: int,
     line: int,
     body: bytes,
@@ -140,14 +130,13 @@ def add_line(
 
     Args:
         conn: Writer connection inside the caller's transaction.
-        key: The tombstone key of the store.
         source_id: The source of the line.
         line: The 1-based line number.
         body: The line bytes without CR or LF.
     """
     if has_secret(body):
         return
-    ident = line_key(key, body)
+    ident = line_key(body)
     conn.execute(
         "INSERT OR IGNORE INTO raw_line(key, body) VALUES (?, ?)",
         (ident, zlib.compress(body)),

@@ -244,9 +244,6 @@ class CursorReplayTests(unittest.TestCase):
         with self.writer() as conn:
             with (
                 self.observe(conn, fault="query"),
-                mock.patch.object(
-                    cursor_import, "key_for", side_effect=AssertionError
-                ),
                 self.assertRaises(sqlite3.DatabaseError) as raised,
             ):
                 cursor_import.apply(conn, self.home, prepared)
@@ -263,9 +260,6 @@ class CursorReplayTests(unittest.TestCase):
         with self.writer() as conn:
             with (
                 self.observe(conn, fault="open"),
-                mock.patch.object(
-                    cursor_import, "key_for", side_effect=AssertionError
-                ),
                 self.assertRaises(store.StoreUnavailableError) as raised,
             ):
                 cursor_import.apply(conn, self.home, prepared)

@@ -7,7 +7,7 @@ from unittest import mock
 from muninn import review_originals, store, store_maint, tombstones
 from muninn.review_json import canonical_json
 from muninn.review_requests import UNKNOWN_CONFIG
-from muninn.tombstone_key import TOMBSTONE_FILE
+from muninn.tombstone_names import TOMBSTONE_FILE
 from tests.home_support import initialize, interrupt_erasure
 from tests.test_review_commit import CommitCase
 

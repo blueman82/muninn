@@ -115,7 +115,6 @@ class DecisionErasureTests(DecisionCase):
         draft = self.stage(self.result([self.note(content=MARKER)]))
         before = self.projection()
         original = self.path.read_bytes()
-        key = (self.home / "tombstone.key").read_bytes()
         dry = erase.erase(
             self.conn,
             home=self.home,
@@ -126,7 +125,6 @@ class DecisionErasureTests(DecisionCase):
         self.assertIsInstance(dry["evidence"], int)
         self.assertNotEqual(dry["evidence"], 0)
         self.assertEqual(self.projection(), before)
-        self.assertEqual((self.home / "tombstone.key").read_bytes(), key)
         erase.erase(
             self.conn,
             home=self.home,

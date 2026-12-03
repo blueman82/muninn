@@ -1,4 +1,4 @@
-# 0027: Text store and raw line archive
+# 0028: Text store and raw line archive
 
 ## Status
 
@@ -24,9 +24,10 @@ Muninn dropped the fields of a transcript line that it did not parse, for exampl
   `body` is the `zlib` data of the line bytes, without CR or LF.
   Each distinct line has one row.
   The table `source_line` links each source line to its archived line.
-- **Keyed keys.** Each key is a hex HMAC-SHA256 with `tombstone.key`. It is never a plain hash.
-  So nobody can find a short erased text again from its key.
-  A label in the HMAC input keeps text keys, raw line keys and `ev2:` tags apart.
+- **Plain hash keys.** Each key is a hex SHA-256 with no secret key (ADR 0029).
+  A text key hashes `muninn-text\x00` and the UTF-8 text.
+  A raw line key hashes `muninn-raw-line\x00` and the line bytes.
+  The labels keep the two kinds of key apart. Two stores give the same key for the same content.
 - **Secrets.** Ingest does not archive a line in which redaction finds a secret.
   Event text keeps its redaction until a later step changes it.
 - **No index for data blobs.** Image data, base64 data and encrypted reasoning stay only in the archive.
@@ -37,7 +38,7 @@ Muninn dropped the fields of a transcript line that it did not parse, for exampl
   A line that matches only there gets a line tombstone, and erase removes its archived copy.
   The scan for remaining text also reads `event_text` and the decompressed archive.
 - **Migration.** The first writer open (`store.connect_rw`) migrates a schema-2 store in one transaction.
-  It accepts only a known schema-2 layout. It needs `tombstone.key`, as `key_for` allows.
+  It accepts only a known schema-2 layout. It needs no key.
   It keeps each id, source, scope, tombstone and knowledge row. It reads no transcript.
   Readers keep refusing a schema-2 store with `cutover_required`.
 - **Backfill.** The migration marks each active source in `raw_backfill`.
@@ -53,5 +54,5 @@ Muninn dropped the fields of a transcript line that it did not parse, for exampl
 - `open --raw` gives the archived line, also when the transcript is gone.
 - The archive keeps each field of a line, also fields that Muninn does not parse.
 - `stats` shows `distinct_texts` and `raw_lines`. These are counts only.
-- Ingest makes `tombstone.key` when it first stores a text, if no keyed tombstone exists.
+- No command makes, reads or needs a file `tombstone.key`.
 - A rebuild copies the texts and the archive, so archived lines of missing sources stay.

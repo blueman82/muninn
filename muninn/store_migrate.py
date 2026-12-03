@@ -11,7 +11,7 @@ import hashlib
 import json
 import sqlite3
 
-from muninn import store_text, tombstone_key
+from muninn import store_text
 from muninn.store_knowledge_schema import STORE_META_SQL
 from muninn.store_schema import (
     EVENT_SQL,
@@ -83,16 +83,11 @@ def migrate(conn: sqlite3.Connection) -> None:
 
     Args:
         conn: Writer connection inside ``BEGIN IMMEDIATE``.
-
-    Raises:
-        tombstone_key.TombstoneKeyError: If the key is damaged, or is
-            missing while keyed tombstones exist.
     """
-    key = tombstone_key.key_for(conn)
     execute_script(conn, TEXT_TABLES_SQL)
 
     def keyed(text: str) -> str:
-        return store_text.text_key(key, text)
+        return store_text.text_key(text)
 
     conn.create_function(_KEY_FUNCTION, 1, keyed, deterministic=True)
     try:

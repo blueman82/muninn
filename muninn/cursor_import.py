@@ -10,7 +10,6 @@ from pathlib import Path
 
 from muninn import classify, scope, store, store_text, tombstones
 from muninn.cursor_import_read import Conversation, read
-from muninn.tombstone_key import key_for
 
 __all__ = ["PreparedImport", "apply", "default_database", "prepare", "run"]
 
@@ -60,7 +59,6 @@ def _write_conversation(
     database: str,
     stat: tuple[int, int, int],
     cwd: str,
-    key: bytes,
     refresh_scope: bool,
 ) -> tuple[int, int, int]:
     """Store one conversation; return added, unchanged and skipped counts."""
@@ -96,12 +94,11 @@ def _write_conversation(
         if event.line_sha256 in _line_tombstones(conn, thread, event.line):
             skipped += 1
             continue
-        if tombstones.event_tag(key, event.role, event.text) in erased:
+        if tombstones.event_tag(event.role, event.text) in erased:
             skipped += 1
             continue
         store_text.add_event(
             conn,
-            key,
             {
                 "source_id": source_id,
                 "line": event.line,
@@ -120,7 +117,7 @@ def _write_conversation(
             },
             event.text,
         )
-        store_text.add_line(conn, key, source_id, event.line, event.raw)
+        store_text.add_line(conn, source_id, event.line, event.raw)
         added += 1
     return added, 0, skipped
 
@@ -316,7 +313,6 @@ def apply(
     if prepared.conversation_id is not None and not prepared.conversations:
         return counts
     tombstones.reapply_tombstones(conn, home)
-    key = key_for(conn)
     for conversation in prepared.conversations:
         conn.execute("BEGIN IMMEDIATE")
         try:
@@ -326,7 +322,6 @@ def apply(
                 prepared.database,
                 prepared.stat,
                 prepared.cwd,
-                key,
                 prepared.conversation_id is not None,
             )
             conn.execute("COMMIT")

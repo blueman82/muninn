@@ -79,5 +79,4 @@ refuses restoration/config undo/pruning and retains private state.
 
 Native upgrades pause before snapshot/publication. SQLite snapshots and selection
 publication use atomic replacement without deleting the live file first; uncertain
-copies remain private. The durable HMAC tombstone key is never recreated over existing
-private history and is unchanged by snapshot restore.
+copies remain private.

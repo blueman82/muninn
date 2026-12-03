@@ -79,14 +79,14 @@ CREATE INDEX tombstone_session ON tombstone(provider, session_root);
 CREATE INDEX tombstone_thread ON tombstone(provider, thread_id);
 """
 
-# The store keeps each distinct event text and raw line once. A key is a keyed
-# HMAC, so nobody can find a short erased text again from its key.
+# The store keeps each distinct event text and raw line once. A key is a
+# labelled SHA-256 of the content.
 TEXT_TABLES_SQL = r"""
 CREATE TABLE event_text (id INTEGER PRIMARY KEY,
-  key TEXT NOT NULL UNIQUE,  -- hex HMAC-SHA256 with tombstone.key
+  key TEXT NOT NULL UNIQUE,  -- hex SHA-256 with a label
   text TEXT NOT NULL);
 CREATE TABLE raw_line (id INTEGER PRIMARY KEY,
-  key TEXT NOT NULL UNIQUE,  -- hex HMAC-SHA256 with tombstone.key
+  key TEXT NOT NULL UNIQUE,  -- hex SHA-256 with a label
   body BLOB NOT NULL);       -- zlib of the line bytes without CR or LF
 CREATE TABLE source_line (
   source_id INTEGER NOT NULL REFERENCES source(id) ON DELETE CASCADE,

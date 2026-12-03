@@ -27,7 +27,6 @@ from muninn.ingest_model import (
 )
 from muninn.ingest_parse import ParseStart, Progress, Usage, parse_source
 from muninn.ingest_plan import discover, late_forks, plan_source, source_id_for
-from muninn.tombstone_key import TombstoneKeyError
 
 __all__ = [
     "IngestPreparationRequiredError",
@@ -258,9 +257,6 @@ def _process(
         scopes.clear()
         if isinstance(exc, scope.ScopePreparationRequiredError):
             raise IngestPreparationRequiredError(exc.lookup, stats) from None
-        if isinstance(exc, TombstoneKeyError):
-            # A missing key fails every fork; stop rather than retry sources.
-            raise
         stats.failed += 1
         kind = type(exc).__name__
         stats.errors[kind] = stats.errors.get(kind, 0) + 1

@@ -13,7 +13,6 @@ from muninn import classify, store_text
 from muninn.ingest_lines import lines
 from muninn.ingest_model import PROVIDER, Work
 from muninn.platform_io import open_regular
-from muninn.tombstone_key import key_for
 from muninn.tombstones import erased_ancestor_lines, erased_events
 
 
@@ -75,7 +74,6 @@ def backfill(conn: sqlite3.Connection, w: Work, row: sqlite3.Row) -> None:
     source_id = row["id"]
     if not pending(conn, source_id):
         return
-    key = key_for(conn)
     tombs = {
         (r[0], r[1])
         for r in conn.execute(
@@ -100,7 +98,5 @@ def backfill(conn: sqlite3.Connection, w: Work, row: sqlite3.Row) -> None:
                 continue
             if hashes is not None and hashes != {digest}:
                 continue
-            store_text.add_line(
-                conn, key, source_id, number, raw.rstrip(b"\r\n")
-            )
+            store_text.add_line(conn, source_id, number, raw.rstrip(b"\r\n"))
     conn.execute("DELETE FROM raw_backfill WHERE source_id = ?", (source_id,))

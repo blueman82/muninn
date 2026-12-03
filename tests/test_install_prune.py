@@ -13,7 +13,7 @@ from unittest import mock
 from install import installer as co
 from install import rollback as rb
 from install import steps_release as sr
-from muninn import obs, store, tombstone_key
+from muninn import obs, store
 from tests.installer_support import World, git
 from tests.store_support import (
     assert_private,
@@ -172,7 +172,6 @@ class PruneTest(unittest.TestCase):
         venv.mkdir()
         database = store.db_path(self.ctx.data)
         identity = database.stat().st_dev, database.stat().st_ino
-        key = tombstone_key.load_key(self.ctx.data)
         with closing(store.connect_rw(database)) as conn:
             sid, source = insert_scope(conn), insert_source(conn)
             event = insert_event(conn, source, sid, text="retained prune data")
@@ -212,11 +211,7 @@ class PruneTest(unittest.TestCase):
                 tuple(conn.execute("SELECT * FROM review_control").fetchone()),
                 before,
             )
-        self.assertEqual(
-            tombstone_key.load_key(self.ctx.data, create=False), key
-        )
         assert_private(self, database)
-        assert_private(self, self.ctx.data / tombstone_key.KEY_FILE)
 
 
 class DoctorLeftoverTests(unittest.TestCase):

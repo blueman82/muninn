@@ -45,7 +45,7 @@ from muninn.knowledge_erase import (
     erase_support_closure,
 )
 from muninn.store_maint import maintenance_connection
-from muninn.tombstone_key import TOMBSTONE_FILE
+from muninn.tombstone_names import TOMBSTONE_FILE
 from muninn.tombstones import append_tombstones, reapply_tombstones
 
 __all__ = [
@@ -196,7 +196,6 @@ def _erase_and_verify(
     rare = rare_terms(conn, target.events, fts_ids)
     # Write-ahead: the tombstones reach disk before the commit, so a crash
     # in between cannot lose an erasure.
-    # The key is made here, after planning, so a dry run never creates it.
     target.tombstones += content_tombstones(conn, target)
     append_tombstones(home, target.tombstones)
     summary = _commit(conn, target)

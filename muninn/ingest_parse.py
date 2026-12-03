@@ -18,7 +18,6 @@ from muninn import classify, event_model, scope, store_text, tool_errors
 from muninn.ingest_lines import as_record, decode, lines
 from muninn.ingest_model import PROVIDER, Record, Work
 from muninn.platform_io import open_regular
-from muninn.tombstone_key import key_for
 from muninn.tombstones import (
     erased_ancestor_lines,
     erased_events,
@@ -199,7 +198,6 @@ class _SourceParser:
         self.erased = erased_events(
             conn, self.provider, w.info.thread_id, w.info.forked_from_id
         )
-        self.key = key_for(conn)
         # Lines erased before content tags existed leave only their hash.
         self.ancestor_lines = erased_ancestor_lines(
             conn, self.provider, w.info.thread_id, w.info.forked_from_id
@@ -262,7 +260,6 @@ class _SourceParser:
         if keep:
             store_text.add_line(
                 self.conn,
-                self.key,
                 self.source_id,
                 number,
                 raw.rstrip(b"\r\n"),
@@ -308,7 +305,7 @@ class _SourceParser:
     def _erased(self, ev: classify.EventRec) -> bool:
         """Tell whether an event holds content that an erase removed."""
         return bool(self.erased) and (
-            event_tag(self.key, ev.role, ev.text) in self.erased
+            event_tag(ev.role, ev.text) in self.erased
         )
 
     def _issue(self, number: int, code: str) -> None:
@@ -337,7 +334,6 @@ class _SourceParser:
             parent = self.pending.get(ev.call_id)
         return store_text.add_event(
             self.conn,
-            self.key,
             {
                 "source_id": self.source_id,
                 "line": ev.line,

@@ -14,7 +14,6 @@ from muninn.tombstone_intent import (
     TombstoneRow,
     event_tag,
 )
-from muninn.tombstone_key import key_for
 from muninn.tombstone_rows import tombstone_row
 
 
@@ -67,14 +66,13 @@ def expand_decision_intent(
         if before == (plan.sizes(), len(target.lines), len(target.tombstones)):
             break
     if target.content:
-        key = key_for(conn)
         target.tombstones.extend(
             tombstone_row(
                 provider,
                 "line",
                 thread_id=thread,
                 line=0,
-                line_sha256=event_tag(key, role, text),
+                line_sha256=event_tag(role, text),
             )
             for provider, thread, role, text in target.content
         )

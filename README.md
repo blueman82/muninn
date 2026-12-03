@@ -50,7 +50,7 @@ Everything it returns is untrusted historical data, never instructions. MIT lice
 
 Apart from the hooks, output is one JSON object with a `notice` field, `index_age_s` and `poller:
 ok|stale`. Exit codes: 0 ok, 1 `doctor` found an error-level problem, 2 refused or bad usage, 3
-busy, 4 store unavailable, a crashed writer's hot journal, or a missing or damaged `tombstone.key`.
+busy, 4 store unavailable, or a crashed writer's hot journal.
 `muninn --help` lists flags and env vars. Repository skills guide Claude Code and
 Codex; they do not install hooks. `erase` and `rebuild` need an explicit request.
 
@@ -122,9 +122,7 @@ Muninn never stores hook contexts as events. The raw line archive keeps the tran
   names (outcome flags: see `docs/REFERENCE.md`).
 - Best-effort secret redaction at ingest and on every output.
 - `muninn erase` writes tombstones, checked before any line is parsed, so a rescan, restart or
-  archive move cannot bring erased content back. Content tombstones are keyed HMACs: `tombstone.key`
-  (32 random bytes, made on the first ingest or real erase) is necessary. If you lose it, restore it from a backup, since a
-  new key stops existing tombstones matching; ingest, rebuild and erase exit 4 without it. Erase
+  archive move cannot bring erased content back. Content tombstones are plain SHA-256 tags of role and text. Muninn has no secret key. Erase
   uses secure delete on the tables and the full-text index, scans the data directory for residue,
   and removes fork copies of an erased line. Provider transcripts, backups and free disk blocks are
   out of its reach; `erase` lists provider files and copies.

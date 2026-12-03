@@ -63,7 +63,6 @@ def replayed_run(
     *,
     tags: frozenset[str] = frozenset(),
     hashes: frozenset[str] = frozenset(),
-    key: bytes | None = None,
 ) -> list[tuple[int, str, str]]:
     """Return a fork's leading events that repeat its ancestors' history.
 
@@ -72,7 +71,6 @@ def replayed_run(
         member: A source that may be a fork.
         tags: Supplemental erased ancestor content identities.
         hashes: Supplemental erased ancestor physical line hashes.
-        key: Existing content key, never created by this classifier.
 
     Returns:
         ``(line, role, text)`` of the events before the first one that no
@@ -96,7 +94,7 @@ def replayed_run(
         if not (
             role_digest(role, text) in known
             or digest in hashes
-            or (key is not None and event_tag(key, role, text) in tags)
+            or event_tag(role, text) in tags
         ):
             break
         run.append((line, role, text))

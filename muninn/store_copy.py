@@ -15,7 +15,6 @@ from muninn import (
     store,
     store_migrate,
     store_text,
-    tombstone_key,
 )
 from muninn.knowledge_models import Scope
 from muninn.knowledge_write import claims
@@ -67,9 +66,9 @@ _SHAPES = {
     # A fresh store, and stores migrated from each schema-2 layout.
     3: frozenset(
         {
-            "a49054e0ba56d6ae4deb48eebe3aa3f763a9d889c8ecf803bee88c9d46bc0a07",
-            "2560f5d660a2ce0f5fac96404134d02e4e82ef4711fb6b601eb69e86dbb18b9e",
-            "c33c9805242a194eb543de3a8f5374591c7d9511f0357feda14bb3e681b2b1f7",
+            "3990c73adde8a61a8d41d38bdceb5ba2166ccb44247bbf40b55ccb86174cc15b",
+            "5f04a16db8f9a795f4614b1fba15a87b3b02a0dbdba9f910fd9bf532f55aad97",
+            "61a3e4b9c6bcc7d8a3326237d0844d6e23757c874a810b183784a485017521b8",
         }
     ),
     2: store_migrate.V2_SHAPES,
@@ -272,11 +271,10 @@ def _copy_events(
     columns = _columns(source, "event")
     if columns + ',"text_id"' != _columns(target, "event"):
         raise ValueError("cutover_source_mismatch")
-    key = tombstone_key.key_for(target)
     names: tuple[str, ...] = ("id", "text", *store_text.EVENT_COLUMNS)
     for row in source.execute(f"SELECT {', '.join(names)} FROM event"):
         event: dict[str, object] = dict(zip(names, row, strict=True))
-        store_text.add_event(target, key, event, row[1], row[0])
+        store_text.add_event(target, event, row[1], row[0])
     before = _digest(source, "event")
     if before != _digest(target, "event", columns):
         raise ValueError("cutover_checksum_mismatch")

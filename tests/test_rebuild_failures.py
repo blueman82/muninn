@@ -264,7 +264,6 @@ class RebuildFailureTests(CliCase):
             "identity",
             "size",
             "mtime",
-            "key",
             "intent",
             "journal",
             "wal",
@@ -303,7 +302,6 @@ class RebuildFailureTests(CliCase):
                         )
                     else:
                         name = {
-                            "key": "tombstone.key",
                             "intent": "tombstones.jsonl",
                         }.get(kind, "muninn.sqlite-" + kind)
                         (home / name).write_bytes(b"new private state")

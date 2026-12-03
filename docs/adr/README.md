@@ -17,7 +17,7 @@ Each `exception` or deferred decision has an explicit status.
 | [0009](0009-uninstall.md) | Keep data by default during uninstall |
 | [0010](0010-chatgpt-handoff-sessions.md) | Classify Codex ChatGPT-handoff sessions as primary |
 | [0011](0011-one-way-schema-migration-with-snapshot.md) | Snapshot the store before a one-way schema upgrade |
-| [0012](0012-keyed-content-tombstones.md) | Use keyed HMAC content tombstones with a durable secret. This design has no recorded approval given independently. |
+| [0012](0012-keyed-content-tombstones.md) | Use keyed HMAC content tombstones with a durable secret. Superseded by ADR 0029 for the key. |
 | [0013](0013-cursor-imports.md) | Import Cursor history during full `ingest` |
 | [0015](0015-default-learning-policy.md) | Install the repository learning policy by default. Replaced by ADR 0026. |
 | [0016](0016-confirm-legacy-macos-recovery.md) | Get approval before repairing a matching older macOS record without a disk ID. Replaced by ADR 0026. |
@@ -31,4 +31,5 @@ Each `exception` or deferred decision has an explicit status.
 | [0025](0025-own-budget-for-each-window.md) | Each window gets its own read budget. Replaced by ADR 0026. |
 | [0026](0026-simple-learning.md) | Simple learning: macOS only, `muninn learn on/off`, one settings file, one learner, one constant policy, one sentence per failure. Accepted 2026-11-24. ADR 0021 was never used. |
 | [0027](0027-prompt-recall-advisory-or-off.md) | The prompt hook has two modes, advisory and off. It removes automatic recall and `recall-review`. Accepted 2026-12-02. It replaces ADR 0007. |
-| [0027](0027-text-store-and-raw-line-archive.md) | Keep each event text one time and archive each raw transcript line, with keyed keys and a migration from schema 2. Accepted 2026-12-03. |
+| [0028](0028-text-store-and-raw-line-archive.md) | Keep each event text one time and archive each raw transcript line, with plain hash keys and a migration from schema 2. Accepted 2026-12-03. |
+| [0029](0029-plain-hash-keys.md) | Content tombstones and store keys are plain SHA-256 hashes. Muninn has no secret key. Accepted 2026-12-03. It supersedes ADR 0012 for the key. |

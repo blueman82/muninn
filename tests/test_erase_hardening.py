@@ -1,4 +1,4 @@
-"""Erase follow-ups: scoped content tombstones, keyed tags, aside files.
+"""Erase follow-ups: scoped content tombstones, plain tags, aside files.
 
 Synthetic provider trees and a temp MUNINN_HOME only.
 """
@@ -14,13 +14,12 @@ from unittest import mock
 from muninn import (
     cli,
     knowledge_push,
-    tombstone_key,
     tombstones,
 )
+from muninn.tombstone_names import CONTENT_PREFIX
 from tests.cli_support import CliCase, fake_run
 from tests.erase_support import EraseCase
 from tests.knowledge_context_support import KnowledgeContextCase
-from tests.store_support import assert_private
 from tests.test_classify import PARENT, codex_meta, reply, user_msg
 from tests.test_ingest import rollout
 
@@ -91,8 +90,8 @@ class ScopedContentTests(EraseCase):
         self.assertEqual(out["residue"], 0)
 
 
-class KeyedTagTests(EraseCase):
-    """Content tags are keyed; unkeyed ones from older versions still work."""
+class PlainTagTests(EraseCase):
+    """Content tags in the log are plain SHA-256 tags."""
 
     def erase_first_yes(self) -> None:
         """Ingest the parent and erase its first prompt."""
@@ -100,19 +99,12 @@ class KeyedTagTests(EraseCase):
         self.run_ingest()
         self.erase(event_ref=f"codex:{PARENT}:2.1")
 
-    def test_log_holds_no_plain_hash_and_the_key_is_private(self) -> None:
+    def test_log_holds_the_plain_tag_and_no_key_file(self) -> None:
         self.erase_first_yes()
-        log = (self.home / tombstone_key.TOMBSTONE_FILE).read_text()
-        self.assertIn(tombstone_key.KEYED_PREFIX, log)
+        log = (self.home / tombstones.TOMBSTONE_FILE).read_text()
         plain = tombstones.role_digest("user", "yes").hex()
-        self.assertNotIn(plain, log)
-        key = self.home / tombstone_key.KEY_FILE
-        assert_private(self, key)
-        self.assertEqual(len(key.read_bytes()), 32)
-
-    def test_the_key_is_reused_not_recreated(self) -> None:
-        first = tombstone_key.load_key(self.home)
-        self.assertEqual(tombstone_key.load_key(self.home), first)
+        self.assertIn(CONTENT_PREFIX + plain, log)
+        self.assertFalse((self.home / "tombstone.key").exists())
 
 
 class AsideFileTests(EraseCase):

@@ -30,7 +30,7 @@ from muninn.tombstone_intent import (
     read_intent,
     role_digest,
 )
-from muninn.tombstone_key import KEYED_PREFIX, TOMBSTONE_FILE
+from muninn.tombstone_names import CONTENT_PREFIX, TOMBSTONE_FILE
 from muninn.tombstone_replay import plan_transcripts
 from muninn.tombstone_rows import tombstone_row as tombstone_row
 
@@ -113,7 +113,7 @@ def erased_events(
             "SELECT line_sha256 FROM tombstone WHERE provider = ? AND"
             f" level = 'line' AND line = 0 AND thread_id IN ({marks})"
             " AND substr(line_sha256, 1, 4) = ?",
-            (provider, *family, KEYED_PREFIX),
+            (provider, *family, CONTENT_PREFIX),
         )
     }
 

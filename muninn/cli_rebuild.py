@@ -14,7 +14,6 @@ from pathlib import Path
 from muninn import (
     cli_core,
     ingest,
-    ingest_plan,
     platform_io,
     platform_rebuild,
     query,
@@ -22,7 +21,6 @@ from muninn import (
     scope,
     store,
     store_copy,
-    tombstone_key,
     tombstones,
 )
 from muninn import store_fingerprint as fingerprint
@@ -105,19 +103,7 @@ def _prepare(
             status.publication_possible = True
             raise ValueError("rebuild_candidate_exists")
         before = fingerprint.capture(home)
-        with _connection(db, before.database, readonly=True) as source:
-            if (
-                os.path.lexists(home / tombstone_key.KEY_FILE)
-                or tombstone_key.table_has_keyed(source)
-                or tombstone_key.log_has_keyed(home)
-            ):
-                tombstone_key.load_key(home, create=False)
-            sources = source.execute("SELECT 1 FROM source").fetchone()
         fingerprint.verify(home, before)
-        # Ingest into the copy keys each text, so make a missing key now.
-        # A home with no source and no transcript needs no key.
-        if sources or next(ingest_plan.discover(roots), None):
-            tombstone_key.load_key(home)
         with _connection(db, before.database) as conn:
             status.mutation_possible = True
             tombstones.reapply_tombstones(conn, home)
@@ -285,8 +271,6 @@ def rebuild(a: Namespace, env: Env, home: Path, record: Record) -> Result:
         out = _run(env, home, status)
     except store.BusyError:
         code, out = 3, {"error": "busy"}
-    except tombstone_key.TombstoneKeyError:
-        code, out = 4, {"error": "tombstone_key"}
     except store.HotJournalError:
         code, out = 4, {"error": "hot_journal"}
     except (store.StoreUnavailableError, OSError):

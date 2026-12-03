@@ -375,7 +375,6 @@ class ReviewCommitTests(CommitCase):
         self.write(rollout("missing"), primary("missing")[:2])
         self.run_ingest()
         erase.erase(self.conn, home=self.home, event_ref="codex:missing:2.1")
-        self.assertTrue((self.home / "tombstone.key").is_file())
         self.assertEqual(self.row("SELECT count(*) FROM tombstone")[0], 2)
         self.conn.execute("DELETE FROM source WHERE thread_id='missing'")
         self.conn.execute("UPDATE source SET forked_from_id='missing'")

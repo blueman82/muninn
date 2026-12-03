@@ -36,7 +36,6 @@ from muninn import (
     cli_serve,
     obs,
     store,
-    tombstone_key,
 )
 from muninn.cli_core import Env, Handler, Out, Record, Result
 from muninn.cli_hook_contract import PROVIDERS
@@ -88,10 +87,6 @@ def _dispatch(
         return 3, {"error": "busy"}
     except store.HotJournalError:
         return 4, {"error": "hot_journal"}
-    except tombstone_key.TombstoneKeyError:
-        # Exit 4 like an unavailable store: nothing was written, and the
-        # key must be restored before any ingest or erase can go on.
-        return 4, {"error": "tombstone_key"}
     except (store.StoreUnavailableError, OSError) as exc:
         # Filesystem exception strings can disclose paths or data.
         detail = (

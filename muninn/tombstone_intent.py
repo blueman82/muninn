@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import hmac
 import json
 import math
 import os
@@ -17,7 +16,7 @@ from pathlib import Path
 from typing import Literal, NamedTuple, TypedDict, cast
 
 from muninn import platform_io
-from muninn.tombstone_key import KEYED_PREFIX, TOMBSTONE_FILE, load_key
+from muninn.tombstone_names import CONTENT_PREFIX, TOMBSTONE_FILE
 
 KEY_FIELDS = (
     "provider",
@@ -67,7 +66,6 @@ class TombstoneIntent:
 
     rows: tuple[IntentRow, ...]
     missing: tuple[IntentRow, ...]
-    content_key: bytes | None
 
 
 def role_digest(role: str, text: str) -> bytes:
@@ -77,10 +75,9 @@ def role_digest(role: str, text: str) -> bytes:
     ).digest()
 
 
-def event_tag(key: bytes, role: str, text: str) -> str:
-    """Return the keyed content identity without exposing guessable hashes."""
-    data = f"{role}\n{text}".encode("utf-8", "surrogatepass")
-    return KEYED_PREFIX + hmac.new(key, data, hashlib.sha256).hexdigest()
+def event_tag(role: str, text: str) -> str:
+    """Return the plain content tag of one role and text."""
+    return CONTENT_PREFIX + role_digest(role, text).hex()
 
 
 def _identifier(value: object) -> str | None:
@@ -141,7 +138,7 @@ def canonical_record(row: Mapping[str, object]) -> IntentRow:
     if not valid[cast("str", level)]:
         raise ValueError("erasure_intent_invalid")
     if level == "line" and bool(line == 0) != bool(
-        digest and digest.startswith(KEYED_PREFIX)
+        digest and digest.startswith(CONTENT_PREFIX)
     ):
         raise ValueError("erasure_intent_invalid")
     return IntentRow(
@@ -197,14 +194,14 @@ def read_journal(home: Path) -> Generator[IntentRow]:
 
 
 def read_intent(conn: sqlite3.Connection, home: Path) -> TombstoneIntent:
-    """Read strict journal/table intent with no schema or key creation.
+    """Read strict journal/table intent with no schema creation.
 
     The caller validates its supported schema and owns any snapshot or writer
     scope. Ordinary filesystem and SQLite errors retain their original types.
 
     Args:
         conn: Caller-owned connection, including a checked legacy source.
-        home: Directory of the durable journal and secret content key.
+        home: Directory of the durable journal.
 
     Returns:
         Deduplicated immutable intent and its not-yet-inserted records.
@@ -226,16 +223,4 @@ def read_intent(conn: sqlite3.Connection, home: Path) -> TombstoneIntent:
             if record.key not in rows:
                 rows[record.key] = record
                 missing.append(record)
-    key = (
-        load_key(home, create=False)
-        if any(
-            r.line_sha256 and r.line_sha256.startswith(KEYED_PREFIX)
-            for r in rows.values()
-        )
-        else None
-    )
-    return TombstoneIntent(
-        tuple(rows.values()),
-        tuple(missing),
-        key,
-    )
+    return TombstoneIntent(tuple(rows.values()), tuple(missing))

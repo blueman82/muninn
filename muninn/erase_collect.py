@@ -22,7 +22,6 @@ from muninn.erase_line_selection import (
 from muninn.erase_target import Target
 from muninn.knowledge_erase import support_closure
 from muninn.tombstone_intent import IntentRow, TombstoneRow, event_tag
-from muninn.tombstone_key import key_for
 from muninn.tombstone_rows import tombstone_row
 
 
@@ -245,7 +244,7 @@ def collect_match(
 def content_tombstones(
     conn: sqlite3.Connection, target: Target
 ) -> list[TombstoneRow]:
-    """Make the content tombstones of a plan, creating the key if needed.
+    """Make the content tombstones of a plan.
 
     This is the only place a plan needs the tombstone key, so it runs when
     the plan is applied and a dry run leaves no key file behind.
@@ -255,21 +254,17 @@ def content_tombstones(
         target: The plan.
 
     Returns:
-        One keyed content tombstone for each planned role and text.
-
-    Raises:
-        TombstoneKeyError: Propagated from ``key_for``.
+        One content tombstone for each planned role and text.
     """
     if not target.content:
         return []
-    key = key_for(conn)
     return [
         tombstone_row(
             provider,
             "line",
             thread_id=thread,
             line=0,
-            line_sha256=event_tag(key, role, text),
+            line_sha256=event_tag(role, text),
         )
         for provider, thread, role, text in target.content
     ]

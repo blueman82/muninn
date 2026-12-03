@@ -169,14 +169,13 @@ class TombstoneFamilyTests(ReplayCase):
         )
         self.assertEqual(self.replay(), 0)
 
-    def test_legacy_ancestor_line_hashes_need_no_content_key(self) -> None:
+    def test_legacy_ancestor_line_hashes_need_no_key_file(self) -> None:
         self.family()
         self.interrupt("event", f"codex:{TARGET}:3.1")
         path = self.home / "tombstones.jsonl"
         rows = [json.loads(line) for line in path.read_bytes().splitlines()]
         rows = [row for row in rows if row["line"] > 0]
         path.write_text("".join(json.dumps(row) + "\n" for row in rows))
-        (self.home / "tombstone.key").unlink()
         self.assertEqual(self.replay(), 2)
         self.assertEqual(
             [r[3] for r in self.events(FORK)], ["fork own boundary", TEXT]

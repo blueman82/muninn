@@ -18,7 +18,6 @@ None of them holds transcript text.
 | `db_free_space` warns | Many deletes left free pages | `muninn compact` (needs about one database's worth of free disk) |
 | `aside_files` warns | Historical unreadable files or kept rebuild archives include copies that did not finish. Erasure cannot scrub them. | Examine the reported paths. Keep recovery `evidence` until the owner explicitly approves removal. `aside_remove` supplies literal removal commands. It does not automatically put data back. |
 | `upgrade_snapshot` warns | A governed pre-upgrade archive stays and can contain erased text | Keep it while recovery is unresolved. Only remove the named archive after an explicit owner decision, using the literal `aside_remove` command |
-| Exit 4, `error` `tombstone_key`. `doctor` `tombstone_key` fails (`missing` or `damaged`) | Keyed tombstones exist but `tombstone.key` is not on disk or has damage. Index, rebuild, and erase refuse to run. | Put `tombstone.key` back from a recovery copy. Do not make a new key. A new key prevents the current tombstones from matching, so erased content could come back. |
 | `release_leftovers` warns | An upgrade sweep could not remove a previous `.pruning-<ts>-<sha>` release directory in `~/.local/lib/muninn`. | The next `bin/muninn-install` retries the sweep. You can also remove the named directory manually. |
 | `db_size` warns | The database exceeds 2 GiB. | Run `muninn compact`. You can use `muninn erase` for previous sessions. |
 | Exit 3, `busy` | A different writer holds the lock (poller pass, compact, erase) | Retry in a small number of seconds |
@@ -32,7 +31,7 @@ None of them holds transcript text.
 | Codex shows no memory | Plugin hooks not trusted | Start Codex, run `/hooks`, trust the two hooks |
 | Cursor history has no records after compaction | The optional native hook, database, payload, workspace, or refresh checks could not complete. | Use the [Cursor history checks](#cursor-history-checks) below. |
 | `app not installed: setup skipped`. No Cursor prompt | No desktop app exists. Remaining configurations and transcripts do not prove installation. | See [App detection](QUICKSTART.md#install-on-a-new-machine). Installed Claude/Codex without configuration needs manual setup. History import does not use app detection as a prerequisite. |
-| Installer error | Read the steps printed by `bin/muninn-install`. | Run the same command again. If it tells you to give a report, run its displayed health-report command. `recovery_required` keeps current data, runtime, and configuration, and keeps the service stopped. Do not move or remove the store archives, `tombstone.key`, or `tombstones.jsonl` in the data directory. |
+| Installer error | Read the steps printed by `bin/muninn-install`. | Run the same command again. If it tells you to give a report, run its displayed health-report command. `recovery_required` keeps current data, runtime, and configuration, and keeps the service stopped. Do not move or remove the store archives or `tombstones.jsonl` in the data directory. |
 | Uninstall specified | Removal operation | `bin/muninn-uninstall --dry-run`, then `bin/muninn-uninstall`. The data moves to `~/.local/share/muninn-removed-<ts>` (`--purge-data` deletes it) |
 | `bin/muninn-install` says half-installed after an uninstall | An uninstall stopped before it removed the data directory or release link. | Run `bin/muninn-uninstall` again. It removes the remaining parts. |
 
@@ -87,7 +86,7 @@ A correct SQLite `quick_check` alone does not prove a complete rebuild.
 
 `publication_possible: true` means replacement was tried or an orphan leaves earlier exposure uncertain.
 `replace_failed`, missing output or missing logs do not prove that the previous file stays live.
-Keep the live file, candidate, all archives, `tombstone.key` and latest `tombstones.jsonl` as measured.
+Keep the live file, candidate, all archives and latest `tombstones.jsonl` as measured.
 Do not put back an archive or promote an orphan automatically.
 
 A new `process` refuses a current `muninn.sqlite.rebuild`.

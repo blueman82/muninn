@@ -18,7 +18,7 @@ import unittest
 from collections.abc import Generator
 from pathlib import Path
 
-from muninn import platform_io, store, store_text, tombstone_key
+from muninn import platform_io, store, store_text
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -273,7 +273,6 @@ def add_event(conn: sqlite3.Connection, text: str, **columns: object) -> int:
     ident = event.pop("id", None)
     return store_text.add_event(
         conn,
-        tombstone_key.key_for(conn),
         event,
         text,
         ident if isinstance(ident, int) else None,

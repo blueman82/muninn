@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from muninn import store, tombstones
-from muninn.tombstone_key import TOMBSTONE_FILE
+from muninn.tombstone_names import TOMBSTONE_FILE
 
 
 class PendingTombstoneTests(unittest.TestCase):

@@ -74,8 +74,8 @@ These bounded checks do not prove that all forensic signs are gone.
 They do not erase provider or remote copies.
 Tombstones are written before any content is scrubbed.
 They replay first on the next start.
-Keep the journal `tombstones.jsonl` and `tombstone.key`.
+Keep the journal `tombstones.jsonl`.
 
 Exits stay 3 for busy.
-They stay 4 for hot journals, tombstone keys, and unavailable databases.
+They stay 4 for hot journals and unavailable databases.
 They stay 2 for bad arguments.
