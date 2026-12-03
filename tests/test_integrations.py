@@ -338,7 +338,7 @@ class HomeSubstitutionTest(unittest.TestCase):
 
     def test_plist_program_runs_through_the_current_symlink(self) -> None:
         # `python -I` puts nothing on sys.path.
-        # So muninn/__main__.py cannot be run as a file.
+        # So Python cannot run muninn/__main__.py as a file.
         # The plist must call the bin/muninn launcher instead.
         plist = load_plist()
         with tempfile.TemporaryDirectory() as tmp:
