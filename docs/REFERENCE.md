@@ -732,6 +732,7 @@ Doctor never stops a service or changes data files.
 | `launchd_job` | Error | On macOS, launchctl reports one positive PID and a completed PID-only `process` query agrees. Unavailable inspection reports `null`, not success. | Checked PID or a constant observation code above. |
 | `roots_readable` | Error | Each provider root that exists is readable | Names of blocked roots |
 | `roots_present` | Info | Always. | Names of provider roots that are not on disk. |
+| `recall_mode` | Info | Always. | The prompt recall mode: `off`, `advisory` or `on`. The file `recall.off` gives `off`. If not, `recall.advisory` gives `advisory`. |
 
 
 
@@ -903,7 +904,7 @@ This read-only startup context does not make a learning policy necessary.
 The order is decisions and preferences, then constraints and procedures, then facts and other notes, then guide titles; newest first inside each group. Global memories use the same order.
 Memories are taken in order until the next one does not fit; that one starts page 2.
 A memory larger than a whole page shows `memory too long: run muninn know show K_ID`.
-When memories are left out, the footer `▓ <k> more memories. Before you write code, run: muninn know context --page 2` points to the next page (Codex adds `--provider codex`).
+When memories are left out, the footer `▓ <k> more memories. Before you start a task, run: muninn know context --page 2` points to the next page (Codex adds `--provider codex`).
 
 The `usage` text tells agents to check current revisions and open cited `originals`.
 

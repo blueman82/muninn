@@ -26,6 +26,7 @@ from muninn.obs_status import (
     install_sha,
     poller_error,
     read_status,
+    recall_mode_check,
     review_health,
     review_protocol,
     write_status,
@@ -450,6 +451,7 @@ def doctor(home: Path, env: Mapping[str, str]) -> DoctorReport:
         _launchd_job(),
         _roots_readable(env),
         _roots_present(env),
+        _result(*recall_mode_check(home)),
     ]
     ok = all(c["ok"] is not False for c in checks if c["level"] == "error")
     report: DoctorReport = {"ok": ok, "checks": checks}
