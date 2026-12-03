@@ -18,12 +18,9 @@ from install import configedit as ce
 from install.constants import (
     CODEX_VERIFIED,
     CURSOR_DOC_URL,
-    MODE_ADVISORY,
-    MODE_OFF,
     PLUGIN_ID,
     PRIVATE_DIR_MODE,
     RECALL_FILES,
-    RECALL_OFF,
 )
 from install.context import Ctx, StepFailedError, dry, link_text, must
 from install.provider_apps import installed
@@ -43,6 +40,7 @@ from install.transforms import (
     write_trust,
 )
 from install.trust import codex_hooks
+from muninn.hook_retrieval import MODE_ADVISORY, MODE_OFF, recall_mode
 from muninn.platform_io import ensure_private_dir, open_private
 
 CURSOR_HOOKS_PIN = "integrations/cursor/hooks.json"
@@ -80,11 +78,6 @@ def choose_cursor_hooks(ctx: Ctx) -> bool:
     return automatic
 
 
-def _recall_mode(ctx: Ctx) -> str:
-    """Read the prompt mode in the data directory, as the prompt hook does."""
-    return MODE_OFF if (ctx.data / RECALL_OFF).exists() else MODE_ADVISORY
-
-
 def choose_recall_mode(ctx: Ctx) -> str:
     """Show the prompt mode and ask the person for the mode to set.
 
@@ -96,7 +89,7 @@ def choose_recall_mode(ctx: Ctx) -> str:
     Returns:
         ``advisory`` or ``off``. With no answer, the mode that is there.
     """
-    mode = _recall_mode(ctx)
+    mode = recall_mode(ctx.data)
     ctx.say(f"Prompt mode now: {mode}.")
     if ctx.dry_run or not sys.stdin.isatty():
         return mode
@@ -110,7 +103,7 @@ def choose_recall_mode(ctx: Ctx) -> str:
 
 
 def _make_private(path: Path) -> None:
-    """Make one empty file with mode 0600; doctor refuses a looser file."""
+    """Make one empty file with mode 0600. Doctor refuses a looser file."""
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     os.close(open_private(path, flags))
 
@@ -140,7 +133,7 @@ def set_recall_mode(ctx: Ctx, rec: Record) -> None:
     Raises:
         OSError: If a mode file is not a private regular file.
     """
-    mode = ctx.recall_mode or _recall_mode(ctx)
+    mode = ctx.recall_mode or recall_mode(ctx.data)
     if dry(ctx, f"would set the prompt mode {mode}"):
         return
     rec["recall_files"] = [

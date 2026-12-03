@@ -4,6 +4,13 @@ from __future__ import annotations
 
 import os
 
+from muninn.hook_retrieval import (
+    MODE_ADVISORY,
+    MODE_OFF,
+    RECALL_ADVISORY,
+    RECALL_OFF,
+)
+
 LABEL = "com.muninn"
 MKT_NAME = "muninn-local"
 PLUGIN_ID = f"muninn@{MKT_NAME}"
@@ -82,13 +89,9 @@ OWNER_STEP = (
     "muninn hooks (session_start, session_end, pre_compact, "
     "user_prompt_submit)."
 )
-# The prompt mode files that muninn checks for in its data dir
-# (muninn/hook_retrieval.py). Each install makes the file of the mode that
-# the person selected and removes the other file.
-RECALL_OFF = "recall.off"
-RECALL_ADVISORY = "recall.advisory"
-MODE_OFF = "off"
-MODE_ADVISORY = "advisory"
+# The prompt mode files that muninn checks for in its data dir. Their names
+# live in muninn/hook_retrieval.py. Each install makes the file of the mode
+# that the person selected and removes the other file.
 RECALL_FILES = {MODE_ADVISORY: RECALL_ADVISORY, MODE_OFF: RECALL_OFF}
 # Read-only git calls must not take index.lock, or they would race the
 # owner's own git commands in the same repository.

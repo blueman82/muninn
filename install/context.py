@@ -61,7 +61,7 @@ class Ctx:
         probe: Asks Codex which hooks it resolves; None skips the check.
         fresh: A new machine: no data, plist or release yet.
         upgrade: Already on muninn: re-pin, restart, prune.
-        recall_mode: The selected prompt mode; None keeps the mode in place.
+        recall_mode: The selected prompt mode. None keeps the mode in place.
         data: The muninn data directory.
         rdir: This run's rollback-record directory.
         failed: Where a rollback moves new artefacts instead of deleting.
