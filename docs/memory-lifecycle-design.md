@@ -249,7 +249,7 @@ Shared candidate checks must not bypass the transaction.
 ### Supply context to later work
 
 Muninn startup includes complete eligible notes and a compact `guide` index.
-Prompt recall selects scoped context in byte limits.
+The prompt hook gives a short search instruction and no memory text.
 Hermes uses small memory blocks and fixed prompt snapshots.
 It refreshes those snapshots after context compression.
 

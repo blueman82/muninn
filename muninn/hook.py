@@ -46,9 +46,9 @@ __all__ = [
     "session_start",
 ]
 
-# Codex counts additionalContext in tokens (1500 for SessionStart:
-# integrations/codex/hooks/hooks.json) and dense refs and timestamps cost
-# about 1.8 characters a token, so its block is capped lower.
+# Codex counts additionalContext in tokens. SessionStart gets 1500
+# (integrations/codex/hooks/hooks.json). Dense refs and timestamps cost
+# about 1.8 characters a token. So the Codex block has a lower limit.
 CODEX_BLOCK_LIMIT = 2800
 MAX_INPUT = 64 * 1024  # bytes of hook payload read
 FIRST_LINE = 1024 * 1024  # bytes of a transcript's first line read

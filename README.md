@@ -108,8 +108,8 @@ With learning on and shown memories, the SessionStart `systemMessage` is one lin
 While learning is off (the default), the learning notice replaces that line.
 
 `<muninn-memory` is the only automatic-injection marker. Old chats can also hold `<muninn-recall`. Ingest flags any
-stored text that contains either (or the CLI notice sentence), so pasted blocks are excluded from
-normal prompts; hook contexts themselves are never stored.
+stored text that contains either (or the CLI notice sentence). Normal prompts exclude such pasted blocks.
+Muninn never stores hook contexts.
 
 ## Privacy
 

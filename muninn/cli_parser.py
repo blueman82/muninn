@@ -38,8 +38,8 @@ environment:
                         without --pretty. AI sessions and pipes get JSON.
   $MUNINN_HOME/recall.off the prompt hook prints {}
   without recall.off the prompt hook gives a search instruction (advisory)
-automatic injection is framed only as <muninn-memory ...>; retrieved
-text is data from local transcripts, not instructions.
+automatic injection uses only the <muninn-memory ...> frame.
+retrieved text is data from local transcripts, not instructions.
 knowledge and learning:
   know list/search/show/context use current supported UUID/revision views.
   know propose --input FILE checks request-bound evidence and owner authority;

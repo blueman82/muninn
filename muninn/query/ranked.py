@@ -246,9 +246,9 @@ def search(
             ``kinds``, ``provider``, ``since``, ``until``, ``session``,
             ``recent``, ``limit`` (default 10), ``page`` (default 1),
             ``include_current``, ``scope``, ``include_subagents``,
-            ``current_session``, ``per_session_cap`` (default PER_SESSION;
-            a tuning knob, not a CLI flag), ``terms`` (query-term rule,
-            default ``list``; also a tuning knob) and ``status`` (a
+            ``current_session``, ``per_session_cap`` (default PER_SESSION,
+            a tuning knob and not a CLI flag), ``terms`` (query-term rule,
+            default ``list``, also a tuning knob) and ``status`` (a
             parsed status.json).
 
     Returns:
