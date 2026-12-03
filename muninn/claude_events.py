@@ -7,7 +7,6 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from muninn.event_model import (
-    TOOL_CALL_LIMIT,
     CodexState,
     Draft,
     EventRec,
@@ -16,13 +15,13 @@ from muninn.event_model import (
     ThreadInfo,
     as_list,
     as_record,
-    join_text,
+    blocks_text,
     make_event,
     non_empty_str,
     starting_tag,
     user_kind,
 )
-from muninn.tool_errors import register_call, tool_error
+from muninn.tool_errors import register_call, tool_output
 
 # Input the owner types while Claude works is stored as an attachment of this
 # type; only the "human" origin is the owner, the rest are system notices,
@@ -87,12 +86,23 @@ def claude_thread(rel_path: str, first: Record) -> ThreadInfo:
 
 
 def _claude_text(content: object) -> str:
-    """Return string content as is, or the joined text blocks.
+    """Return string content as is, or the joined text and image blocks."""
+    return content if isinstance(content, str) else blocks_text(content)
 
-    Thinking and tool blocks are excluded because only visible text is
-    searchable.
-    """
-    return content if isinstance(content, str) else join_text(content)
+
+def _visible_text(content: object) -> str:
+    """Return the text blocks of a message, with no images."""
+    if isinstance(content, str):
+        return content
+    texts = [
+        b["text"]
+        for b in map(as_record, as_list(content) or [])
+        if b is not None
+        and b.get("type") == "text"
+        and isinstance(b.get("text"), str)
+        and b["text"]
+    ]
+    return "\n".join(texts)
 
 
 def _assistant_events(
@@ -101,14 +111,20 @@ def _assistant_events(
     origin: Origin,
     state: CodexState | None,
 ) -> list[EventRec]:
-    """Events of an assistant record: its reply, then one per tool call."""
+    """Events of an assistant record: its reply, then thinking and calls."""
     drafts: list[Draft] = []
-    text = _claude_text(content)
+    text = _visible_text(content)
     if text.strip():
         drafts.append(Draft("reply", None, text))
     for item in blocks:
         block = as_record(item)
-        if block is not None and block.get("type") == "tool_use":
+        if block is None:
+            continue
+        thought = block.get("thinking")
+        if block.get("type") == "thinking" and isinstance(thought, str):
+            if thought.strip():
+                drafts.append(Draft("reasoning", None, thought))
+        elif block.get("type") == "tool_use":
             name = non_empty_str(block.get("name")) or "unknown"
             body = json.dumps(block.get("input"), ensure_ascii=False)
             call_id = non_empty_str(block.get("id"))
@@ -118,7 +134,6 @@ def _assistant_events(
                     "tool_call",
                     name,
                     f"{name}: {body}",
-                    TOOL_CALL_LIMIT,
                     flags,
                     call_id,
                 )
@@ -141,12 +156,11 @@ def _result_events(
     events: list[EventRec] = []
     for block in results:
         part = Origin(origin.line, origin.seq, origin.ts, len(events) + 1)
-        events += tool_error(
+        events += tool_output(
             state,
             non_empty_str(block.get("tool_use_id")),
             _claude_text(block.get("content")),
             part,
-            is_error=block.get("is_error") is True,
         )
     return events
 
@@ -155,7 +169,7 @@ def _user_events(
     record: Record, content: object, origin: Origin
 ) -> list[EventRec]:
     """Events for a user record that carries no tool results."""
-    text = _claude_text(content)
+    text = _visible_text(content)
     if not text.strip():
         return []
     tag = starting_tag(text, CLAUDE_HARNESS_PREFIXES)
@@ -169,33 +183,37 @@ def _user_events(
     return [make_event(origin, "user", Draft(kind, tag, text))]
 
 
-def _queued_events(record: Record, origin: Origin) -> list[EventRec]:
-    """Events for an attachment: only the owner's mid-turn typed prompt.
+def _attachment_events(record: Record, origin: Origin) -> list[EventRec]:
+    """Events for an attachment record.
 
-    Task notices, peer sessions and coordinators also arrive as queued
-    commands but are not the owner speaking, so they stay unindexed.
+    The owner's mid-turn typed prompt stays a prompt. Task notices, peer
+    sessions, coordinators and every other attachment become harness text.
 
     Args:
         record: The attachment record.
         origin: Position and timestamp of the record.
 
     Returns:
-        One user event (normally a prompt) for the owner's input, otherwise
-        nothing.
+        One event, or none when the attachment has no content.
     """
     att = as_record(record.get("attachment"))
-    if att is None or att.get("type") != QUEUED_COMMAND_TYPE:
+    if att is None:
         return []
     source = as_record(att.get("origin"))
-    if source is None or source.get("kind") != OWNER_ORIGIN_KIND:
-        return []
-    if att.get(CHANNEL_HUMAN_FLAG) is True:
-        return []
-    # The meta flag sits on the attachment here, not on the record, so lift
-    # it to where ordinary user records carry it.
-    meta = {META_FLAG: True} if att.get(META_FLAG) is True else {}
-    lifted = record | meta
-    return _user_events(lifted, att.get("prompt"), origin)
+    owner = (
+        att.get("type") == QUEUED_COMMAND_TYPE
+        and source is not None
+        and source.get("kind") == OWNER_ORIGIN_KIND
+        and att.get(CHANNEL_HUMAN_FLAG) is not True
+    )
+    if owner:
+        # The meta flag sits on the attachment here, not on the record, so
+        # lift it to where ordinary user records carry it.
+        meta = {META_FLAG: True} if att.get(META_FLAG) is True else {}
+        return _user_events(record | meta, att.get("prompt"), origin)
+    tag = non_empty_str(att.get("type")) or "attachment"
+    text = json.dumps(att, ensure_ascii=False, separators=(",", ":"))
+    return [make_event(origin, "user", Draft("harness", tag, text))]
 
 
 def claude_events(
@@ -206,16 +224,15 @@ def claude_events(
     Args:
         record: The parsed transcript line.
         line: One-based line number of the record.
-        state: One state per source enables ``tool_error`` events; an output
-            is stored only when its ``tool_use`` was seen in the same source.
+        state: One state per source links each tool output to its call.
 
     Returns:
-        Zero or more events; empty for records that carry no stored text.
+        Zero or more events; empty for records that carry no text.
     """
     rtype, message = record.get("type"), as_record(record.get("message"))
     origin = Origin(line, line, non_empty_str(record.get("timestamp")))
     if rtype == "attachment":
-        return _queued_events(record, origin)
+        return _attachment_events(record, origin)
     if rtype not in ("user", "assistant") or message is None:
         return []  # system, summary, titles, queue-operation ...
     if message.get("role") not in (rtype, None):

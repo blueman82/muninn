@@ -15,9 +15,15 @@ from itertools import chain
 from pathlib import Path
 from typing import cast
 
-from muninn import classify, ingest_backfill, scope, store, store_text
+from muninn import (
+    classify,
+    ingest_backfill,
+    scope,
+    store,
+    store_text,
+    tool_output_switch,
+)
 from muninn.ingest_model import (
-    INDEXED,
     PROVIDER,
     IngestPreparationRequiredError,
     PassStats,
@@ -35,9 +41,6 @@ __all__ = [
     "ingest",
     "run_pass",
 ]
-
-# Progress of a source that is indexed as a row only (no events read).
-_NO_PROGRESS = Progress((0, 0), (None, None), None, 0)
 
 
 def provider_home(env: Mapping[str, str]) -> Path:
@@ -175,13 +178,16 @@ def ingest(
         on_source: Called after planning or writing each source.
         on_committed: Receive a source id after its transaction commits.
         commit_facts: Invocation-local facts; misses require preparation.
+            None probes Git directly.
 
     Returns:
         Counters for the pass.
     """
     started = time.monotonic()
-    opts = PlanOptions(roots, full, only_threads)
-    facts = {} if commit_facts is None else commit_facts
+    opts = PlanOptions(
+        roots, full, only_threads, tool_output_switch.enabled_for(conn)
+    )
+    facts = commit_facts
     stats, seen, work = PassStats(), set[int](), list[Work]()
     for name, path, st in discover(roots):
         stats.files_seen += 1
@@ -237,7 +243,7 @@ def _process(
     scopes: dict[str | None, int],
     seen: set[int],
     on_committed: Callable[[int], None] | None,
-    facts: scope.CommitFacts,
+    facts: scope.CommitFacts | None,
 ) -> None:
     """Write one source in one transaction; an error rolls back only it."""
     if w.row is not None:
@@ -340,7 +346,7 @@ def _write(
     conn: sqlite3.Connection,
     w: Work,
     scopes: dict[str | None, int],
-    facts: scope.CommitFacts,
+    facts: scope.CommitFacts | None,
 ) -> Written:
     """Write one source inside the caller's transaction.
 
@@ -359,9 +365,6 @@ def _write(
         removed = _clear_source(conn, source_id)
     elif row is not None:
         ingest_backfill.backfill(conn, w, row)
-    if info.thread_class not in INDEXED:  # a row with stat fields only
-        _commit_source(conn, source_id, w.st, now, _NO_PROGRESS, reset=True)
-        return Written(source_id, 0, removed, 0)
     start = ParseStart.from_source(row if resume else None, parent_id)
     result = parse_source(conn, w, source_id, start, scopes, facts)
     _commit_source(

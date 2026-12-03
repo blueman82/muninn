@@ -9,8 +9,8 @@ STORE_META_SQL = r"""
 CREATE TABLE store_meta (
   singleton INTEGER PRIMARY KEY NOT NULL CHECK(singleton=1),
   format TEXT NOT NULL CHECK(format='muninn-knowledge'),
-  version INTEGER NOT NULL CHECK(version=3));
-INSERT INTO store_meta VALUES (1,'muninn-knowledge',3);
+  version INTEGER NOT NULL CHECK(version=4));
+INSERT INTO store_meta VALUES (1,'muninn-knowledge',4);
 """
 
 KNOWLEDGE_SQL = r"""

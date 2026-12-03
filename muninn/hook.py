@@ -1,6 +1,6 @@
 """Provider hooks for SessionStart and UserPromptSubmit.
 
-Stored context is framed as untrusted data, redacted and bounded.
+Stored context is framed as untrusted data and bounded.
 """
 
 from __future__ import annotations

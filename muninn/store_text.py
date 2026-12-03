@@ -12,8 +12,6 @@ import zlib
 from collections.abc import Iterator, Mapping
 from typing import cast
 
-from muninn import redaction
-
 TEXT_LABEL = b"muninn-text\x00"
 LINE_LABEL = b"muninn-raw-line\x00"
 # The columns of an event that the caller gives, in the order of the view.
@@ -108,25 +106,13 @@ def add_event(
     return cast(int, cursor.lastrowid) if ident is None else ident
 
 
-def has_secret(body: bytes) -> bool:
-    """Tell whether redaction finds a secret anywhere in a raw line.
-
-    Args:
-        body: The line bytes.
-
-    Returns:
-        True when the archive must not keep the line.
-    """
-    return redaction.redact(body.decode("utf-8", "replace"))[1]
-
-
 def add_line(
     conn: sqlite3.Connection,
     source_id: int,
     line: int,
     body: bytes,
 ) -> None:
-    """Archive one raw line of a source, unless it holds a secret.
+    """Archive one raw line of a source.
 
     Args:
         conn: Writer connection inside the caller's transaction.
@@ -134,8 +120,6 @@ def add_line(
         line: The 1-based line number.
         body: The line bytes without CR or LF.
     """
-    if has_secret(body):
-        return
     ident = line_key(body)
     conn.execute(
         "INSERT OR IGNORE INTO raw_line(key, body) VALUES (?, ?)",

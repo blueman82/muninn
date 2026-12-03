@@ -6,7 +6,7 @@ import sqlite3
 from typing import Any
 
 from muninn.knowledge_models import GuideBody, KnowledgeView, NoteBody, Scope
-from muninn.query.constants import NOTICE
+from muninn.query.constants import CITABLE_KINDS, HELD_BACK_FLAGS, NOTICE
 
 # Answers are plain JSON-serialisable dicts whose shape varies per query.
 type Answer = dict[str, Any]
@@ -32,8 +32,8 @@ def answer_citable(row: sqlite3.Row) -> bool:
     """Say whether the event may support an answer (not ledger validity)."""
     return bool(
         row["thread_class"] == "primary"
-        and row["kind"] in ("prompt", "reply")
-        and not row["flags"] & 1
+        and row["kind"] in CITABLE_KINDS
+        and not row["flags"] & HELD_BACK_FLAGS
     )
 
 

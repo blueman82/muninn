@@ -13,7 +13,6 @@ from muninn.knowledge_write import (
     json_value,
     save_unresolved,
 )
-from muninn.redaction import redact
 from muninn.review_binding import Adjacent, adjacent_gap
 from muninn.review_candidates import (
     CommitRejectedError as CommitRejectedError,
@@ -154,11 +153,7 @@ def _complete(
             if unresolved
             else "completed" if applied else "no_change"
         ),
-        no_change_reason=(
-            redact(result.no_change_reason)[0]
-            if result.no_change_reason is not None
-            else None
-        ),
+        no_change_reason=result.no_change_reason,
     )
     conn.execute(
         "INSERT INTO review_receipt VALUES(?,?,?,?,?,?,?)",

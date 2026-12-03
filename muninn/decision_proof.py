@@ -76,7 +76,7 @@ def _original(
         if blocks is not None and len(blocks) == 1:
             block = as_record(blocks[0])
             content = block.get("text") if block else None
-        # Projection and redaction cannot make a different display exact.
+        # Projection cannot make a different display exact.
         if content != display_text or injected(record):
             raise ValueError("display_proof")
     context = fields(locator.source.provider, record)

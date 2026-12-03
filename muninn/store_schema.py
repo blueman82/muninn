@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import sqlite3
 
-from muninn.store_decision_schema import DECISION_SQL
+from muninn.store_decision_schema import DECISION_SQL, DECISION_V4_SQL
 from muninn.store_knowledge_schema import KNOWLEDGE_SQL, STORE_META_SQL
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCOPE_SQL = r"""
 CREATE TABLE scope (id INTEGER PRIMARY KEY,
@@ -106,13 +106,14 @@ CREATE TABLE event_row (id INTEGER PRIMARY KEY,
   ts TEXT,                           -- provider UTC timestamp
   role TEXT NOT NULL CHECK (role IN ('user','assistant')),
   kind TEXT NOT NULL CHECK (kind IN
-    ('prompt','reply','tool_call','harness','delegation','tool_error')),
+    ('prompt','reply','tool_call','harness','delegation','tool_error',
+     'tool_output','reasoning')),
   tag TEXT,                          -- harness tag or tool name
   scope_id INTEGER NOT NULL REFERENCES scope(id),
   cwd TEXT,                          -- exact cwd string in effect
-  parent_event_id INTEGER,           -- tool_error -> its tool_call; no FK
-  flags INTEGER NOT NULL DEFAULT 0,  -- 1 injected-block marker, 2 redacted,
-                                     -- 4 truncated (>64 KiB)
+  parent_event_id INTEGER,           -- tool_output -> its tool_call; no FK
+  flags INTEGER NOT NULL DEFAULT 0,  -- 1 injected-block marker, 2 and 4
+                                     -- old redacted and cut rows, 8 replay
   text_id INTEGER NOT NULL REFERENCES event_text(id),
   UNIQUE (source_id, line, part));
 """
@@ -157,6 +158,20 @@ CREATE TRIGGER source_line_ad AFTER DELETE ON source_line BEGIN
     AND NOT EXISTS (SELECT 1 FROM source_line WHERE raw_id = old.raw_id); END;
 """
 
+# A scrub record lets a later read of the same line or file scrub the same
+# spans. It holds hashes and offsets, never the scrubbed text.
+SCRUB_SQL = r"""
+CREATE TABLE scrub_record (id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('line','file','candidate','decision')),
+  subject TEXT NOT NULL,  -- line hash | file hash | candidate or decision id
+  span_start INTEGER,     -- character offsets of a line or file span
+  span_end INTEGER,
+  digest TEXT,            -- candidate: digest of the scrubbed payload
+  text_sha256 TEXT NOT NULL,
+  created_at REAL NOT NULL);
+CREATE INDEX scrub_record_subject ON scrub_record(kind, subject);
+"""
+
 SCHEMA_SQL = (
     SCOPE_SQL
     + _SOURCES_SQL
@@ -167,6 +182,8 @@ SCHEMA_SQL = (
     + STORE_META_SQL
     + KNOWLEDGE_SQL
     + DECISION_SQL
+    + SCRUB_SQL
+    + DECISION_V4_SQL
 )
 
 

@@ -4,23 +4,26 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 
 from muninn.event_model import (
-    TOOL_CALL_LIMIT,
+    FLAG_REPLAY,
     CodexState,
     Draft,
     EventRec,
     Origin,
     Record,
     ThreadInfo,
+    as_list,
     as_record,
+    blocks_text,
     join_text,
     make_event,
     non_empty_str,
     starting_tag,
     user_kind,
 )
-from muninn.tool_errors import WAIT_TOOLS, register_call, tool_error
+from muninn.tool_errors import WAIT_TOOLS, register_call, tool_output
 
 # A Codex desktop session that continues a ChatGPT conversation is still the
 # owner's own session. Its opening message holds the pasted conversation and a
@@ -137,7 +140,9 @@ def _message(
         kind = user_kind(tag, state.thread_class)
     elif role == "assistant":
         tag, kind = None, "reply"
-    else:  # developer and system text is never stored
+    elif role in ("developer", "system"):
+        tag, kind, role = role, "harness", "user"
+    else:
         return []
     if not text.strip():
         return []
@@ -159,9 +164,26 @@ def _tool_call(
     flags = register_call(state, call_id, name, body)
     if name in WAIT_TOOLS:
         return []
-    draft = Draft(
-        "tool_call", name, f"{name}: {body}", TOOL_CALL_LIMIT, flags, call_id
-    )
+    draft = Draft("tool_call", name, f"{name}: {body}", flags, call_id)
+    return [make_event(origin, "assistant", draft)]
+
+
+def _reasoning(payload: Record, origin: Origin) -> list[EventRec]:
+    """Return the reasoning event of a reasoning item.
+
+    The summary and the reasoning text stay. The encrypted content stays
+    only in the raw archive.
+    """
+    parts: list[str] = []
+    for field in ("summary", "content"):
+        for item in as_list(payload.get(field)) or []:
+            block = as_record(item)
+            text = block.get("text") if block is not None else None
+            if isinstance(text, str) and text.strip():
+                parts.append(text)
+    if not parts:
+        return []
+    draft = Draft("reasoning", None, "\n".join(parts))
     return [make_event(origin, "assistant", draft)]
 
 
@@ -204,9 +226,11 @@ def _response_item(
         return _tool_call(payload, origin, state)
     if kind in ("function_call_output", "custom_tool_call_output"):
         output = payload.get("output")
-        text = output if isinstance(output, str) else join_text(output)
+        text = output if isinstance(output, str) else blocks_text(output)
         call_id = non_empty_str(payload.get("call_id"))
-        return tool_error(state, call_id, text, origin)
+        return tool_output(state, call_id, text, origin)
+    if kind == "reasoning":
+        return _reasoning(payload, origin)
     if kind == "agent_message":
         return _agent_message(payload, origin, state)
     return []
@@ -234,7 +258,7 @@ def codex_events(
             thread class, calls and cells).
 
     Returns:
-        Zero or more events; empty for records that carry no stored text.
+        Zero or more events; empty for records that carry no text.
     """
     rtype, payload = record.get("type"), as_record(record.get("payload"))
     if payload is None:
@@ -247,11 +271,9 @@ def codex_events(
             state.thread_class = info.thread_class
         return []
     ordinal = record.get("ordinal")
-    if _is_inherited(state, ordinal, line):
-        return []
-    if rtype == "turn_context":
+    inherited = _is_inherited(state, ordinal, line)
+    if rtype == "turn_context" and not inherited:
         state.cwd = non_empty_str(payload.get("cwd")) or state.cwd
-        return []
     if rtype != "response_item":
         return []
     origin = Origin(
@@ -259,4 +281,7 @@ def codex_events(
         ordinal if isinstance(ordinal, int) else line,
         non_empty_str(record.get("timestamp")),
     )
-    return _response_item(payload, origin, state)
+    found = _response_item(payload, origin, state)
+    if inherited:  # history copied from the parent, kept but never found
+        return [replace(e, flags=e.flags | FLAG_REPLAY) for e in found]
+    return found

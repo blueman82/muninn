@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from muninn import classify
 from muninn.query.answers import Answer, error
 from muninn.query.index_age import MAX_INDEX_AGE
 
@@ -16,33 +15,20 @@ def output_size(out: Answer) -> int:
     """Return the bytes the answer will occupy on the wire.
 
     Args:
-        out: A search answer with ``hits`` and ``knowledge``.
+        out: A search answer.
 
     Returns:
         The size of the JSON line the CLI will print, including the fields
-        it adds and any growth from redacting snippets and knowledge text.
+        it adds.
     """
     # Reserve the largest freshness fields so a heartbeat tick cannot move
-    # a hit across a page boundary. The CLI adds `logged` and a newline,
-    # then redacts the text again, so both are counted here.
+    # a hit across a page boundary. The CLI adds `logged` and a newline.
     wire = out | {
         "index_age_s": MAX_INDEX_AGE,
         "poller": "stale",
         "logged": False,
     }
-    size = len(json.dumps(wire).encode("utf-8")) + 1
-    for key, field in (("hits", "snippet"), ("knowledge", "text")):
-        for item in out[key]:
-            text = item[field]
-            plain = (
-                text.replace("«", "").replace("»", "")
-                if key == "hits"
-                else text
-            )
-            clean, changed = classify.redact(plain)
-            if changed:
-                size += max(0, len(json.dumps(clean)) - len(json.dumps(text)))
-    return size
+    return len(json.dumps(wire).encode("utf-8")) + 1
 
 
 def _too_big(current: Answer) -> bool:
@@ -53,30 +39,33 @@ def _too_big(current: Answer) -> bool:
 def _new_page(
     out: Answer, hits: list[Answer], number: int, offset: int
 ) -> Answer:
-    """Return an empty page; knowledge rides on page one only."""
+    """Return an empty page; knowledge and tool output ride on page one."""
     return out | {
         "page": number,
         "hits": [],
         "knowledge": (
             [dict(k) for k in out["knowledge"]] if number == 1 else []
         ),
+        "tool_output_hits": (
+            [dict(h) for h in out["tool_output_hits"]] if number == 1 else []
+        ),
         "has_more": offset < len(hits),
         "stages": out["stages"] | {"returned": 0},
     }
 
 
-def _shrink_knowledge(current: Answer) -> None:
-    """Halve the longest knowledge text until the page fits or no text remains.
+def _shrink(current: Answer, key: str, field: str) -> None:
+    """Halve the longest text of a list until the page fits or none remains.
 
-    Knowledge IDs, revisions and evidence identities stay on page one.
-    Only the text previews get shorter.
+    Knowledge IDs, revisions and evidence identities, and the refs of tool
+    output hits, stay on page one. Only the text previews get shorter.
     """
     while _too_big(current) and (
-        left := [k for k in current["knowledge"] if k["text"]]
+        left := [item for item in current[key] if item[field]]
     ):
-        entry = max(left, key=lambda k: len(k["text"]))
-        entry["text"] = entry["text"][: len(entry["text"]) // 2]
-        entry["text_truncated"] = True
+        entry = max(left, key=lambda item: len(item[field]))
+        entry[field] = entry[field][: len(entry[field]) // 2]
+        entry[f"{field}_truncated"] = True
 
 
 def _truncate_snippet(current: Answer, hit: dict[str, Any]) -> Answer | None:
@@ -97,8 +86,7 @@ def _truncate_snippet(current: Answer, hit: dict[str, Any]) -> Answer | None:
             "note": f"Hit {hit['id']} metadata exceeds 6 KiB; "
             f"use muninn open {hit['id']} to inspect the original.",
         }
-    # Binary search: assumes the size grows monotonically with the prefix
-    # length (redaction growth may break this when a cut splits a secret).
+    # Binary search: the size grows with the prefix length.
     low, high = 0, len(snippet)
     while low < high:
         middle = (low + high + 1) // 2
@@ -132,7 +120,11 @@ def _fill(
         current["stages"]["returned"] = len(current["hits"])
         current["has_more"] = offset + 1 < len(hits)
         if _too_big(current):
-            if len(current["hits"]) > 1 or current["knowledge"]:
+            if (
+                len(current["hits"]) > 1
+                or current["knowledge"]
+                or current["tool_output_hits"]
+            ):
                 current["hits"].pop()
                 current["stages"]["returned"] = len(current["hits"])
                 current["has_more"] = True
@@ -164,7 +156,8 @@ def paginate(hits: list[Answer], out: Answer, limit: int, page: int) -> Answer:
     offset, number = 0, 1
     while True:
         current = _new_page(out, hits, number, offset)
-        _shrink_knowledge(current)
+        _shrink(current, "knowledge", "text")
+        _shrink(current, "tool_output_hits", "snippet")
         if _too_big(current):
             if current["knowledge"] and page > 1:
                 # Knowledge fills a whole page; event hits start on the next.

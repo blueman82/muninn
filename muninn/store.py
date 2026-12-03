@@ -152,7 +152,7 @@ def assert_store_format(conn: sqlite3.Connection) -> None:
 
 
 def initialize_store(conn: sqlite3.Connection) -> None:
-    """Initialize an empty database or migrate a known schema-2 store.
+    """Initialize an empty database or migrate a known older store.
 
     Other existing stores must already have the current format.
 
@@ -169,6 +169,8 @@ def initialize_store(conn: sqlite3.Connection) -> None:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         if store_migrate.known_v2(conn):
             store_migrate.migrate(conn)
+        elif store_migrate.known_v3(conn):
+            store_migrate.migrate_v3(conn)
         elif empty is not None or version != 0:
             assert_store_format(conn)
             # Read-only validation need not exclude readers.
@@ -185,7 +187,7 @@ def initialize_store(conn: sqlite3.Connection) -> None:
 
 
 def connect_rw(path: Path, fullfsync: bool = True) -> sqlite3.Connection:
-    """Open the store for writing: make an empty file, migrate schema 2.
+    """Open the store for writing: make an empty file, migrate schema 2 or 3.
 
     Autocommit connection (callers issue BEGIN IMMEDIATE); rows are
     sqlite3.Row.

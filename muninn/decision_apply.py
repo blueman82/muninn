@@ -11,8 +11,7 @@ from muninn.decision_models import Candidate, DecisionFence, DecisionIntent
 from muninn.decision_proof import verify_decision
 from muninn.decision_read import show_unresolved
 from muninn.knowledge_models import EvidenceId, ReviewResult
-from muninn.knowledge_write import body_of, redacted_body, target
-from muninn.redaction import redact, redact_parts
+from muninn.knowledge_write import target
 from muninn.review_candidates import CommitRejectedError
 from muninn.review_commit_state import CommitContext
 from muninn.review_evidence_models import EvidenceRecord
@@ -68,22 +67,7 @@ def _binding(
 
 
 def _current_content(conn: sqlite3.Connection, candidate: Candidate) -> None:
-    """Refuse changed normalizers or targets before writing approved data."""
-    for change in candidate.result.changes:
-        body = body_of(change)
-        if body != redacted_body(body):
-            raise CommitRejectedError("rejected_validation")
-    for item in candidate.result.unresolved:
-        if [item.claim, item.question] != redact_parts(
-            [item.claim, item.question]
-        ):
-            raise CommitRejectedError("rejected_validation")
-    disposition = candidate.disposition
-    if (
-        disposition is not None
-        and redact(disposition.answer)[0] != disposition.answer
-    ):
-        raise CommitRejectedError("rejected_validation")
+    """Refuse changed targets before writing approved data."""
     for ref in candidate.targets:
         try:
             target(conn, ref, candidate.scope)

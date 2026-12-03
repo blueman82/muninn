@@ -11,9 +11,8 @@ from typing import Any, cast
 from uuid import uuid4
 
 from muninn import classify
-from muninn.event_model import TEXT_LIMIT, as_record, finish
+from muninn.event_model import as_record
 from muninn.knowledge_models import Provider, Scope
-from muninn.redaction import redact
 from muninn.review_authority import direct_speech
 from muninn.review_evidence_models import (
     Authority,
@@ -208,7 +207,7 @@ def cursor_materialized(record: dict[str, Any]) -> bool:
     ):
         return False
     try:
-        finish(text, TEXT_LIMIT)[0].encode("utf-8")
+        text.encode("utf-8")
     except UnicodeEncodeError:
         return False
     return True
@@ -246,12 +245,7 @@ def selected(
     end = selector.end if selector.end is not None else len(field.text)
     if end > len(field.text) or start >= end:
         raise ValueError("invalid_span")
-    # Redact before slicing too: a span through the middle of a credential
-    # must not evade a pattern which needs the credential's prefix.
-    safe, changed = redact(field.text)
-    if changed and (selector.start is not None or selector.end is not None):
-        raise ValueError("redacted_span")
-    excerpt = safe[start:end]
+    excerpt = field.text[start:end]
     if not excerpt.strip():
         raise ValueError("empty_evidence")
     return field, excerpt

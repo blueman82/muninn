@@ -1,16 +1,14 @@
-"""Shared types, limits and builders for classified transcript events.
+"""Shared types and builders for classified transcript events.
 
 The Codex and Claude classifiers both produce ``EventRec`` values through
-``make_event`` so that marker flagging, redaction and size caps apply the
-same way to every provider.
+``make_event`` so that marker flagging applies the same way to every
+provider. Muninn keeps each text whole: no redaction and no size cap.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, cast
-
-from muninn.redaction import redact
 
 # A parsed JSONL record. Its shape is provider-defined and untrusted, so
 # values are Any and every reader narrows with isinstance.
@@ -29,19 +27,20 @@ FLAG_MARKERS = (
     *INJECTED_MARKERS,
     "<muninn-memory",
     "<muninn-recall",
+    "<muninn-retrieval",
     NOTICE,
 )
 
-# Per-event caps in bytes. A tool call is mostly noise after its first few
-# KiB, so it is held to a much smaller budget than conversational text.
-TEXT_LIMIT = 64 * 1024
-TOOL_CALL_LIMIT = 4 * 1024
-# Bit flags stored with each event.
-FLAG_MARKER, FLAG_REDACTED, FLAG_TRUNCATED = 1, 2, 4
+# Bit flags stored with each event. The flags 2 and 4 only mark rows that an
+# older release wrote (redacted, cut). Muninn sets them no more.
+FLAG_MARKER, FLAG_REDACTED, FLAG_TRUNCATED, FLAG_REPLAY = 1, 2, 4, 8
+# Placeholder for an image block. The image data stays in the raw archive.
+IMAGE_LINE = "[image]"
+IMAGE_TYPES = ("image", "input_image", "output_image")
 
 
 # A call id's (originating call id, tool name); the name is None when the
-# call's output must never be stored.
+# call runs muninn, so its output must never be stored.
 type CallRef = tuple[str, str | None]
 
 
@@ -99,10 +98,10 @@ class EventRec:
         ts: Timestamp string from the record, if any.
         role: ``user`` or ``assistant``.
         kind: ``prompt``, ``reply``, ``tool_call``, ``harness``,
-            ``delegation`` or ``tool_error``.
+            ``delegation``, ``tool_output`` or ``reasoning``.
         tag: Harness tag, tool name or marker that explains the kind.
         flags: Bit set of ``FLAG_*`` values.
-        text: Redacted, size-capped text.
+        text: The whole text.
         call_id: Tool call this event belongs to, if any.
     """
 
@@ -142,8 +141,7 @@ class Draft:
     Attributes:
         kind: Event kind.
         tag: Harness tag, tool name or marker.
-        text: Unredacted text.
-        limit: Byte cap applied after redaction.
+        text: The whole text.
         flags: Flags known before the text is scanned.
         call_id: Tool call the event belongs to, if any.
     """
@@ -151,7 +149,6 @@ class Draft:
     kind: str
     tag: str | None
     text: str
-    limit: int = TEXT_LIMIT
     flags: int = 0
     call_id: str | None = None
 
@@ -170,7 +167,8 @@ class CodexState:
         thread_class: Class of the thread being parsed.
         calls: Pending call id mapped to (originating call id, tool name, or
             None when its output must be skipped).
-        cells: Running exec cell id mapped to the same pair.
+        cells: Running exec cell id or process session mapped to
+            (originating call id, tool name).
     """
 
     cwd: str | None = None
@@ -234,32 +232,37 @@ def user_kind(tag: str | None, thread_class: str) -> str:
     return "delegation" if thread_class == "subagent" else "prompt"
 
 
-def finish(text: str, limit: int) -> tuple[str, int]:
-    """Flag marker text, redact secrets, then cap the size.
+def flag_markers(text: str) -> int:
+    """Return ``FLAG_MARKER`` when the text holds a Muninn marker."""
+    return FLAG_MARKER if any(m in text for m in FLAG_MARKERS) else 0
+
+
+def blocks_text(blocks: object) -> str:
+    """Join the text blocks of a content value, with a line per image.
 
     Args:
-        text: Raw event text.
-        limit: Maximum size in UTF-8 bytes.
+        blocks: A provider ``content`` or ``output`` value.
 
     Returns:
-        The cleaned text and its ``FLAG_*`` bits.
+        The text blocks and the ``[image]`` lines, newline separated.
     """
-    flags = FLAG_MARKER if any(m in text for m in FLAG_MARKERS) else 0
-    # Markers are looked for before redaction, which could otherwise split one.
-    text, changed = redact(text)
-    flags |= FLAG_REDACTED if changed else 0
-    # surrogatepass: lone surrogates from broken transcripts must not raise.
-    data = text.encode("utf-8", "surrogatepass")
-    if len(data) > limit:
-        # Cutting mid-character is expected; "ignore" drops the stub bytes.
-        text = data[:limit].decode("utf-8", "ignore")
-        flags |= FLAG_TRUNCATED
-    return text, flags
+    items = as_list(blocks)
+    if items is None:
+        return ""
+    parts: list[str] = []
+    for item in items:
+        block = as_record(item)
+        if block is None:
+            continue
+        if block.get("type") in IMAGE_TYPES:
+            parts.append(IMAGE_LINE)
+        elif isinstance(block.get("text"), str) and block["text"]:
+            parts.append(block["text"])
+    return "\n".join(parts)
 
 
 def make_event(origin: Origin, role: str, draft: Draft) -> EventRec:
-    """Build an event, applying marker flags, redaction and the size cap."""
-    text, found = finish(draft.text, draft.limit)
+    """Build an event and flag Muninn marker text."""
     return EventRec(
         origin.line,
         origin.part,
@@ -268,7 +271,7 @@ def make_event(origin: Origin, role: str, draft: Draft) -> EventRec:
         role,
         draft.kind,
         draft.tag,
-        draft.flags | found,
-        text,
+        draft.flags | flag_markers(draft.text),
+        draft.text,
         draft.call_id,
     )

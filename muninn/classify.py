@@ -1,11 +1,11 @@
 """Pure classification of Codex and Claude transcript records.
 
 No I/O: callers pass parsed records and receive thread facts and events. The
-work is split by responsibility into ``redaction`` (secret spans),
-``event_model`` (shared types and builders), ``tool_errors`` (linking calls
-to error output), ``codex_events`` and ``claude_events`` (one provider
-each). This module keeps the small shared helpers and re-exports the public
-surface that the rest of muninn and the tests import from here.
+work is split by responsibility into ``event_model`` (shared types and
+builders), ``tool_errors`` (linking calls to their output), ``codex_events``
+and ``claude_events`` (one provider each). This module keeps the small
+shared helpers and re-exports the public surface that the rest of muninn
+and the tests import from here.
 """
 
 from __future__ import annotations
@@ -23,11 +23,10 @@ from muninn.event_model import (
     FLAG_MARKER,
     FLAG_MARKERS,
     FLAG_REDACTED,
+    FLAG_REPLAY,
     FLAG_TRUNCATED,
     INJECTED_MARKERS,
     NOTICE,
-    TEXT_LIMIT,
-    TOOL_CALL_LIMIT,
     CodexState,
     EventRec,
     Record,
@@ -36,16 +35,8 @@ from muninn.event_model import (
     non_empty_str,
 )
 from muninn.event_model import join_text as _join
-from muninn.redaction import REDACTED, SECRET_PATTERNS, redact
 from muninn.tool_errors import EXIT_CODE as _EXIT
-from muninn.tool_errors import (
-    MUNINN_CALL,
-    TOOL_ERROR_HALF,
-    TOOL_ERROR_PATTERNS,
-    TRANSCRIPT_ROOTS,
-    WAIT_TOOLS,
-)
-from muninn.tool_errors import is_error_text as _is_error
+from muninn.tool_errors import MUNINN_CALL, WAIT_TOOLS
 
 # Bump when classification changes in a way that requires re-reading sources.
 # 2: owner messages typed mid-turn (queued_command attachments) were not
@@ -53,7 +44,9 @@ from muninn.tool_errors import is_error_text as _is_error
 # 3: Codex chatgpt_handoff sessions were classed other and had no events, so
 # they must be re-read to gain them.
 # 4: redaction learned more token formats, so stored text is re-redacted.
-CLASSIFIER_VERSION = 4
+# 5: Muninn keeps whole text, tool output, reasoning, harness records and
+# replayed history, so each source is read again.
+CLASSIFIER_VERSION = 5
 # Deepest JSON nesting accepted; a hostile line cannot exhaust the stack.
 MAX_DEPTH = 1_000
 
@@ -63,25 +56,18 @@ __all__ = [
     "FLAG_MARKER",
     "FLAG_MARKERS",
     "FLAG_REDACTED",
+    "FLAG_REPLAY",
     "FLAG_TRUNCATED",
     "HARNESS_TAGS",
     "INJECTED_MARKERS",
     "MAX_DEPTH",
     "MUNINN_CALL",
     "NOTICE",
-    "REDACTED",
-    "SECRET_PATTERNS",
-    "TEXT_LIMIT",
-    "TOOL_CALL_LIMIT",
-    "TOOL_ERROR_HALF",
-    "TOOL_ERROR_PATTERNS",
-    "TRANSCRIPT_ROOTS",
     "WAIT_TOOLS",
     "_EXIT",
     "CodexState",
     "EventRec",
     "ThreadInfo",
-    "_is_error",
     "_join",
     "claude_events",
     "claude_thread",
@@ -89,7 +75,6 @@ __all__ = [
     "codex_thread",
     "cwd_of",
     "record_hash",
-    "redact",
     "within_depth",
 ]
 

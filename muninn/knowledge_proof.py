@@ -26,7 +26,7 @@ def proof_text(conn: sqlite3.Connection, refs: list[EvidenceId]) -> str | None:
         refs: Evidence references of one claim.
 
     Returns:
-        The full redacted messages in transcript order, each marked with its
+        The full messages in transcript order, each marked with its
         speaker, or None when no full owner message is cited.
     """
     marks = ",".join("?" for _ in refs)
