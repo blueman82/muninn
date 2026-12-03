@@ -54,6 +54,8 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - Do not write to the `HOME`, launchd domain or provider config of a user in tests. Use a temp `MUNINN_HOME` and the fakes in `tests/test_installer.py`.
 
+- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes. (owner correction, 2 December 2026)
+
 - Do not touch provider transcripts.
 
 ## Engineering standards
