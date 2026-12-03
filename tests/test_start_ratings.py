@@ -9,7 +9,6 @@ import os
 import re
 import sys
 import time
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest import mock
@@ -33,13 +32,6 @@ SID = "019a1b2c-3d4e-5f60-7182-93a4b5c6d7e8"
 LIMITS = (("claude", hook.BLOCK_LIMIT), ("codex", hook.CODEX_BLOCK_LIMIT))
 A = "K_" + "1" * 32
 B = "K_" + "2" * 32
-ROOT = Path(__file__).resolve().parent.parent
-SKILL = ROOT / ".codex" / "skills" / "muninn-recall-review" / "SKILL.md"
-
-
-def flat(text: str) -> str:
-    """Return the text in lower case with single spaces."""
-    return " ".join(text.lower().split())
 
 
 def start_line(tag: str, at: float, *ids: str) -> str:
@@ -85,28 +77,6 @@ class FrameTests(RecallCase):
     def test_byte_limits_keep_their_values(self) -> None:
         self.assertEqual(hook.BLOCK_LIMIT, 4000)
         self.assertEqual(hook.CODEX_BLOCK_LIMIT, 2800)
-
-    def test_reference_does_not_say_used_or_not(self) -> None:
-        text = (ROOT / "docs" / "REFERENCE.md").read_text()
-        self.assertNotIn(OLD, text.lower())
-
-    def test_reference_explains_a_missing_rating_line(self) -> None:
-        text = (ROOT / "docs" / "REFERENCE.md").read_text()
-        start = text.index("### Reviewing automatic recall")
-        section = text[start:].split("\n## ", 1)[0]
-        self.assertIn("no rating line", section)
-        self.assertIn("unassessed", section)
-        self.assertIn(ASK, section)
-        words = flat(section)
-        self.assertIn("reply that uses it", words)
-        self.assertIn("did not use", words)
-
-    def test_skill_rates_in_the_reply_that_uses_an_item(self) -> None:
-        words = flat(SKILL.read_text())
-        self.assertNotIn("rates each", words)
-        self.assertIn("reply that uses it", words)
-        self.assertIn("usually means", words)
-        self.assertIn("did not use", words)
 
     def test_block_asks_and_stays_in_each_provider_limit(self) -> None:
         self.fill()

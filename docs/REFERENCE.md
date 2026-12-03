@@ -646,6 +646,7 @@ This is different from measured worker `usage` below.
 `stats` always reports `ai_commands`, the muninn commands of each AI session in the two call logs.
 It has `sessions_total`, the number of sessions with one or more commands.
 It has `sessions_with_lookups`, the number of sessions with one or more lookups.
+It has `sessions_without_lookups`, the number of indexed AI sessions with no lookup in the call logs.
 It also has `sessions`, with 20 entries at the maximum, the newest command first.
 Each entry has `actor`, `commands`, `lookups`, `by_command` and `last_at`.
 
@@ -659,14 +660,36 @@ The sum of its values equals `commands`.
 Hook lines are not commands, and failed commands count.
 Subagent commands count for their session.
 An actor with no single matching indexed session stays as the log has it.
-There is no count of sessions that did not use Muninn.
+
+`sessions_without_lookups` counts each indexed `claude` or `codex` session with a `primary` source one time.
+Cursor sessions, subagent sources, guardian threads and fork replay threads make no session of their own.
+A session counts only when its newest transcript change is at or after the oldest call record.
+An older session has no record in the logs, so it does not count.
+With no call record, the count is 0.
+The answer gives only the number, and no id of such a session.
 
 A command from a plain terminal has the actor `user`, so it counts for no AI session.
 A command that you type in the shell of an AI session counts for that session.
 `ai_commands` leaves out learning runs.
 Their log lines have `learning`.
-A denied log write lowers the `ai_commands` counts.
+A denied log write lowers the other `ai_commands` counts, and it can raise `sessions_without_lookups`.
 An example is the Codex sandbox.
+
+`stats` always reports `start_ratings`, the ratings that AI sessions give to their start memories.
+A rating is a line `Memory K_<id>: useful`, `noise` or `uncertain` in a reply of the session that got the start block.
+It has `sessions_limit`, `sessions_read`, `sessions_unresolved`, `by_provider` and `by_memory`.
+`sessions_limit` is 50, because the count reads the 50 sessions with the newest start blocks.
+`sessions_read` is the number of sessions that the count read.
+
+`by_provider` has one entry for each provider, and `by_memory` has one entry for each memory ID.
+Each entry has the four counts `useful`, `noise`, `uncertain` and `unassessed`.
+A count is a number of start-block items, and one item is one memory ID in one session.
+`unassessed` means that no reply of the session has a rating line for the item.
+`sessions_unresolved` counts the read sessions with no single matching indexed session.
+Each item of such a session counts as `unassessed`.
+
+`start_ratings` has counts and memory IDs only.
+It has no reply text, no reason text and no session name.
 
 `stats` always reports `retrieval_outcomes` from the same call-log window.
 It has `window_lines`.
@@ -905,7 +928,7 @@ This read-only startup context does not make a learning policy necessary.
 The order is decisions and preferences, then constraints and procedures, then facts and other notes, then guide titles; newest first inside each group. Global memories use the same order.
 Memories are taken in order until the next one does not fit; that one starts page 2.
 A memory larger than a whole page shows `memory too long: run muninn know show K_ID`.
-When memories are left out, the footer `▓ <k> more memories. Before you write code, run: muninn know context --page 2` points to the next page (Codex adds `--provider codex`).
+When memories are left out, the footer `▓ <k> more memories. Before you start a task, run: muninn know context --page 2` points to the next page (Codex adds `--provider codex`).
 
 The `usage` text tells agents to check current revisions and open cited `originals`.
 

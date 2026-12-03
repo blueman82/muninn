@@ -14,7 +14,7 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - `erase*` has `erase_collect`, `erase_family` and `erase_residue`. `tombstones` and `tombstone_key` handle tombstones. `tombstone_key` holds the HMAC key for content tombstones.
 
-- `hook*` has `hook_frame`, `hook_notes` and `hook_recall`. `obs*` has `obs_log`, `obs_sessions`, `obs_stats` and `obs_status`. `obs` holds doctor. `scope` maps a directory to a scope.
+- `hook*` has `hook_frame`, `hook_notes` and `hook_recall`. `obs*` has `obs_log`, `obs_sessions`, `obs_start_ratings`, `obs_stats` and `obs_status`. `obs` holds doctor. `scope` maps a directory to a scope.
 
 - `bin/muninn` is a launcher that finds the interpreter. Do not write a path in the code.
 
@@ -53,6 +53,8 @@ These are instructions for coding agents that work in this repository. Also use 
 - Output is JSON on stdout. `--pretty` changes only the indentation. One exception: `search` prints plain text for a person at a terminal (owner decision, 30 November 2026). The muninn provider hooks must keep a compact JSON output and exit 0.
 
 - Do not write to the `HOME`, launchd domain or provider config of a user in tests. Use a temp `MUNINN_HOME` and the fakes in `tests/test_installer.py`.
+
+- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes. (owner correction, 2 December 2026)
 
 - Do not touch provider transcripts.
 
