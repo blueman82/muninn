@@ -147,3 +147,35 @@ def load(conn: sqlite3.Connection) -> Spans:
     for kind, subject, start, end in rows:
         found.setdefault((kind, subject), []).append((start, end))
     return found
+
+
+def scrub_text(conn: sqlite3.Connection, subject: str, text: str) -> str:
+    """Apply the scrub records of a line to a text read from that line.
+
+    A record keeps the SHA-256 of the scrubbed text and the length of its
+    span, so a window of the text with that hash and length is the match.
+
+    Args:
+        conn: Any connection to the store.
+        subject: The hash of the original line.
+        text: A field text of the original line.
+
+    Returns:
+        The text with each matching window changed to the scrub marker.
+    """
+    wanted: dict[str, set[int]] = {}
+    for digest, start, end in conn.execute(
+        "SELECT text_sha256, span_start, span_end FROM scrub_record"
+        " WHERE kind = 'line' AND subject = ?",
+        (subject,),
+    ):
+        wanted.setdefault(digest, set()).add(end - start)
+    spans: list[Span] = []
+    for digest, lengths in wanted.items():
+        for length in lengths:
+            spans += [
+                (start, start + length)
+                for start in range(len(text) - length + 1)
+                if sha256_text(text[start : start + length]) == digest
+            ]
+    return apply_text(text, spans) if spans else text

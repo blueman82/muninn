@@ -8,7 +8,7 @@ from contextlib import ExitStack, closing
 from pathlib import Path
 from typing import Any
 
-from muninn import classify, ingest, store
+from muninn import classify, ingest, scrub_spans, store
 from muninn.knowledge_models import EvidenceId, Scope
 from muninn.knowledge_scope import scope_applies
 from muninn.review_evidence_models import (
@@ -237,6 +237,28 @@ def _check_physical(source: sqlite3.Row, record: EvidenceRecord) -> None:
         original.path.resolve().relative_to(root.resolve())
 
 
+def _scrubbed(
+    conn: sqlite3.Connection, fresh: EvidenceRecord, record: EvidenceRecord
+) -> EvidenceRecord:
+    """Apply the scrub records of the line to a fresh excerpt.
+
+    The transcript line does not change when a text is scrubbed, so a fresh
+    read holds the text that the stored excerpt lost.
+
+    Args:
+        conn: Any connection to the store.
+        fresh: The record built from a fresh read.
+        record: The stored record.
+
+    Returns:
+        The fresh record with the scrub records applied to its excerpt.
+    """
+    if fresh.excerpt is None or fresh.excerpt == record.excerpt:
+        return fresh
+    text = scrub_spans.scrub_text(conn, fresh.line_sha256, fresh.excerpt)
+    return fresh.model_copy(update={"excerpt": text})
+
+
 def validate_evidence(
     conn: sqlite3.Connection,
     home: Path,
@@ -303,6 +325,7 @@ def validate_evidence(
                 raw,
                 record.original_locator,
             )
+            fresh = _scrubbed(conn, fresh, record)
             if fresh.model_dump(
                 exclude={"id", "selected_at"}
             ) != record.model_dump(exclude={"id", "selected_at"}):
