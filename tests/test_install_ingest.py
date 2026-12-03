@@ -349,4 +349,4 @@ class PreparedFreshTests(unittest.TestCase):
             (self.source.read_bytes(), self.cursor.database.read_bytes()),
         )
         self.assertEqual(len(handles), 4)
-        self.assertTrue((self.ctx.data / "recall.off").exists())
+        self.assertFalse((self.ctx.data / "recall.off").exists())

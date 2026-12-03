@@ -75,11 +75,11 @@ class UninstallTest(UninstallCase):
         self.assertFalse(self.c.cache.parent.exists())
 
     def test_data_is_moved_aside_not_deleted(self) -> None:
-        self.assertTrue((self.c.data / "recall.off").exists())
+        self.assertTrue((self.c.data / "recall.advisory").exists())
         self.run_uninstall()
         self.assertTrue((self.c.removed / self.c.data.name).is_dir())
         self.assertTrue(
-            (self.c.removed / self.c.data.name / "recall.off").exists()
+            (self.c.removed / self.c.data.name / "recall.advisory").exists()
         )
         assert_private(self, self.c.removed, directory=True)
         self.assertFalse(self.c.data.exists())

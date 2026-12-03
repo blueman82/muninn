@@ -562,8 +562,8 @@ The poller publishes its heartbeat and clears its last error only after a pass t
 Other arguments go to `install.installer`: `--repo`, `--sha`, `--fresh`, `--upgrade`, `--dry-run`, `--home`.
 
 A new install finishes transcript indexing (and Cursor history when available) before it activates the release.
-The prompt hook starts off (`recall.off`), and learning starts off.
-`--upgrade` keeps the mode files and `learning.json`.
+Each install shows the prompt mode and asks for it (see "Switch behavior"). Learning starts off.
+`--upgrade` keeps `learning.json`.
 Before an upgrade replaces a store that needs a new format, the installer keeps a private copy named `muninn.sqlite.pre-upgrade-<sha>` (mode 0600).
 Each `FAILED: <code>` line is followed by `What happened:`, `Why:` and `What to do:`, taken from a fixed table that prints no path, file content or exception text.
 After an upgrade the previous release is erased, and there is no way back to it (ADR 0001).
@@ -856,9 +856,13 @@ Context on resume or after compaction stays unproven.
 Explicitly run `muninn know context` after continue or compaction.
 Context injected cannot be retracted.
 
-**Default for new installs: OFF.** `--fresh` makes `recall.off` (mode 0600).
-`--upgrade` does not change the mode files, so a current machine keeps its selected mode.
-If the two files exist, off wins.
+**The install asks for the mode.** Each install, `--fresh` or `--upgrade`, shows the mode and asks: `[a]dvisory or [o]ff`.
+The default of the question is the mode that is there. A new install has the default advisory.
+The answers `a` and `advisory` select advisory. The answers `o` and `off` select off.
+An empty answer or a different text keeps the default.
+With no terminal, or with `--check`, the install asks nothing and keeps the default.
+If the two files exist, off wins. The install then removes `recall.advisory`.
+A failed install puts the two mode files back as they were.
 
 **Rationale.** Automatic recall added text from a different project in a trial.
 The owner removed it on 2 December 2026. Advisory and off stay.
@@ -866,8 +870,8 @@ See `docs/adr/0027-prompt-recall-advisory-or-off.md`.
 
 | To | Run |
 |---|---|
-| Advisory: model decides when a query is necessary | Remove `recall.off`. |
-| Off: no prompt context | Make `recall.off` with mode 0600. |
+| Advisory: model decides when a query is necessary | Remove `recall.off`. The install also makes `recall.advisory` (mode 0600). |
+| Off: no prompt context | Make `recall.off` with mode 0600. The install also removes `recall.advisory`. |
 | Check | `ls ~/.local/share/muninn/recall.off`, or read `recall_mode` in `muninn doctor`. |
 
 Mode files must be 0600, if not `muninn doctor` fails `file_modes`.
