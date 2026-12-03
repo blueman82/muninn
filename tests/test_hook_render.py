@@ -71,6 +71,7 @@ class RenderTests(HookCase):
             for handler in group["hooks"]
             if "additionalContextLimit" in handler
         }
+        self.assertEqual(set(tokens), {"SessionStart", "UserPromptSubmit"})
         self.assertLessEqual(
             hook.CODEX_BLOCK_LIMIT / tokens["SessionStart"], 1.9
         )
