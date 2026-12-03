@@ -70,7 +70,7 @@ def banner(head: str, items: Sequence[Item], footer: str | None) -> list[str]:
 def more_line(count: int, page: int, flag: str) -> str:
     """Point to the next page of memories."""
     return (
-        f"{BAR} {count} more memories. Before you write code, run: muninn"
+        f"{BAR} {count} more memories. Before you start a task, run: muninn"
         f" know context --page {page}{flag}"
     )
 

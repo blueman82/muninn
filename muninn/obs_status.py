@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import cast
 
 from muninn import platform_io, review_settings, store
+from muninn.hook_retrieval import RECALL_ADVISORY, RECALL_OFF, recall_mode
 from muninn.query.index_age import ALIVE_AT, seconds_since
 from muninn.review_settings import POLICY
 
@@ -30,8 +31,8 @@ DATA_FILES = frozenset(
         "tombstones.jsonl",
         "tombstone.key",
         "learning.json",
-        "recall.off",
-        "recall.advisory",
+        RECALL_OFF,
+        RECALL_ADVISORY,
         "recall-review.sqlite",
         "recall-review.sqlite-journal",
         "stop.json",
@@ -251,6 +252,18 @@ def review_protocol(
     )
 
     return results
+
+
+def recall_mode_check(home: Path) -> tuple[str, bool, str, str]:
+    """Report the prompt recall mode, which is an owner choice.
+
+    Args:
+        home: Data directory. The check reads only if the mode files exist.
+
+    Returns:
+        The check name, ``True``, the mode and the level ``info``.
+    """
+    return ("recall_mode", True, recall_mode(home), "info")
 
 
 REVIEW_RECORDS = (

@@ -100,8 +100,8 @@ class SessionStartTests(HookCase):
         self.assertEqual(shown, list(reversed(numbers))[: len(shown)])
         self.assertTrue(0 < len(shown) < len(numbers))
         self.assertIn(
-            f"▓ {len(numbers) - len(shown)} more memories. Before you write"
-            " code, run: muninn know context --page 2",
+            f"▓ {len(numbers) - len(shown)} more memories. Before you start"
+            " a task, run: muninn know context --page 2",
             text,
         )
         self.assertEqual(
