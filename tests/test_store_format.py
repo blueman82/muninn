@@ -1,4 +1,4 @@
-"""Store format: each text kept once, keyed keys and the raw line archive.
+"""Store format: each text kept once, hash keys and the raw line archive.
 
 Synthetic Codex rollouts in temp dirs only. Nothing touches a live data
 dir or provider root.
@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import sqlite3
 import unittest
 import zlib
@@ -20,7 +19,6 @@ from muninn import (
     cli_rebuild,
     ingest,
     obs_stats,
-    platform_io,
     query,
     store,
 )
@@ -29,6 +27,8 @@ from tests.home_support import initialize
 from tests.ingest_support import TID, IngestCase, line, primary, rollout
 from tests.test_classify import codex_meta, reply, user_msg
 
+TEXT_LABEL = b"muninn-text\x00"
+LINE_LABEL = b"muninn-raw-line\x00"
 SHARED = "please run the shared check again"
 CANARY = "CANARY-FORMAT-" + "z8" * 10
 IMAGE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB" + "Q7" * 20
@@ -210,29 +210,30 @@ class SharedTextTests(FormatCase):
         self.assertEqual(lines, [2, 4])
         self.assertTrue(self.hits("shared check"))
 
-    def test_keys_are_keyed_not_plain_hashes(self) -> None:
+    def test_keys_are_labelled_plain_hashes(self) -> None:
         records = [codex_meta("user", TID), user_msg(1, SHARED)]
         self.write(rollout(), records)
         self.run_ingest()
         first = text_key(self.conn, SHARED)
+        labelled = hashlib.sha256(TEXT_LABEL + SHARED.encode())
+        self.assertEqual(first, labelled.hexdigest())
         plain = hashlib.sha256(SHARED.encode()).hexdigest()
         self.assertNotEqual(first, plain)
         body = line(records[1]).rstrip(b"\n")
         first_raw = raw_keys(self.conn)[body]
+        labelled = hashlib.sha256(LINE_LABEL + body)
+        self.assertEqual(first_raw, labelled.hexdigest())
         self.assertNotEqual(first_raw, classify.record_hash(body))
         other = self.tmp / "other-home"
         store.ensure_private_dir(other)
-        fd = platform_io.open_private(
-            other / "tombstone.key", os.O_CREAT | os.O_EXCL | os.O_WRONLY
-        )
-        os.write(fd, os.urandom(32))
-        os.close(fd)
         with closing(store.connect_rw(store.db_path(other))) as conn:
             ingest.ingest(conn, self.roots)
             second = text_key(conn, SHARED)
             second_raw = raw_keys(conn)[body]
-        self.assertNotEqual(second, first)
-        self.assertNotEqual(second_raw, first_raw)
+        self.assertEqual(second, first)
+        self.assertEqual(second_raw, first_raw)
+        for home in (self.home, other):
+            self.assertFalse((home / "tombstone.key").exists())
 
     def test_stats_count_texts_and_raw_lines(self) -> None:
         records = [

@@ -14,7 +14,7 @@ import zlib
 from contextlib import closing
 from pathlib import Path
 
-from muninn import classify, ingest, query, store, tombstone_key
+from muninn import classify, ingest, query, store
 from tests.classify_support import GHP
 from tests.ingest_support import line, rollout
 from tests.store_v2_support import (
@@ -199,22 +199,28 @@ class MigrateTests(MigrationCase):
             self.writer()
         self.assertEqual(self.db.read_bytes(), before)
 
-    def test_missing_key_with_keyed_tombstones_stops_the_migration(
-        self,
-    ) -> None:
+    def test_migration_needs_no_key(self) -> None:
         self.fill()
+        tag = "ev2:" + "00" * 32
         with closing(open_raw(self.db)) as conn:
             conn.execute(
                 "INSERT INTO tombstone(created_at, provider, level,"
                 " thread_id, line, line_sha256)"
                 " VALUES (0, 'codex', 'line', 't', 0, ?)",
-                (tombstone_key.KEYED_PREFIX + "00" * 32,),
+                (tag,),
             )
-        before = self.db.read_bytes()
-        with self.assertRaises(tombstone_key.TombstoneKeyError):
-            self.writer()
-        self.assertEqual(self.db.read_bytes(), before)
-        self.assertFalse((self.home / tombstone_key.KEY_FILE).exists())
+        self.assertFalse((self.home / "tombstone.key").exists())
+        conn = self.writer()
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        self.assertGreater(version, 2)
+        self.assertEqual(version, store.SCHEMA_VERSION)
+        names = {
+            row[0] for row in conn.execute("SELECT name FROM sqlite_master")
+        }
+        self.assertIn("event_text", names)
+        tags = table(conn, "SELECT line_sha256 FROM tombstone")
+        self.assertEqual(tags, [(tag,)])
+        self.assertFalse((self.home / "tombstone.key").exists())
 
 
 class BackfillTests(MigrationCase):
