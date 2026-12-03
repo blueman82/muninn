@@ -39,7 +39,12 @@ OTHERS = (
     "learn request",
     "learn list",
 )
-EMPTY = {"sessions_total": 0, "sessions_with_lookups": 0, "sessions": []}
+EMPTY = {
+    "sessions_total": 0,
+    "sessions_with_lookups": 0,
+    "sessions_without_lookups": 0,
+    "sessions": [],
+}
 
 
 def line(
@@ -118,6 +123,7 @@ class AiCommandStatsTests(CliCase):
             {
                 "sessions_total": 2,
                 "sessions_with_lookups": 2,
+                "sessions_without_lookups": 0,
                 "sessions": [
                     entry("claude:aaa", 4.0, 1, aaa),
                     entry("codex:bbb", 2.0, 1, {"open": 1}),
@@ -137,6 +143,7 @@ class AiCommandStatsTests(CliCase):
             {
                 "sessions_total": 1,
                 "sessions_with_lookups": 1,
+                "sessions_without_lookups": 0,
                 "sessions": [entry("claude:aaa", 5.0, 3, by)],
             },
         )
@@ -154,6 +161,7 @@ class AiCommandStatsTests(CliCase):
             {
                 "sessions_total": 2,
                 "sessions_with_lookups": 1,
+                "sessions_without_lookups": 0,
                 "sessions": [
                     entry("claude:aaa", 2.0, 1, {"open": 1}),
                     entry("codex:ddd", 1.0, 0, {"doctor": 1}),
@@ -197,6 +205,7 @@ class AiCommandStatsTests(CliCase):
             {
                 "sessions_total": 1,
                 "sessions_with_lookups": 0,
+                "sessions_without_lookups": 0,
                 "sessions": [entry("claude:aaa", 3.0, 0, {"stats": 1})],
             },
         )
@@ -221,6 +230,7 @@ class AiCommandStatsTests(CliCase):
             {
                 "sessions_total": 2,
                 "sessions_with_lookups": 2,
+                "sessions_without_lookups": 0,
                 "sessions": [main, other],
             },
         )

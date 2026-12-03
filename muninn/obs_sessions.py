@@ -13,6 +13,7 @@ from muninn.obs_log import session_tag
 
 AI_ACTOR = re.compile(r"(claude|codex):([\w-]{1,12})")
 _SHOWN = 20
+_NS = 10**9
 LOOKUPS = frozenset(
     {
         "search",
@@ -75,6 +76,35 @@ def indexed_sessions(
     return found
 
 
+def _sessions_without_lookups(
+    conn: sqlite3.Connection, start: float, lookups: dict[str, int]
+) -> int:
+    """Count the indexed AI sessions with no lookup since the log started.
+
+    Args:
+        conn: Read connection.
+        start: Time of the oldest call record, in seconds.
+        lookups: Lookup count of each session name of the call logs.
+
+    Returns:
+        The number of ``claude`` and ``codex`` sessions that pass three tests.
+        The session has a primary source that is no fork replay. Its newest
+        primary file change is at or after ``start``. Its name has no lookup.
+    """
+    rows = conn.execute(
+        "SELECT provider, session_root FROM source"
+        " WHERE thread_class = 'primary' AND provider IN ('claude', 'codex')"
+        " GROUP BY provider, session_root"
+        " HAVING sum(replay_mode = 'none') > 0 AND max(mtime_ns) >= ?",
+        (start * _NS,),
+    )
+    return sum(
+        1
+        for provider, root in rows
+        if not lookups.get(f"{provider}:{session_tag(root)}")
+    )
+
+
 def ai_commands(conn: sqlite3.Connection, home: Path) -> dict[str, object]:
     """Count the muninn commands of each AI session in the call logs.
 
@@ -89,17 +119,20 @@ def ai_commands(conn: sqlite3.Connection, home: Path) -> dict[str, object]:
         ``sessions_total``, ``sessions_with_lookups`` and the ``sessions``
         with the newest commands. Each entry counts its commands, its
         knowledge lookups and each command name.
+        ``sessions_without_lookups`` counts the indexed sessions with no
+        lookup that were active at or after the oldest call record.
     """
     index = indexed_sessions(conn)
     names: dict[str, dict[str, int]] = {}
     lasts: dict[str, float] = {}
+    start: float | None = None
     for call in call_records(home):
         actor, cmd, at = call.get("actor"), call.get("cmd"), call.get("at")
-        if not (
-            isinstance(actor, str)
-            and isinstance(cmd, str)
-            and isinstance(at, int | float)
-        ):
+        if not isinstance(at, int | float):
+            continue
+        # Each timed line shows that the log was on, also one of a person.
+        start = at if start is None else min(start, at)
+        if not (isinstance(actor, str) and isinstance(cmd, str)):
             continue
         match = AI_ACTOR.fullmatch(actor)
         if (
@@ -122,6 +155,11 @@ def ai_commands(conn: sqlite3.Connection, home: Path) -> dict[str, object]:
     return {
         "sessions_total": len(names),
         "sessions_with_lookups": sum(1 for n in lookups.values() if n),
+        "sessions_without_lookups": (
+            0
+            if start is None
+            else _sessions_without_lookups(conn, start, lookups)
+        ),
         "sessions": [
             {
                 "actor": actor,
