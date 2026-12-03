@@ -19,20 +19,17 @@ def learning_status() -> str:
     )
 
 
-def status_line(event: str, trace: Mapping[str, object]) -> str:
+def status_line(trace: Mapping[str, object]) -> str:
     """Count loaded SessionStart context or report a hook error.
 
     Args:
-        event: Provider hook event name.
         trace: Content-free result of building the context.
 
     Returns:
-        The status line, or an empty string for another event.
+        The status line.
     """
     if "error" in trace:
         return f"muninn: memory unavailable ({trace['error']})"
-    if event != "SessionStart":
-        return ""
     shown = len(cast("list[str]", trace.get("knowledge_ids", [])))
     if not shown:
         status = (

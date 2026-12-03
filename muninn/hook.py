@@ -242,14 +242,13 @@ def _build_text(
 
 
 def _respond(
-    event: str,
     payload: object,
     provider: str,
     env: Mapping[str, str],
     trace: dict[str, object] | None,
     build: Builder,
 ) -> dict[str, object]:
-    """The path both hooks share.
+    """Answer SessionStart.
 
     Disabled or subagent gives ``{}``; otherwise ``build`` runs and its
     text is wrapped in the provider's hook output.
@@ -270,17 +269,14 @@ def _respond(
         return {}
     out: dict[str, object] = {
         "hookSpecificOutput": {
-            "hookEventName": event,
+            "hookEventName": "SessionStart",
             "additionalContext": text,
         }
     }
     issue = trace.pop("learning_notice", None)
-    if isinstance(issue, str):
-        out["systemMessage"] = issue
-        return out
-    line = status_line(event, trace)
-    if line:
-        out["systemMessage"] = line
+    out["systemMessage"] = (
+        issue if isinstance(issue, str) else status_line(trace)
+    )
     return out
 
 
@@ -354,7 +350,7 @@ def session_start(
     limit = CODEX_BLOCK_LIMIT if provider == "codex" else BLOCK_LIMIT
     flag = " --provider codex" if provider == "codex" else ""
     build = partial(_start_block, limit=limit, flag=flag)
-    return _respond("SessionStart", payload, provider, env, trace, build)
+    return _respond(payload, provider, env, trace, build)
 
 
 def prompt_submit(
