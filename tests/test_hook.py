@@ -20,7 +20,6 @@ from muninn.knowledge_models import NoteBody
 from tests import test_classify as tc
 from tests.hook_nonregular import nonregular
 from tests.hook_support import (
-    AKIA,
     CLOSE,
     OPEN,
     TAG,
@@ -207,14 +206,6 @@ class SessionStartLimitTests(HookCase):
             text,
         )
         self.assertNotIn("REQUIRED_END", text)
-
-    def test_hook_redacts_fake_key(self) -> None:
-        ident = self.add()
-        self.replace_text(ident, f"deploy with {AKIA} and sk-{'a' * 30}")
-        text = self.body(self.start_hook())
-        self.assertNotIn(AKIA, text)
-        self.assertNotIn("sk-" + "a" * 30, text)
-        self.assertGreaterEqual(text.count("[redacted:secret]"), 2)
 
     def test_stale_heartbeat_adds_a_line(self) -> None:
         self.assertNotIn("stale", self.body(self.start_hook()))

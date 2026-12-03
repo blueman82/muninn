@@ -282,6 +282,7 @@ class GovernedRebuildTests(CommitCase):
         out = cli_rebuild._run(env, self.home, cli_rebuild._Status())
         empty_tables = (
             "raw_backfill",
+            "scrub_record",
             "memory_candidate",
             "memory_decision",
             "memory_candidate_support",

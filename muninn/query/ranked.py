@@ -247,6 +247,15 @@ def _stages(
     }
 
 
+def _pool(entries: list[Answer], recent: bool) -> list[Answer]:
+    """Return the entries to show, newest first when ``recent`` is set."""
+    if not recent:
+        return entries
+    return sorted(
+        entries[:RECENT_POOL], key=lambda e: e["row"]["ts"] or "", reverse=True
+    )
+
+
 @guarded
 def search(
     conn: sqlite3.Connection, query: str, **args: Unpack[SearchArgs]
@@ -323,13 +332,7 @@ def search(
         tools=not args.get("kinds") and found.root is None,
         per_session_cap=cap,
     )
-    pool = entries
-    if args.get("recent"):
-        pool = sorted(
-            entries[:RECENT_POOL],
-            key=lambda e: e["row"]["ts"] or "",
-            reverse=True,
-        )
+    pool = _pool(entries, args.get("recent", False))
     # A session listing is not capped, so it must not annotate from a cap.
     hits = render(
         conn, fts, pool, entries, total, cap if found.root is None else 1 << 30

@@ -192,11 +192,14 @@ class IngestCase(unittest.TestCase):
         self.tick += 1_000_000_000
         os.utime(path, ns=(self.tick, self.tick))
 
-    def events(self, thread_id: str = TID) -> list[tuple[int, int, str, str]]:
-        """Return the indexed events of a thread.
+    def events(
+        self, thread_id: str = TID, replay: bool = False
+    ) -> list[tuple[int, int, str, str]]:
+        """Return the indexed events of a thread, without replay copies.
 
         Args:
             thread_id: Thread to read.
+            replay: True keeps the copies of history that a fork replays.
 
         Returns:
             Tuples of (line, part, kind, text) in file order.
@@ -205,8 +208,9 @@ class IngestCase(unittest.TestCase):
             (r["line"], r["part"], r["kind"], r["text"])
             for r in self.conn.execute(
                 "SELECT e.* FROM event e JOIN source s ON s.id = e.source_id"
-                " WHERE s.thread_id = ? ORDER BY e.line, e.part",
-                (thread_id,),
+                " WHERE s.thread_id = ? AND (? OR e.flags & 8 = 0)"
+                " ORDER BY e.line, e.part",
+                (thread_id, replay),
             )
         ]
 

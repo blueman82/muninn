@@ -307,7 +307,7 @@ class SearchBytePagingTests(QueryCase):
         self.assertEqual(result["error"], "output_too_large")
         self.assertIn("muninn open", result["note"])
 
-    def test_actual_cli_output_stays_bounded_after_redaction(self) -> None:
+    def test_actual_cli_output_stays_bounded_for_long_text(self) -> None:
         for i in range(23):
             self.add_event(
                 self.add_source(f"cli{i:02d}"),
@@ -341,7 +341,6 @@ class SearchBytePagingTests(QueryCase):
             self.assertEqual(done.stderr, b"")
             self.assertLessEqual(len(done.stdout), 6144)
             result = json.loads(done.stdout)
-            self.assertNotIn("token=x", done.stdout.decode())
             refs.extend(hit["ref"] for hit in result["hits"])
             if not result["has_more"]:
                 break

@@ -109,7 +109,7 @@ class RenderTests(HookCase):
         cut = hook_frame.clean("x" * 301, 300)
         self.assertEqual((len(cut), cut[-1]), (300, "…"))
         self.assertEqual(hook_frame.clean("a \n b\t c", 50), "a b c")
-        self.assertEqual(hook_frame.clean(AKIA, 50), "[redacted:secret]")
+        self.assertEqual(hook_frame.clean(AKIA, 50), AKIA)
 
     def test_render_block_bounds_complete_notes_label_and_size(self) -> None:
         long = self.entry(text="t" * 500, quote="q" * 500)

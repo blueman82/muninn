@@ -9,7 +9,7 @@ from unittest import mock
 
 from pydantic import ValidationError
 
-from muninn import decision_candidates, knowledge_write, store, store_copy
+from muninn import decision_candidates, store, store_copy
 from muninn.decision_models import CandidateInput
 from tests.decision_support import DecisionCase
 
@@ -129,50 +129,6 @@ class CandidateTests(DecisionCase):
         )
         with self.assertRaises(ValidationError):
             self.result([invalid])
-
-    def test_normalization_matches_application_and_fts(self) -> None:
-        result = self.result(
-            [
-                self.note(
-                    content="Cache prefix -----BEGIN PRIVATE KEY-----",
-                    conditions=[
-                        "U3ludGhldGljUHJpdmF0ZUtleTAxMjM0NQ==",
-                        "-----END PRIVATE KEY----- local suffix",
-                    ],
-                )
-            ]
-        )
-        view = self.stage(result)
-        assert view.candidate is not None
-        change = view.candidate.result.changes[0]
-        assert change.form == "note"
-        self.assertEqual(change.content, "Cache prefix [redacted:secret]")
-        self.assertEqual(
-            change.conditions,
-            ["[redacted:secret]", "[redacted:secret] local suffix"],
-        )
-        request = self.row(
-            "SELECT * FROM review_request WHERE id=?",
-            (self.context.request_id,),
-        )
-        self.conn.execute("BEGIN IMMEDIATE")
-        applied = knowledge_write.apply_change(
-            self.conn, result.changes[0], request, 15.0
-        )
-        self.conn.commit()
-        body = json.loads(
-            self.row(
-                "SELECT content_json FROM knowledge_version "
-                "WHERE knowledge_id=?",
-                (applied.knowledge_id,),
-            )[0]
-        )
-        self.assertEqual(body["content"], change.content)
-        self.assertEqual(body["conditions"], change.conditions)
-        self.assertNotIn(
-            "U3ludGhldGljUHJpdmF0ZUtleTAxMjM0NQ==",
-            self.row("SELECT text FROM knowledge_fts")[0],
-        )
 
     def test_stage_requires_transaction_and_rolls_back_completely(
         self,

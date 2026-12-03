@@ -7,9 +7,10 @@ import os
 from typing import Any
 from unittest import mock
 
+from muninn.redaction import redact
+
 from muninn import review_evidence, store
 from muninn.knowledge_models import ReviewResult
-from muninn.redaction import redact
 from muninn.review_json import canonical_json
 from muninn.review_models import Receipt
 from tests.ingest_support import rollout

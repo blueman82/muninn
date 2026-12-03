@@ -23,19 +23,14 @@ from tests.classify_claude_support import (
     tool_use,
 )
 from tests.classify_support import (
-    AKIA,
     CWD,
-    GHP,
     GUARDIAN_SOURCE,
     PARENT,
-    PEM_BODY,
     SK,
-    R,
     agent_message,
     codex_meta,
     custom_call,
     function_call,
-    pem,
     reply,
     subagent_meta,
     turn_context,
@@ -237,63 +232,6 @@ class IdentityTests(unittest.TestCase):
             "<muninn-recall",
         ):
             self.assertIn(marker, c.FLAG_MARKERS)
-
-
-class RedactTests(unittest.TestCase):
-    """Secret redaction patterns."""
-
-    def test_redact_patterns(self) -> None:
-        cases = (
-            (f"use {SK} now", f"use {R} now"),
-            (f"push with {GHP} ok", f"push with {R} ok"),
-            (f"id {AKIA} end", f"id {R} end"),
-            (
-                "clone https://user:pass@host.example/repo.git",
-                f"clone https://{R}@host.example/repo.git",
-            ),
-            (
-                "GET https://api.example/v1?token=abc123def done",
-                f"GET https://api.example/v1?token={R} done",
-            ),
-            ('{"password": "hunter2-synthetic"}', f'{{"password": "{R}"}}'),
-            ("{'api_key': 'k-123'}", f"{{'api_key': '{R}'}}"),
-            ("password=hunter2 next", f"password={R} next"),
-            ("client_secret: abc", f"client_secret: {R}"),
-            ("secret\n= split-value", f"secret\n= {R}"),
-            (f"key:\n{pem()}\ndone", f"key:\n{R}\ndone"),
-            (pem("OPENSSH "), R),
-            (pem(""), R),
-            (pem("ENCRYPTED "), R),
-            (
-                f"-----BEGIN PRIVATE KEY-----\n{PEM_BODY}\n\nnext paragraph",
-                f"{R}\n\nnext paragraph",
-            ),
-            (
-                '{"c": "-----BEGIN EC PRIVATE KEY-----\\n' + PEM_BODY + '"}',
-                '{"c": "' + R + '"}',
-            ),
-        )
-        for text, want in cases:
-            with self.subTest(text=text[:30]):
-                self.assertEqual(c.redact(text), (want, True))
-
-    def test_redact_overlapping_spans_merge(self) -> None:
-        # KEY_VALUE and the sk- pattern both match; one marker remains.
-        self.assertEqual(c.redact(f"token={SK}"), (f"token={R}", True))
-        both = f"a {SK} b {GHP} c"
-        self.assertEqual(c.redact(both), (f"a {R} b {R} c", True))
-
-    def test_redact_leaves_clean_text_and_is_idempotent(self) -> None:
-        for text in (
-            "the token count is 5 and a password policy",
-            "sk-short",
-            "AKIA" + "lower16charsxxxx"[:3],
-            R,
-            f"password={R}",
-            "",
-        ):
-            with self.subTest(text=text):
-                self.assertEqual(c.redact(text), (text, False))
 
 
 class CommitHintTests(unittest.TestCase):

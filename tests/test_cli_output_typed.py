@@ -11,8 +11,9 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from muninn import cli, review_requests
 from muninn.cli_output import redacted
+
+from muninn import cli, review_requests
 from tests.cli_support import CANARY, CliCase
 from tests.hook_support import HookCliCase
 from tests.store_support import MISSED, copy_event

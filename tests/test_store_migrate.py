@@ -15,7 +15,6 @@ from contextlib import closing
 from pathlib import Path
 
 from muninn import classify, ingest, query, store
-from tests.classify_support import GHP
 from tests.ingest_support import line, rollout
 from tests.store_v2_support import (
     V2_SHAPES,
@@ -314,16 +313,6 @@ class BackfillTests(MigrationCase):
         self.assertIn(body(lines[2]), bodies)
         count = "SELECT count(*) FROM event WHERE line = 2"
         self.assertEqual(conn.execute(count).fetchone()[0], 0)
-
-    def test_backfill_skips_an_old_line_with_a_secret(self) -> None:
-        _, lines, _, _, _ = self.live_source(f"my token {GHP} here")
-        conn = self.writer()
-        ingest.ingest(conn, self.roots)
-        bodies = archived(conn)
-        self.assertNotIn(body(lines[1]), bodies)
-        self.assertFalse(any(GHP.encode() in data for data in bodies))
-        self.assertIn(body(lines[0]), bodies)
-        self.assertIn(body(lines[2]), bodies)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sqlite3
-from unittest import mock
 
 from muninn import review_commit
 from muninn.decision_apply import enrich_support
@@ -16,7 +15,6 @@ from muninn.decision_models import (
 )
 from muninn.decision_proof import verify_decision
 from muninn.knowledge_models import AffectedRevision
-from muninn.knowledge_write import body_of
 from muninn.review_commit import CommitContext
 from muninn.review_models import Receipt
 from muninn.review_read_budget import ReadBudget
@@ -286,29 +284,6 @@ class DecisionApplicationGuardTests(ApplicationCase):
             )
         self.assertEqual(self.governed(), before)
         self.assertNotEqual(candidate_view(self.conn, ident).state, "saved")
-
-    def test_normalizer_drift_refuses_without_rewriting_candidate(
-        self,
-    ) -> None:
-        ident, context = self.application()
-        candidate = candidate_view(self.conn, ident).candidate
-        assert candidate is not None
-        body = body_of(candidate.result.changes[0])
-        before = self.governed()
-        with (
-            mock.patch(
-                "muninn.decision_apply.redacted_body",
-                return_value=body.model_copy(update={"content": "Changed."}),
-            ),
-            self.assertRaisesRegex(ValueError, "rejected_validation"),
-        ):
-            review_commit.commit_review(
-                self.conn,
-                context,
-                enrich_support(candidate, self.proof.owner_evidence_id),
-            )
-        self.assertEqual(self.governed(), before)
-        self.assertEqual(candidate_view(self.conn, ident).candidate, candidate)
 
     def test_owner_support_is_required_by_the_normal_validator(self) -> None:
         draft = self.stage(

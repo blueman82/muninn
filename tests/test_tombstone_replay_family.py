@@ -95,7 +95,8 @@ class TombstoneFamilyTests(ReplayCase):
                     for r in conn.execute(
                         "SELECT e.text FROM event e JOIN source s "
                         "ON s.id=e.source_id "
-                        "WHERE s.thread_id=? ORDER BY e.line,e.part",
+                        "WHERE s.thread_id=? AND e.flags & 8 = 0 "
+                        "ORDER BY e.line,e.part",
                         (FORK,),
                     )
                 ],

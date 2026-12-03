@@ -148,17 +148,17 @@ class ReviewSchemaTests(StoreCase):
 
     def test_marker_and_user_version_required(self) -> None:
         conn = self.rw()
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 4)
         self.assertEqual(
             tuple(conn.execute("SELECT * FROM store_meta").fetchone()),
-            (1, "muninn-knowledge", 3),
+            (1, "muninn-knowledge", 4),
         )
         self.assertEqual(
             tuple(conn.execute("SELECT * FROM review_control").fetchone()),
             (1, 0, 0, None, None, None),
         )
         store.assert_store_format(conn)
-        conn.execute("PRAGMA user_version=4")
+        conn.execute("PRAGMA user_version=5")
         for opener in (store.connect_ro, store.connect_rw):
             with (
                 self.assertRaisesRegex(
@@ -167,7 +167,7 @@ class ReviewSchemaTests(StoreCase):
                 contextlib.closing(opener(self.db)),
             ):
                 pass
-        conn.execute("PRAGMA user_version=3")
+        conn.execute("PRAGMA user_version=4")
         conn.execute("DELETE FROM store_meta")
         for opener in (store.connect_ro, store.connect_rw):
             with (

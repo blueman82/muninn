@@ -97,7 +97,8 @@ def _read_line(roots: Mapping[str, Path], row: sqlite3.Row) -> bytes | None:
         row: An event row joined with its source.
 
     Returns:
-        The line bytes, or None when the line cannot be read safely.
+        The line bytes, empty at the end of the file, or None when the
+        line cannot be read safely.
     """
     root = (roots or {}).get(row["root"])
     if root is None or row["status"] != "active":
@@ -105,7 +106,7 @@ def _read_line(roots: Mapping[str, Path], row: sqlite3.Row) -> bytes | None:
     try:
         with open_regular(root / row["path"], root=root) as handle:
             handle.seek(row["byte_offset"])
-            return read_line(handle)
+            return read_line(handle) or b""
     except (OSError, ValueError):
         return None
 
@@ -196,10 +197,8 @@ def open_event(
     The text is served in pages of at most OPEN_BYTES of UTF-8 from a
     character offset; ``next_offset`` continues it. ``hash_ok`` re-reads the
     line at byte_offset under ``roots`` while the source is active (None
-    when it cannot be checked). ``raw`` adds the archived line as ``raw``.
-    With no archived line, it adds that verified line. It adds no line for
-    a redacted event (``raw_redacted``). A line over RAW_LIMIT gives the
-    error ``line_too_large``. A line that nobody can verify gives no line.
+    when it cannot be checked). ``raw`` adds the whole archived line as
+    ``raw``. With no archived line, it adds no ``raw``.
 
     Args:
         conn: Read-only store connection.

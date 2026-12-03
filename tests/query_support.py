@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
 
-from muninn import query, store
+from muninn import query, store, store_text
 from muninn.review_evidence_models import EvidenceWindow, SourceRef
 from tests.classify_support import user_msg
 from tests.knowledge_retirement_support import window_note
@@ -381,6 +381,8 @@ class OpenCase(QueryCase):
                 blob += raw + eol
             made.append((line_no, raw, offset, text, extra))
         (self.sessions / f"{thread}.jsonl").write_bytes(blob)
+        for number, body, *_ in made:
+            store_text.add_line(self.rw, src, number, body)
         ids = {}
         for index in (
             reversed(range(len(made))) if backwards else range(len(made))

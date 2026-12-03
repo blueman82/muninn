@@ -31,9 +31,17 @@ def head(thread: str, parent: str | None = None) -> dict[str, object]:
 class FamilyCopyTests(EraseCase):
     """Which copies of an erased turn are removed with it."""
 
-    def texts(self, thread: str) -> list[str]:
-        """Return the stored event texts of a thread in order."""
-        return [e[3] for e in self.events(thread)]
+    def texts(self, thread: str, replay: bool = False) -> list[str]:
+        """Return the stored event texts of a thread in order.
+
+        Args:
+            thread: The thread id.
+            replay: True keeps the copies that a fork replays.
+
+        Returns:
+            The texts.
+        """
+        return [e[3] for e in self.events(thread, replay)]
 
     def grow_parent(self) -> None:
         """Let the parent catch up with the turn its forks already hold."""
@@ -136,11 +144,11 @@ class FamilyCopyTests(EraseCase):
             ],
         )
         self.run_ingest()
-        self.assertEqual(self.texts(GRAND), ["g1", "c1", "own", "g1"])
+        self.assertEqual(self.texts(GRAND, True), ["g1", "c1", "own", "g1"])
         self.erase(event_ref=f"codex:{GP}:2.1")
         self.assertEqual(self.texts(GP), [])
-        self.assertEqual(self.texts(CHILD), ["c1"])
-        self.assertEqual(self.texts(GRAND), ["c1", "own", "g1"])
+        self.assertEqual(self.texts(CHILD, True), ["c1"])
+        self.assertEqual(self.texts(GRAND, True), ["c1", "own", "g1"])
 
     def test_a_fork_whose_parent_is_not_stored_is_not_in_the_family(
         self,

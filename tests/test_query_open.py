@@ -115,13 +115,13 @@ class OpenTests(OpenCase):
             self.open("codex:thr-x:1"), self.open("codex:thr-x:1.1")
         )
 
-    def test_a_line_over_the_ingest_cap_never_verifies(self) -> None:
+    def test_a_very_long_line_verifies_and_comes_back_whole(self) -> None:
         big = "z" * (8 * 1024 * 1024 + 5)
         _, ids, lines, _ = self.write_source("thr-huge", [(big, {})])
         self.assertGreater(len(lines[0]), 8 * 1024 * 1024)
-        got = self.open(ids[0], raw=True)  # its stored hash matches the file
-        self.assertIs(got["hash_ok"], False)
-        self.assertNotIn("raw", got)
+        got = self.open(ids[0], raw=True)
+        self.assertIs(got["hash_ok"], True)
+        self.assertEqual(got["raw"], lines[0].decode())
 
     def test_previews_are_one_line_and_at_most_200_chars(self) -> None:
         specs = [("x", {}), ("word  \n\n  " * 100, {}), ("tail", {})]
@@ -218,8 +218,8 @@ class OpenTests(OpenCase):
         self.assertEqual(done.stderr, b"")
         got = json.loads(done.stdout)
         self.assertIsNone(got["hash_ok"])
-        self.assertEqual(got["error"], "raw_unavailable")
-        self.assertNotIn("raw", got)
+        self.assertNotIn("error", got)
+        self.assertIn("raw", got)  # the archive holds the line
 
     def test_open_never_leaves_the_root(self) -> None:
         _, ids, _, _ = self.write_source("thr-x", open_specs()[:1])
@@ -294,45 +294,30 @@ class OpenPagingRawTests(OpenCase):
         blob = (self.sessions / "thr-r.jsonl").read_bytes()
         self.assertIn(got["raw"].encode() + b"\r\n", blob)  # no CR/LF in raw
 
-    def test_open_raw_redacted_and_too_large(self) -> None:
-        fits = "x" * (65536 - 17)  # the json line is exactly 64 KiB
-        specs = [
-            ("token [redacted:secret]", {"flags": 2}),
-            ("y" * 70000, {}),
-            (fits, {}),
-            (fits + "x", {}),
-        ]
+    def test_open_raw_gives_the_whole_line_at_any_size(self) -> None:
+        specs = [("token [redacted:secret]", {"flags": 2}), ("y" * 70000, {})]
         _, ids, lines, _ = self.write_source("thr-big", specs)
-        self.assertEqual([len(lines[2]), len(lines[3])], [65536, 65537])
-        red = self.open(ids[0], raw=True)
-        self.assertIs(red["raw_redacted"], True)
-        self.assertNotIn("raw", red)
-        self.assertNotIn("error", red)
-        self.assertTrue(red["redacted"] and red["hash_ok"])
-        for index in (1, 3):
+        for index in (0, 1):
             with self.subTest(index):
-                big = self.open(ids[index], raw=True)
-                self.assertEqual(big["error"], "line_too_large")
-                self.assertNotIn("raw", big)
-                self.assertTrue(big["hash_ok"])  # still verified
-                self.assertEqual(big["notice"], NOTICE)
-                self.assertIn("text", big)  # the rest of the answer stands
-        self.assertEqual(self.open(ids[2], raw=True)["raw"], lines[2].decode())
+                got = self.open(ids[index], raw=True)
+                self.assertEqual(got["raw"], lines[index].decode())
+                self.assertNotIn("error", got)
+                self.assertNotIn("raw_redacted", got)
+                self.assertTrue(got["hash_ok"])
 
-    def test_open_raw_refused_when_it_cannot_be_verified(self) -> None:
-        _, ids, _, _ = self.write_source("thr-v", [("alpha", {})])
+    def test_open_raw_comes_from_the_archive(self) -> None:
+        _, ids, lines, _ = self.write_source("thr-v", [("alpha", {})])
         path = self.sessions / "thr-v.jsonl"
-        original = path.read_bytes()
-        path.write_bytes(original.replace(b"alpha", b"omega"))
+        path.write_bytes(path.read_bytes().replace(b"alpha", b"omega"))
         got = self.open(ids[0], raw=True)
-        self.assertEqual(got["error"], "raw_hash_mismatch")
         self.assertIs(got["hash_ok"], False)
-        self.assertNotIn("raw", got)
+        self.assertEqual(got["raw"], lines[0].decode())
         path.unlink()
         got = self.open(ids[0], raw=True)
-        self.assertEqual(got["error"], "raw_unavailable")
         self.assertIsNone(got["hash_ok"])
-        self.assertNotIn("raw", got)
+        self.assertEqual(got["raw"], lines[0].decode())
+        self.rw.execute("DELETE FROM source_line")
+        self.assertNotIn("raw", self.open(ids[0], raw=True))
 
     def test_open_marks_flags_and_parent(self) -> None:
         parent = self.add_event(self.add_source("dummy"), self.repo, "call")

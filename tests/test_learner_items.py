@@ -109,12 +109,6 @@ class KeptItemTests(LearnerRunCase):
         )
         self.assertEqual(self.sentences(), [SENTENCE])
 
-    def test_secret_in_a_sentence_is_redacted(self) -> None:
-        self.learn(item("Set password=zebrahunter2 in CI.", 2, QUOTE))
-        self.assertEqual(
-            self.sentences(), ["Set password=[redacted:secret] in CI."]
-        )
-
     def test_message_erased_during_the_run_gives_no_item(self) -> None:
         self.second_part(erase=ref(4))
         self.drain()

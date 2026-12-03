@@ -21,12 +21,12 @@ from tests.store_support import (
 
 
 class SchemaTests(StoreCase):
-    """Marked schema 3 layout, pragmas, constraints and FTS triggers."""
+    """Marked schema 4 layout, pragmas, constraints and FTS triggers."""
 
-    def test_connect_rw_creates_marked_schema_3(self) -> None:
+    def test_connect_rw_creates_marked_schema_4(self) -> None:
         conn = self.rw()
-        self.assertEqual(store.SCHEMA_VERSION, 3)
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(store.SCHEMA_VERSION, 4)
+        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 4)
         found = {
             (r["type"], r["name"])
             for r in conn.execute(
@@ -44,6 +44,7 @@ class SchemaTests(StoreCase):
             "raw_line",
             "source_line",
             "raw_backfill",
+            "scrub_record",
             "event_fts",
             "knowledge",
             "knowledge_fts",
@@ -71,6 +72,7 @@ class SchemaTests(StoreCase):
             "event_cwd",
             "event_text_use",
             "source_line_raw",
+            "scrub_record_subject",
             "review_request_ready",
             "review_request_ordinary",
             "review_request_source",
@@ -113,7 +115,7 @@ class SchemaTests(StoreCase):
         insert_scope(first, "/keep")
         first.close()
         again = self.rw()
-        self.assertEqual(again.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(again.execute("PRAGMA user_version").fetchone()[0], 4)
         keys = [r["key"] for r in again.execute("SELECT key FROM scope")]
         self.assertEqual(keys, ["/keep"])
 
@@ -140,7 +142,7 @@ class SchemaTests(StoreCase):
     def test_connect_rw_refuses_newer_schema(self) -> None:
         store.ensure_private_dir(self.home)
         raw = sqlite3.connect(self.db)
-        raw.execute("PRAGMA user_version=4")
+        raw.execute("PRAGMA user_version=5")
         raw.close()
         with self.assertRaises(store.StoreUnavailableError):
             store.connect_rw(self.db)
@@ -256,15 +258,15 @@ class SchemaTests(StoreCase):
         sid, src = insert_scope(conn), insert_source(conn)
         call = insert_event(conn, src, sid, line=1, kind="tool_call")
         for line, kind in enumerate(
-            ("prompt", "reply", "harness", "delegation", "tool_error"), 2
+            ("prompt", "reply", "harness", "delegation", "tool_output"), 2
         ):
             insert_event(conn, src, sid, line=line, kind=kind, parent=call)
         err = conn.execute(
-            "SELECT parent_event_id FROM event WHERE kind = 'tool_error'"
+            "SELECT parent_event_id FROM event WHERE kind = 'tool_output'"
         ).fetchone()
         self.assertEqual(err["parent_event_id"], call)
         with self.assertRaises(sqlite3.IntegrityError):
-            insert_event(conn, src, sid, line=9, kind="tool_output")
+            insert_event(conn, src, sid, line=9, kind="made_up")
 
     def test_events_may_come_from_any_thread_class(self) -> None:
         conn = self.rw()

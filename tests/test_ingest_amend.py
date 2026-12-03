@@ -87,7 +87,7 @@ class AmendmentTests(IngestCase):
         )
         self.assertEqual(self.default_eligible(), 0)
 
-    def test_reviewer_threads_row_only(self) -> None:
+    def test_reviewer_threads_get_events(self) -> None:
         guard = {"subagent": {"other": "guardian"}}
         # k=None omits the replay start ordinal; the helper types k as int.
         no_start: dict[str, Any] = {"k": None}
@@ -112,13 +112,13 @@ class AmendmentTests(IngestCase):
         )
         self.assertEqual(
             [tuple(r) for r in rows],
-            [("thr-g1", "reviewer", 0), ("thr-g2", "reviewer", 0)],
+            [("thr-g1", "reviewer", 2), ("thr-g2", "reviewer", 2)],
         )
         self.assertEqual(
-            self.conn.execute("SELECT count(*) FROM event").fetchone()[0], 0
+            self.conn.execute("SELECT count(*) FROM event").fetchone()[0], 2
         )
 
-    def test_tool_error_links_across_passes(self) -> None:
+    def test_tool_output_links_across_passes(self) -> None:
         call = function_call(1, "exec_command", '{"cmd":"make"}', "c1")
         path = self.write(rollout(), [codex_meta("user", TID), call])
         self.run_ingest()
@@ -128,7 +128,7 @@ class AmendmentTests(IngestCase):
         self.run_ingest()  # the output arrives in a later pass
         rows = {r["kind"]: r for r in self.conn.execute("SELECT * FROM event")}
         self.assertEqual(
-            rows["tool_error"]["parent_event_id"], rows["tool_call"]["id"]
+            rows["tool_output"]["parent_event_id"], rows["tool_call"]["id"]
         )
         self.assertEqual(
             json.loads(self.need_source()["parse_state"])["pending"], {}
@@ -288,4 +288,8 @@ class AmendmentTests(IngestCase):
         state = json.loads(self.need_source()["parse_state"])
         self.assertEqual(set(state["pending"]), {"c2"})
         kinds = [e[2] for e in self.events()]
-        self.assertEqual(kinds, ["tool_call"])  # stale c1 does not link
+        self.assertEqual(kinds, ["tool_call", "tool_output"])
+        parent = self.conn.execute(
+            "SELECT parent_event_id FROM event WHERE kind = 'tool_output'"
+        ).fetchone()[0]
+        self.assertIsNone(parent)  # stale c1 does not link
