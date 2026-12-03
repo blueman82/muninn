@@ -136,7 +136,7 @@ class RenderTests(HookCase):
         self.assertLessEqual(len(block.encode()), hook.CODEX_BLOCK_LIMIT)
         self.assertGreaterEqual(block.count("\n▓ 1: K_"), 1)
         self.assertIn(
-            "more memories. Before you write code, run: muninn know"
+            "more memories. Before you start a task, run: muninn know"
             " context --page 2",
             block,
         )
@@ -179,7 +179,7 @@ class RenderTests(HookCase):
         self.assertIn("▓ MUNINN MEMORY · repo · 1 of 9", small)
         self.assertIn("1. memory too long: run muninn know show", small)
         self.assertIn(
-            "▓ 8 more memories. Before you write code, run: muninn know"
+            "▓ 8 more memories. Before you start a task, run: muninn know"
             " context --page 2",
             small,
         )

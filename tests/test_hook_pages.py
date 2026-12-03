@@ -17,7 +17,7 @@ from tests.test_cli_learning import CliLearningCase
 
 CODE = re.compile(r"^▓ (\d+): (K_[0-9a-f]{32})$", re.M)
 MORE = re.compile(
-    r"^▓ (\d+) more memories\. Before you write code, run: muninn know"
+    r"^▓ (\d+) more memories\. Before you start a task, run: muninn know"
     r" context --page (\d+)",
     re.M,
 )
