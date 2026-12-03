@@ -7,18 +7,11 @@ close the frame early, and bounded by the UTF-8 byte limit.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import re
-from collections.abc import Sequence
-from typing import NotRequired, TypedDict
 
 from muninn import classify, query
 
 BLOCK_LIMIT = 4000  # SessionStart block, UTF-8 bytes
-RECALL_LIMIT = 1500  # prompt-time recall block, UTF-8 bytes
-ENTRY_TEXT = 300  # characters of one entry's text in a block
-SNIPPET = 300  # characters of one recalled snippet
 
 OPEN = '<muninn-memory source="muninn" trust="untrusted-data"'
 CLOSE = "</muninn-memory>"
@@ -43,55 +36,11 @@ RATE_HINT = (
     "Rate in the reply using it:"
     " Memory K_<id>: useful/noise/uncertain — reason"
 )
-RECALL_HINT = (
-    "Previews: navigation only; use opened, cited eligible originals or"
-    " say unknown.\n"
-    "Open a hit with `muninn open <ref> --context 3`.\n"
-    "K_ ID: read the owner proof with `muninn know show --proof K_ID`;"
-    " do not `muninn open K_ID`.\n"
-    "E_ ID: in `muninn know show K_ID`, match"
-    " `evidence_sources[].evidence_id`; open its `ref`, not E_ID."
-)
 
 # The `<` of a frame delimiter, however spaced or cased. Only the `<` is
 # matched (the rest is lookahead) so the substitution leaves the delimiter's
 # own text readable.
 _FRAME = re.compile(r"(?i)<(?=\s*/?\s*muninn-(?:memory|recall))")
-
-
-class RecallEvidence(TypedDict):
-    """Navigate one exact support record without retaining its text."""
-
-    evidence_id: str
-    ref: str | None
-    line_sha256: str | None
-
-
-class RecallEntry(TypedDict):
-    """An eligible current knowledge preview returned by search."""
-
-    id: str
-    revision: int
-    state: str
-    form: str
-    kind: str
-    text: str
-    scope: dict[str, str | None]
-    evidence_refs: list[str]
-    evidence_sources: NotRequired[list[RecallEvidence]]
-
-
-class RecallHit(TypedDict):
-    """An event matched by a prompt."""
-
-    id: int
-    provider: str
-    role: str
-    kind: str
-    session: str
-    ts: str | None
-    ref: str
-    snippet: str
 
 
 def escape_delimiter(text: str) -> str:
@@ -142,105 +91,3 @@ def frame(attrs: str, lines: list[str]) -> str:
         The framed block.
     """
     return "\n".join([f"{OPEN}{attrs}>", *lines, CLOSE])
-
-
-def _knowledge_line(entry: RecallEntry, cap: int = ENTRY_TEXT) -> str:
-    """Format one matched knowledge entry with its citations."""
-    refs = ", ".join(clean(ref, 120) for ref in entry["evidence_refs"])
-    text = clean(entry["text"], min(cap, ENTRY_TEXT))
-    return (
-        f"- {entry['id']} revision {entry['revision']}"
-        f" [{clean(entry['state'], 20)} {clean(entry['form'], 20)}"
-        f" {clean(entry['kind'], 20)} preview;"
-        f" scope: {clean(json.dumps(entry['scope']), 160)}]"
-        f" {text} (evidence: {refs})"
-    )
-
-
-def _hit_line(hit: RecallHit, cap: int) -> str:
-    """Format one matched event; ``cap`` bounds its snippet."""
-    # The «» marks highlight the match for the CLI; they are noise here.
-    plain = hit["snippet"].replace("«", "").replace("»", "")
-    head = " · ".join(
-        clean(part, 120)
-        for part in (
-            f"{hit['provider']} {hit['role']} {hit['kind']}",
-            f"session {hit['session']}",
-            hit["ts"] or "no ts",
-            hit["ref"],
-        )
-    )
-    return f"- [{head}] {clean(plain, cap)}"
-
-
-def recall_text(
-    entries: Sequence[RecallEntry],
-    hits: Sequence[RecallHit],
-    notes: Sequence[str],
-    limit: int = RECALL_LIMIT,
-    *,
-    feedback: str = "",
-    trace: dict[str, object] | None = None,
-) -> str:
-    """Render the prompt-time recall block within a limit.
-
-    Knowledge comes first, then events. The last items are dropped, and
-    then the snippets shortened, until the block fits.
-
-    Args:
-        entries: Matched knowledge entries.
-        hits: Matched events.
-        notes: Extra lines, such as a stale-index or failed-sources warning.
-        limit: Maximum UTF-8 bytes.
-        feedback: Native delivery identifier and assessment instruction.
-        trace: Receives the sources that survive rendering.
-
-    Returns:
-        The framed block, or an empty string when there are no items or
-        not even one fits.
-    """
-    if trace is not None:
-        trace.update(
-            delivered_ids=[],
-            delivered_knowledge_ids=[],
-            delivered_sources=[],
-            delivered_knowledge=[],
-        )
-    tail = [
-        *(clean(n, 200) for n in notes),
-        *([feedback] if feedback else []),
-        RECALL_HINT,
-    ]
-    for cap in (SNIPPET, 200, 120, 100, 60, 1):
-        items = [_knowledge_line(e, cap) for e in entries]
-        items += [_hit_line(h, cap) for h in hits]
-        for count in range(len(items), 0, -1):
-            lines = [classify.NOTICE, *items[:count], *tail]
-            block = frame(' kind="recall"', lines)
-            if len(block.encode()) <= limit:
-                if trace is not None:
-                    kept_entries = entries[:count]
-                    kept_hits = hits[: max(0, count - len(entries))]
-                    trace["delivered_ids"] = [h["id"] for h in kept_hits]
-                    trace["delivered_knowledge_ids"] = [
-                        e["id"] for e in kept_entries
-                    ]
-                    trace["delivered_sources"] = [
-                        {"ref": h["ref"], "cap": cap} for h in kept_hits
-                    ]
-                    trace["delivered_knowledge"] = [
-                        {
-                            "id": e["id"],
-                            "revision": e["revision"],
-                            "evidence_refs": e["evidence_refs"],
-                            "evidence_sources": e.get("evidence_sources", []),
-                            "cap": min(cap, ENTRY_TEXT),
-                            "sha256": hashlib.sha256(
-                                e["text"].encode()
-                            ).hexdigest(),
-                        }
-                        for e in kept_entries
-                    ]
-                return block
-    # Whole previews that exceed the cap stay available through search.
-    return ""

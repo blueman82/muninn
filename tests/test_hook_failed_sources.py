@@ -7,7 +7,7 @@ import time
 from muninn import obs
 from muninn.cli_maint import heartbeat
 from muninn.ingest import PassStats
-from tests.hook_support import HookCase, RecallCase
+from tests.hook_support import HookCase
 
 NOTE = "muninn: the last finished invocation recorded"
 
@@ -54,18 +54,3 @@ class FailedSourcesNoteTests(HookCase):
         text = self.body(self.start_hook())
         self.assertNotIn(NOTE, text)
         self.assertNotIn("the index is stale", text)
-
-
-class FailedSourcesPromptTests(RecallCase):
-    """The per-prompt hook adds the note only when it has something to say."""
-
-    def test_the_prompt_hook_notes_failed_sources_only_with_content(
-        self,
-    ) -> None:
-        self.talk("a", "alphaterm betaterm gammaterm deltaterm")
-        self.noise(self.repo)
-        obs.write_status(self.home, {"failed": 3})
-        self.assertIn(
-            f"{NOTE} 3 failed source read attempt(s)", self.body(self.ask())
-        )
-        self.assertEqual(self.ask("nothing matches zzterm yyterm xxterm"), {})

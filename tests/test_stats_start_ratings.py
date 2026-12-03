@@ -310,24 +310,6 @@ class StartRatingStatsTests(RecallCase):
         # The part names no session and no place in a transcript.
         self.assertNotIn(S1[:12], json.dumps(part))
 
-    def test_recall_review_gives_the_same_counts(self) -> None:
-        self.log(
-            start_line(S1, 1.0, A, B),
-            start_line(S2, 2.0, A, provider="claude"),
-        )
-        self.say(self.thread(), f"Memory {A}: useful — fits")
-        review = self.command("recall-review")
-        found = self.ratings()
-        self.assertEqual(found["by_provider"], review["start_assessments"])
-        self.assertEqual(
-            found["by_provider"],
-            {
-                "codex": counts(useful=1, unassessed=1),
-                "claude": counts(unassessed=1),
-            },
-        )
-        self.assertEqual(len(review["start_blocks"]), 2)
-
     def test_usage_flag_keeps_the_part(self) -> None:
         self.log(start_line(S1, 1.0, A))
         report = self.command("stats", "--usage")

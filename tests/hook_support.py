@@ -31,10 +31,6 @@ USAGE = (
 
 TAG = re.compile(r"(?i)<\s*/?\s*muninn-(?:memory|recall)")
 AKIA = "AKIA" + "ABCDEFGHIJKLMNOP"
-RECALL_OPEN = (
-    '<muninn-memory source="muninn" trust="untrusted-data" kind="recall">'
-)
-HINT = "`muninn open <ref> --context 3`"
 Q = "alphaterm betaterm gammaterm deltaterm"
 LAUNCHER = Path(__file__).resolve().parent.parent / "bin" / "muninn"
 HOOKS_JSON = LAUNCHER.parent.parent / "integrations/codex/hooks/hooks.json"
@@ -278,17 +274,6 @@ class RecallCase(HookCase):
         )
         assert event is not None
         return event
-
-    def lines(self, out: object) -> list[str]:
-        """Return the bullet lines of a hook answer.
-
-        Args:
-            out: Parsed provider JSON.
-
-        Returns:
-            Lines of the context text that start with ``- ``.
-        """
-        return [x for x in self.body(out).split("\n") if x.startswith("- ")]
 
 
 class HookCliCase(tcli.CliCase, KnowledgeContextCase):

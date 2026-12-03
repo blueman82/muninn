@@ -12,6 +12,7 @@ from typing import Any, BinaryIO
 from unittest import mock
 
 from muninn import hook, hook_frame, knowledge_read
+from muninn.hook_retrieval import RETRIEVAL_HINT
 from muninn.knowledge_models import KnowledgeContext, KnowledgeView
 from tests import test_classify as tc
 from tests.hook_nonregular import nonregular
@@ -49,14 +50,12 @@ class RenderTests(HookCase):
         )
 
     def test_limits_are_the_documented_ones(self) -> None:
-        self.assertEqual((hook.BLOCK_LIMIT, hook.RECALL_LIMIT), (4000, 1500))
         self.assertEqual(
-            (hook.CODEX_BLOCK_LIMIT, hook.CODEX_RECALL_LIMIT), (2800, 900)
+            (hook.BLOCK_LIMIT, hook.CODEX_BLOCK_LIMIT), (4000, 2800)
         )
         self.assertEqual(
             (hook.MAX_INPUT, hook.FIRST_LINE), (64 * 1024, 1024 * 1024)
         )
-        self.assertEqual((hook.MIN_TERMS, hook.MAX_EVENTS), (3, 3))
 
     def test_codex_caps_fit_its_token_limits_at_under_two_chars_a_token(
         self,
@@ -72,58 +71,22 @@ class RenderTests(HookCase):
             for handler in group["hooks"]
             if "additionalContextLimit" in handler
         }
-        caps = {
-            "SessionStart": hook.CODEX_BLOCK_LIMIT,
-            "UserPromptSubmit": hook.CODEX_RECALL_LIMIT,
-        }
-        self.assertEqual(set(tokens), set(caps))
-        for event, cap in caps.items():
-            with self.subTest(event):
-                self.assertLessEqual(cap / tokens[event], 1.9)
+        self.assertEqual(set(tokens), {"SessionStart", "UserPromptSubmit"})
+        self.assertLessEqual(
+            hook.CODEX_BLOCK_LIMIT / tokens["SessionStart"], 1.9
+        )
+        # The advisory instruction is the whole prompt block.
+        self.assertLessEqual(
+            len(RETRIEVAL_HINT.encode()) / tokens["UserPromptSubmit"], 1.9
+        )
 
     def test_codex_caps_keep_room_for_the_fixed_lines_and_a_full_item(
         self,
     ) -> None:
-        uuid = "019a1b2c-3d4e-5f60-7182-93a4b5c6d7e8"
         stale = (
             "muninn: the index is stale (last pass 12345s ago);"
             " recent sessions may be missing.",
         )
-        ident = self.add(content="t" * 300)
-        entry: hook_frame.RecallEntry = {
-            "id": ident,
-            "revision": 1,
-            "state": "active",
-            "form": "note",
-            "kind": "procedure",
-            "text": "t" * 300,
-            "scope": self.scope.model_dump(),
-            "evidence_refs": [self.evidence[0].id],
-        }
-        hit: hook_frame.RecallHit = {
-            "id": 12345,
-            "provider": "codex",
-            "role": "assistant",
-            "kind": "reply",
-            "session": uuid[:8],
-            "ts": "2026-01-02T03:04:05.123Z",
-            "ref": f"codex:{uuid}:12345.12",
-            "snippet": "s" * 400,
-        }
-        combos: list[
-            tuple[list[hook_frame.RecallEntry], list[hook_frame.RecallHit]]
-        ] = [([entry], []), ([], [hit]), ([entry], [hit])]
-        for entries, hits in combos:
-            text = hook_frame.recall_text(
-                entries, hits, stale, hook.CODEX_RECALL_LIMIT
-            )
-            with self.subTest(entries=len(entries), hits=len(hits)):
-                self.assertTrue(text)
-                self.assertLessEqual(
-                    len(text.encode()), hook.CODEX_RECALL_LIMIT
-                )
-                self.assertEqual(len(TAG.findall(text)), 2)
-                self.assertIn(f"- {ident} " if entries else "- [codex", text)
         many = [
             self.entry(n, text="t" * 300, quote="q" * 120) for n in range(9)
         ]

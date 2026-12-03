@@ -12,6 +12,8 @@ from muninn import cli, hook, hook_retrieval
 from tests.cli_support import CliCase, fake_run
 
 FILES = ("recall.off", "recall.advisory")
+STATES = ((), ("recall.off",), ("recall.advisory",), FILES)
+OLD_STORE = ("recall-review.sqlite", "recall-review.sqlite-journal")
 SHARED = "recall_mode"
 PROMPT = "alphaterm betaterm gammaterm deltaterm"
 
@@ -40,19 +42,30 @@ class DoctorCase(CliCase):
             code, out, _ = self.muninn("doctor")
         return code, out
 
+    def check(self, name: str) -> dict[str, Any]:
+        """Run doctor and return the one check with this name."""
+        out = self.doctor()[1]
+        found = [c for c in out["checks"] if c["check"] == name]
+        self.assertEqual(len(found), 1)
+        return found[0]
+
     def recall_check(self) -> dict[str, Any]:
         """Run doctor and return the one recall check."""
-        out = self.doctor()[1]
-        found = [c for c in out["checks"] if c["check"] == "recall_mode"]
-        self.assertEqual(len(found), 1)
-        self.assertIsNot(found[0]["ok"], False)
-        self.assertEqual(found[0]["level"], "info")
-        return found[0]
+        found = self.check("recall_mode")
+        self.assertIsNot(found["ok"], False)
+        self.assertEqual(found["level"], "info")
+        return found
 
     def touch(self, *names: str) -> None:
         """Make each named file in the data folder."""
         for name in names:
             (self.home / name).touch(0o600)
+
+    def only(self, *names: str) -> None:
+        """Leave only the named mode files in the data folder."""
+        for name in FILES:
+            (self.home / name).unlink(missing_ok=True)
+        self.touch(*names)
 
     def swap_rule(self) -> None:
         """Put a fixed answer into the shared rule function."""
@@ -64,8 +77,8 @@ class DoctorCase(CliCase):
 class DoctorRecallModeTests(DoctorCase):
     """The recall_mode check follows the rule of the prompt hook."""
 
-    def test_no_file_is_on(self) -> None:
-        self.assertEqual(self.recall_check()["detail"], "on")
+    def test_no_file_is_advisory(self) -> None:
+        self.assertEqual(self.recall_check()["detail"], "advisory")
 
     def test_advisory_file(self) -> None:
         self.touch("recall.advisory")
@@ -79,11 +92,16 @@ class DoctorRecallModeTests(DoctorCase):
         self.touch("recall.off", "recall.advisory")
         self.assertEqual(self.recall_check()["detail"], "off")
 
+    def test_only_two_values(self) -> None:
+        for names in STATES:
+            self.only(*names)
+            with self.subTest(names=names):
+                expected = "off" if "recall.off" in names else "advisory"
+                self.assertEqual(self.recall_check()["detail"], expected)
+
     def test_check_is_ok_true(self) -> None:
-        for names in ((), ("recall.off",), ("recall.advisory",), FILES):
-            for name in FILES:
-                (self.home / name).unlink(missing_ok=True)
-            self.touch(*names)
+        for names in STATES:
+            self.only(*names)
             self.assertIs(self.recall_check()["ok"], True)
 
     def test_exit_code_and_ok_do_not_change(self) -> None:
@@ -132,14 +150,56 @@ class SharedRuleTests(DoctorCase):
 
     def test_hook_keeps_its_trace_codes(self) -> None:
         cases = (
-            ("recall.advisory", "recall_advisory"),
-            ("recall.off", "recall_off"),
+            ((), "recall_advisory"),
+            (("recall.advisory",), "recall_advisory"),
+            (("recall.off",), "recall_off"),
+            (FILES, "recall_off"),
         )
-        for name, code in cases:
-            self.touch(name)
-            trace: dict[str, object] = {}
-            out = hook.prompt_submit(
-                self.prompt(), "claude", self.env, trace=trace
-            )
-            self.assertEqual(trace.get("skipped"), code)
-            self.assertEqual("hookSpecificOutput" in out, name != FILES[0])
+        for names, code in cases:
+            self.only(*names)
+            with self.subTest(names=names):
+                trace: dict[str, object] = {}
+                out = hook.prompt_submit(
+                    self.prompt(), "claude", self.env, trace=trace
+                )
+                self.assertEqual(trace.get("skipped"), code)
+                self.assertEqual(
+                    "hookSpecificOutput" in out, code == "recall_advisory"
+                )
+
+
+class OldReviewStoreTests(DoctorCase):
+    """Doctor accepts the review store that an earlier version left."""
+
+    def leave_old_store(self) -> None:
+        """Make the old review store and its journal, each private."""
+        for name in OLD_STORE:
+            path = self.home / name
+            path.write_bytes(b"old review data")
+            path.chmod(0o600)
+
+    def test_old_review_store_is_not_an_unexpected_file(self) -> None:
+        self.assertIs(self.check("unexpected_files")["ok"], True)
+        modes = self.check("file_modes")["ok"]
+        self.leave_old_store()
+        found = self.check("unexpected_files")
+        self.assertIs(found["ok"], True)
+        self.assertEqual(found["detail"], "")
+        self.assertIs(self.check("file_modes")["ok"], modes)
+
+    def test_doctor_keeps_the_old_review_store(self) -> None:
+        self.leave_old_store()
+        self.doctor()
+        for name in OLD_STORE:
+            with self.subTest(name=name):
+                data = (self.home / name).read_bytes()
+                self.assertEqual(data, b"old review data")
+
+    def test_a_different_file_is_still_unexpected(self) -> None:
+        self.leave_old_store()
+        stray = self.home / "stray.bak"
+        stray.write_bytes(b"x")
+        stray.chmod(0o600)
+        found = self.check("unexpected_files")
+        self.assertIs(found["ok"], False)
+        self.assertEqual(found["detail"], "stray.bak")

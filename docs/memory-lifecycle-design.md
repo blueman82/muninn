@@ -249,7 +249,7 @@ Shared candidate checks must not bypass the transaction.
 ### Supply context to later work
 
 Muninn startup includes complete eligible notes and a compact `guide` index.
-Prompt recall selects scoped context in byte limits.
+The prompt hook gives a short search instruction and no memory text.
 Hermes uses small memory blocks and fixed prompt snapshots.
 It refreshes those snapshots after context compression.
 
@@ -278,7 +278,7 @@ Show startup `action` only when needed.
 
 Keep ordinary safely contained errors available for checks.
 
-Muninn source anchors: [knowledge models](../muninn/knowledge_models.py), [bounded startup context](../muninn/knowledge_push.py), [scoped recall](../muninn/hook_recall.py), [capture](../muninn/hook_learn.py), [`original` `evidence`](../muninn/review_evidence.py), [atomic commit](../muninn/review_commit.py), and [erasure](../muninn/knowledge_erase.py).
+Muninn source anchors: [knowledge models](../muninn/knowledge_models.py), [bounded startup context](../muninn/knowledge_push.py), [capture](../muninn/hook_learn.py), [`original` `evidence`](../muninn/review_evidence.py), [atomic commit](../muninn/review_commit.py), and [erasure](../muninn/knowledge_erase.py).
 
 These are comparable functions.
 Their policies, coverage, and live verification can be different.
@@ -1091,7 +1091,7 @@ This adds test coverage.
 It does not prove a runtime defect or measured benefit.
 Keep the current terse extraction prompt unless controlled `evaluation` finds a repeatable quality problem.
 
-Muninn sources used to compare: [content models](../muninn/knowledge_models.py), [recall `review`](../muninn/cli_recall_review.py), [learning `evaluation`](https://github.com/blueman82/muninn/blob/a6a9a158c692e6efbd61af471b07de91b7b3ab1a/tools/learning_eval/pilot.py), and [procedural-paraphrase fixture](https://github.com/blueman82/muninn/blob/bd034b3139701145b2ad2e5f93350681a07fbf33/tests/fixtures/learning/procedural-paraphrase.json).
+Muninn sources used to compare: [content models](../muninn/knowledge_models.py), [learning `evaluation`](https://github.com/blueman82/muninn/blob/a6a9a158c692e6efbd61af471b07de91b7b3ab1a/tools/learning_eval/pilot.py), and [procedural-paraphrase fixture](https://github.com/blueman82/muninn/blob/bd034b3139701145b2ad2e5f93350681a07fbf33/tests/fixtures/learning/procedural-paraphrase.json).
 
 HyperSkill sources, pinned to the inspected checkout:
 

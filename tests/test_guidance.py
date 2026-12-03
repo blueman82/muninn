@@ -1,4 +1,4 @@
-"""Public help and rendered recall guide navigation and factual support."""
+"""Public help and hook text guide navigation and factual support."""
 
 from __future__ import annotations
 
@@ -70,9 +70,9 @@ class GuidanceTests(CliCase):
 
 
 class HookGuidanceTests(RecallCase):
-    """Hook output carries the guidance once, within its size caps."""
+    """Hook output carries the guidance, within the start size caps."""
 
-    def test_bounded_start_and_recall_contain_support_guidance_once(
+    def test_bounded_start_and_prompt_advice_contain_support_guidance(
         self,
     ) -> None:
         self.talk("guidance", "alphaterm betaterm gammaterm deltaterm")
@@ -92,10 +92,6 @@ class HookGuidanceTests(RecallCase):
                 with self.subTest(provider=provider, phrase=phrase):
                     self.assertIn(phrase, text)
             self.assertEqual(text.count("answer_citable=false"), 1)
-            recall = self.body(self.ask(provider=provider))
-            self.assertLessEqual(
-                len(recall), 900 if provider == "codex" else 1500
-            )
-            for phrase in ("navigation only", "opened", "cited", "unknown"):
-                self.assertIn(phrase, recall)
-            self.assertEqual(recall.count("navigation only"), 1)
+            advice = self.body(self.ask(provider=provider))
+            for phrase in ("navigate", "opened", "cited", "unknown"):
+                self.assertIn(phrase, advice)

@@ -88,9 +88,9 @@ Read `detail` before taking a step.
 
 ## Prompt recall check
 
-- `recall_mode` reports the prompt recall mode: `off`, `advisory` or `on`.
+- `recall_mode` reports the prompt recall mode: `advisory` or `off`.
   The file `recall.off` in the data directory gives `off`.
-  If not, the file `recall.advisory` gives `advisory`.
+  With no `recall.off`, the mode is `advisory`, with or without the file `recall.advisory`.
   This is informational, and each value is an owner choice.
 
 ## Learning checks

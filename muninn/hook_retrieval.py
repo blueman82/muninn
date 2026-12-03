@@ -1,4 +1,4 @@
-"""Static prompt guidance for advisory retrieval mode."""
+"""The two prompt modes, off and advisory, and the advisory guidance."""
 
 from __future__ import annotations
 
@@ -9,10 +9,9 @@ from muninn.hook_context import as_payload
 # Owner switches in the data dir. The prompt hook and doctor read only
 # whether they exist.
 RECALL_OFF = "recall.off"  # UserPromptSubmit prints {}
-RECALL_ADVISORY = "recall.advisory"  # search guidance, no recall block
+RECALL_ADVISORY = "recall.advisory"  # same as no file: search guidance
 MODE_OFF = "off"
 MODE_ADVISORY = "advisory"
-MODE_ON = "on"
 RETRIEVAL_HINT = (
     "<muninn-retrieval>\n"
     'For project context/knowledge retrieval run `muninn search "<terms>"`;'
@@ -35,14 +34,9 @@ def recall_mode(home: Path) -> str:
         home: Data directory.
 
     Returns:
-        ``off`` when ``recall.off`` exists, else ``advisory`` when
-        ``recall.advisory`` exists, else ``on``.
+        ``off`` when ``recall.off`` exists, else ``advisory``.
     """
-    if (home / RECALL_OFF).exists():
-        return MODE_OFF
-    if (home / RECALL_ADVISORY).exists():
-        return MODE_ADVISORY
-    return MODE_ON
+    return MODE_OFF if (home / RECALL_OFF).exists() else MODE_ADVISORY
 
 
 def advisory_output(payload: object) -> dict[str, object]:
