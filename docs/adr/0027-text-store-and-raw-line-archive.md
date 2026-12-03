@@ -25,7 +25,7 @@ Muninn dropped the fields of a transcript line that it did not parse, for exampl
   Each distinct line has one row.
   The table `source_line` links each source line to its archived line.
 - **Keyed keys.** Each key is a hex HMAC-SHA256 with `tombstone.key`. It is never a plain hash.
-  So a short erased text cannot be found again from its key.
+  So nobody can find a short erased text again from its key.
   A label in the HMAC input keeps text keys, raw line keys and `ev2:` tags apart.
 - **Secrets.** Ingest does not archive a line in which redaction finds a secret.
   Event text keeps its redaction until a later step changes it.

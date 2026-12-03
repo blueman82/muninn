@@ -333,7 +333,7 @@ def _upsert_source(
 
 
 def _clear_source(conn: sqlite3.Connection, source_id: int) -> int:
-    """Delete a source's events, lines, issues and usage; return removed."""
+    """Delete a source's events, lines, issues and usage. Return removed."""
     removed = store_text.clear_source(conn, source_id)
     for table in ("source_issue", "usage", "raw_backfill"):
         conn.execute(f"DELETE FROM {table} WHERE source_id = ?", (source_id,))

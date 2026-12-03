@@ -22,7 +22,7 @@ Erasure is permanent.
 It secure-deletes rows and full-text entries.
 It writes tombstones with IDs and hashes only to prevent reimport from sources and fork copies.
 `--match` searches `event` text, governed knowledge, `reason` values, expiry conditions, claims, `evidence`, and unresolved content.
-It also searches the archived raw lines, also for the text in escaped JSON form. A line that matches only there is erased as a whole line.
+It also searches the archived raw lines, also for the text in escaped JSON form. Erase removes a line that matches only there as a whole line.
 When archived raw lines still hold erased text, `residue` also lists `raw_line:N` with their count.
 
 Erasure follows prior revisions and `support`/read links.

@@ -583,7 +583,7 @@ A configuration it cannot safely edit prints `FAILED: <why>` (exit 1).
 Select one session, one event locator, or a literal match of at least four characters after whitespace is trimmed.
 `--match` searches event text and governed knowledge content, conditions, claims, evidence excerpts and unresolved content.
 It also searches the archived raw lines, also for the text in escaped JSON form.
-A line that matches only there is erased as a whole line.
+Erase removes a line that matches only there as a whole line.
 Erasure follows support and review-read links through earlier revisions, withdraws affected guides, clears explanations and fences affected requests.
 Candidates, decision revisions and pending decision locators are cleared too, so an erased candidate cannot be shown or applied.
 IDs, statuses, digests and timestamps stay for audit.

@@ -110,7 +110,7 @@ While learning is off (the default), the learning notice replaces that line.
 
 `<muninn-memory` and `<muninn-recall` are the only automatic-injection markers. Ingest flags any
 stored text that contains either (or the CLI notice sentence), so pasted blocks are excluded from
-normal prompts; hook contexts themselves are never stored.
+normal prompts. Hook contexts are not stored as events. The raw line archive keeps the transcript lines that hold them.
 
 ## Privacy
 
@@ -123,7 +123,7 @@ normal prompts; hook contexts themselves are never stored.
 - Best-effort secret redaction at ingest and on every output.
 - `muninn erase` writes tombstones, checked before any line is parsed, so a rescan, restart or
   archive move cannot bring erased content back. Content tombstones are keyed HMACs: `tombstone.key`
-  (32 random bytes, made on the first ingest or real erase) must be restored from a backup if lost, since a
+  (32 random bytes, made on the first ingest or real erase) is necessary. If you lose it, restore it from a backup, since a
   new key stops existing tombstones matching; ingest, rebuild and erase exit 4 without it. Erase
   uses secure delete on the tables and the full-text index, scans the data directory for residue,
   and removes fork copies of an erased line. Provider transcripts, backups and free disk blocks are

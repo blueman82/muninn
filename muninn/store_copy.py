@@ -221,7 +221,7 @@ def _copy(
         ):
             raise ValueError("cutover_source_mismatch")
         if source_version != store.SCHEMA_VERSION and table == "store_meta":
-            # An older marker names its own version; the target keeps its.
+            # An older marker names its own version. The target keeps its own.
             if [
                 tuple(row)
                 for row in target.execute("SELECT * FROM store_meta")

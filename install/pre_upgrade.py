@@ -56,7 +56,7 @@ def keep_copy(ctx: Ctx, rec: Record, path: Path) -> bool:
 
     Args:
         ctx: Installer context with the data directory.
-        rec: The run record; it gets ``snapshot`` with the copy's name.
+        rec: The run record. It gets ``snapshot`` with the copy's name.
         path: The store file.
 
     Returns:

@@ -80,7 +80,7 @@ CREATE INDEX tombstone_thread ON tombstone(provider, thread_id);
 """
 
 # Each distinct event text and raw line is kept once. A key is a keyed
-# HMAC, so a short erased text cannot be found again from its key.
+# HMAC, so nobody can find a short erased text again from its key.
 TEXT_TABLES_SQL = r"""
 CREATE TABLE event_text (id INTEGER PRIMARY KEY,
   key TEXT NOT NULL UNIQUE,  -- hex HMAC-SHA256 with tombstone.key
