@@ -246,9 +246,6 @@ def content_tombstones(
 ) -> list[TombstoneRow]:
     """Make the content tombstones of a plan.
 
-    This is the only place a plan needs the tombstone key, so it runs when
-    the plan is applied and a dry run leaves no key file behind.
-
     Args:
         conn: Connection to the store.
         target: The plan.
