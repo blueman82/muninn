@@ -18,6 +18,7 @@ from typing import cast
 from muninn import classify, platform_io, review_settings, store
 from muninn.knowledge_read import read_snapshot
 from muninn.obs_sessions import ai_commands, call_records
+from muninn.obs_start_ratings import start_ratings
 from muninn.obs_status import (
     ELIGIBLE,
     RECEIPTED,
@@ -259,6 +260,7 @@ def stats(
     with read_snapshot(conn):
         out = _table_counts(conn)
         out["ai_commands"] = ai_commands(conn, home)
+        out["start_ratings"] = start_ratings(conn, home)
         out["review"] = review_stats(conn, time.time(), home).model_dump(
             mode="json"
         )
