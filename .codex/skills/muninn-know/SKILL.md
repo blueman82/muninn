@@ -86,7 +86,7 @@ These paths show the stored text:
 - session start
 - `know context` and `know context --page`
 - `know search`
-- search previews and recall
+- search previews
 
 For learned knowledge, that text is one sentence that the model wrote.
 These paths do not show the full owner message. Get it with `muninn know show --proof K_ID`.

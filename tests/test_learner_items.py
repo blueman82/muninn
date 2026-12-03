@@ -77,7 +77,7 @@ class KeptItemTests(LearnerRunCase):
             with self.subTest(path=path):
                 self.assertIn(SENTENCE, text)
                 self.assertNotIn("alwasy", text)
-        recall = hook.prompt_submit(
+        advice = hook.prompt_submit(
             {
                 "hook_event_name": "UserPromptSubmit",
                 "cwd": str(self.repo),
@@ -87,7 +87,8 @@ class KeptItemTests(LearnerRunCase):
             "claude",
             {"MUNINN_HOME": str(self.home)},
         )
-        self.assertIn(SENTENCE, json.dumps(recall))
+        self.assertNotIn(SENTENCE, json.dumps(advice))
+        self.assertNotIn("alwasy", json.dumps(advice))
 
     def test_quote_that_is_not_in_the_message_is_refused(self) -> None:
         self.learn(

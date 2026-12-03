@@ -9,15 +9,8 @@ The sources of the two pictures are `diagrams/muninn-overview.html` and `diagram
 - **One transcript-store writer at a time.** The poller, `ingest`, `erase`, `compact`, `rebuild` and
   normalized knowledge writers take an exclusive lock on `writer.lock`: `fcntl.flock`. Readers open the database read-only. The journal mode is
   DELETE, so a crash leaves a journal that the next writer rolls back.
-- **Recall review.** Nonempty generated recall blocks have sequential delivery ids.
-  A separate private metadata database serializes counter and checkpoint updates in
-  SQLite transactions, independently of the transcript-store writer lock. It records
-  final source refs after shortening, request/session fingerprints and excerpt caps,
-  never conversation text. Unavailable or busy audit storage preserves recall with
-  an explicit uncounted-delivery warning. Every 50 recorded deliveries triggers a
-  persistent review reminder; `recall-review` resolves requests and model assessments
-  from the transcript index. Reviews open originals, distinguish model self-ratings
-  from validated usefulness, and acknowledge completed batches explicitly.
+- **Prompt hook.** The hook has two modes, advisory and off. Advisory gives a fixed search
+  instruction. The hook reads no store and adds no memory text to a prompt (ADR 0027).
 - **Learning.** Each new part of a session with an owner message gets
   one headless run. The poller starts it with Claude or Codex. The run reads with the Muninn read commands.
   Muninn code checks each item and writes it.

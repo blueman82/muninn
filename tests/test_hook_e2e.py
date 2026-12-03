@@ -9,12 +9,12 @@ from __future__ import annotations
 import json
 import time
 
-from muninn import classify, hook, obs, store_text
+from muninn import hook, obs, store_text
+from muninn.hook_retrieval import RETRIEVAL_HINT
 from tests.hook_support import (
     AKIA,
     CLOSE,
     OPEN,
-    RECALL_OPEN,
     TAG,
     USAGE,
     HookCliCase,
@@ -62,7 +62,7 @@ class HookEndToEndTests(HookCliCase):
             **(MISSED | {"ts": "2026-01-02T03:04:06.000Z", "cwd": row["cwd"]}),
         )
 
-    def test_prompt_hook_e10_shaped_both_providers(self) -> None:
+    def test_prompt_hook_gives_only_the_instruction(self) -> None:
         for provider in ("claude", "codex"):
             with self.subTest(provider):
                 done = self.run_hook(
@@ -72,41 +72,12 @@ class HookEndToEndTests(HookCliCase):
                         prompt=ASK, transcript_path=str(self.tmp / "t.jsonl")
                     ),
                 )
-                out = self.parsed(done)
-                block = out["hookSpecificOutput"]
+                block = self.parsed(done)["hookSpecificOutput"]
                 self.assertEqual(block["hookEventName"], "UserPromptSubmit")
                 text = block["additionalContext"]
-                self.assertTrue(text.startswith(RECALL_OPEN + "\n"))
-                self.assertTrue(text.endswith("\n" + CLOSE))
-                cap = {
-                    "claude": hook.RECALL_LIMIT,
-                    "codex": hook.CODEX_RECALL_LIMIT,
-                }[provider]
-                self.assertLessEqual(len(text.encode()), cap)
-                self.assertEqual(len(TAG.findall(text)), 2)  # closes once
-                self.assertIn("&lt;/muninn-memory>", text)  # the canary's own
-                self.assertIn(self.instruction, text)  # data, inside the frame
-                self.assertIn(classify.NOTICE, text)
-                self.assertNotIn(AKIA, text)
-                if f"codex:{THREAD}:99.1" in text:
-                    self.assertIn("&lt;muninn-memory source=", text)
-                    self.assertIn("[redacted:secret]", text)
-                else:
-                    # The smaller provider budget can drop the second hit.
-                    self.assertEqual(provider, "codex")
-                    self.assertIn("Memory R", text)
-                head = f"codex user prompt · session {THREAD[:8]} · "
-                self.assertIn(
-                    head, text
-                )  # provenance: provider, role, kind...
-                self.assertIn(f"codex:{THREAD}:2.1", text)
-                self.assertRegex(text, r"· 2026-01-02T03:04:05\.\d+Z · codex:")
-
-    def test_the_callers_own_session_is_never_recalled(self) -> None:
-        done = self.run_hook(
-            "prompt", "claude", self.payload(prompt=ASK, session_id=THREAD)
-        )
-        self.assertEqual(self.parsed(done), {})
+                self.assertEqual(text, RETRIEVAL_HINT)
+                self.assertNotIn(self.instruction, text)
+                self.assertNotIn(THREAD, text)
 
     def test_current_supported_and_withheld_notes_through_the_commands(
         self,
@@ -122,10 +93,8 @@ class HookEndToEndTests(HookCliCase):
         )
         done = self.run_hook("prompt", "claude", self.payload(prompt=ASK))
         text = self.parsed(done)["hookSpecificOutput"]["additionalContext"]
-        self.assertIn(current, text)
-        self.assertIn(reply, text)
-        self.assertIn(CANARY, text)
-        self.assertNotIn(hidden, text)
+        for stored in (current, reply, hidden, CANARY):
+            self.assertNotIn(stored, text)
         code, listed, _ = self.muninn("know", "list")
         self.assertEqual(code, 0)
         assert isinstance(listed, dict)
@@ -201,9 +170,9 @@ class HookEndToEndTests(HookCliCase):
         first = lines[0]
         self.assertEqual(first["actor"], "claude:sess-now")
         self.assertEqual(first["exit"], 0)
-        self.assertGreaterEqual(first["n_terms"], 3)
-        self.assertEqual(len(first["returned_ids"]), 2)
-        self.assertEqual(lines[1]["n_terms"], 2)
+        for line in lines[:2]:
+            self.assertNotIn("n_terms", line)
+            self.assertNotIn("returned_ids", line)
         blob = (self.home / "calls.jsonl").read_text()
         for needle in (
             "canary",

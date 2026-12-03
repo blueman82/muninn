@@ -126,28 +126,22 @@ Add `--purge-data` to remove it.
 Subsequent runs and runs on an uninstalled machine report the existing conditions without more changes.
 After an uninstall, `bin/muninn-install` makes a new installation.
 
-## Per-prompt recall starts off
+## The prompt hook starts off
 
-A `--fresh` install makes `~/.local/share/muninn/recall.off`.
-Thus muninn does not add earlier prompts to each of your prompts.
+The prompt hook has two modes, advisory and off.
+It never adds memory text or earlier chat text to a prompt (`docs/adr/0027-prompt-recall-advisory-or-off.md`).
+A `--fresh` install makes `~/.local/share/muninn/recall.off`, so the hook starts off.
 Session-start memory and `muninn search` remain available.
-Automatic recall starts disabled, pending retrieval relevance validation (`docs/adr/0007-recall-off-by-default.md`).
 
 Advisory mode gives the model a short `<muninn-retrieval>` instruction to examine project history when necessary.
-It does not add automatic recall or a hook store read.
-Make `~/.local/share/muninn/recall.advisory` with mode 0600 and remove `recall.off` to select it.
+The hook reads no store in this mode.
+With no `recall.off`, the mode is advisory, with or without the file `recall.advisory`.
 If the two files exist, off wins.
 
-To turn recall on: `unlink ~/.local/share/muninn/recall.off`.
-To turn it off again: `install -m 600 /dev/null ~/.local/share/muninn/recall.off`.
+To select advisory: `unlink ~/.local/share/muninn/recall.off`.
+To turn the hook off again: `install -m 600 /dev/null ~/.local/share/muninn/recall.off`.
 See `docs/REFERENCE.md`.
 An upgrade does not change the two mode files.
-
-With recall enabled, supplied context tells the model to give a short `Memory R<number>: useful/noise/uncertain` rating.
-At 50 recorded nonempty blocks, the hook gives you a prompt to paste into Claude or Codex for a source-checked batch inspection.
-The reminder continues until acknowledgment of that complete batch.
-See [automatic recall inspection](REFERENCE.md#reviewing-automatic-recall).
-Model ratings alone do not prove that answers improved.
 
 ## Read knowledge and request bounded learning
 
@@ -265,7 +259,7 @@ Recovery cannot prove the specified missed notification or cutoff.
 Context from hooks after a resumed session or compaction remains unproven.
 Explicitly run `muninn know context` after those operations.
 Context that a hook supplied cannot be retracted.
-Prompt recall continues to follow `recall.off`.
+The prompt hook continues to follow `recall.off`.
 
 A refresh of the specified conversation also corrects stored record scope for unchanged content previously imported with a different cwd.
 Ordinary full imports keep their existing behavior.
@@ -301,5 +295,5 @@ SessionEnd seeks learning from records in the index.
 It does not run ingest or wait.
 
 A subsequent startup, session continuation, clear, or compact can read the new mapping.
-Prompt recall operates independently.
+The prompt hook operates independently.
 Waiting alone does not refresh the current conversation's startup context.

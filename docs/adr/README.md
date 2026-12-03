@@ -12,7 +12,7 @@ Each `exception` or deferred decision has an explicit status.
 | [0004](0004-content-free-logs.md) | Each log and report is allowlisted and holds no transcript text |
 | [0005](0005-no-hash-chained-call-log.md) | Defer hash-chained `call` logging |
 | [0006](0006-mechanical-standards.md) | Apply engineering standards with automated gates |
-| [0007](0007-recall-off-by-default.md) | Per-prompt recall starts off on a new install |
+| [0007](0007-recall-off-by-default.md) | Per-prompt recall starts off on a new install. ADR 0027 replaces it. |
 | [0008](0008-install-wrapper.md) | Select the install mode automatically and give a read-only preview |
 | [0009](0009-uninstall.md) | Keep data by default during uninstall |
 | [0010](0010-chatgpt-handoff-sessions.md) | Classify Codex ChatGPT-handoff sessions as primary |
@@ -30,4 +30,5 @@ Each `exception` or deferred decision has an explicit status.
 | [0024](0024-leave-unfinished-start.md) | Leave an unfinished first-policy upgrade start with one record mark. Replaced by ADR 0026. |
 | [0025](0025-own-budget-for-each-window.md) | Each window gets its own read budget. Replaced by ADR 0026. |
 | [0026](0026-simple-learning.md) | Simple learning: macOS only, `muninn learn on/off`, one settings file, one learner, one constant policy, one sentence per failure. Accepted 2026-11-24. ADR 0021 was never used. |
+| [0027](0027-prompt-recall-advisory-or-off.md) | The prompt hook has two modes, advisory and off. It removes automatic recall and `recall-review`. Accepted 2026-12-02. It replaces ADR 0007. |
 | [0027](0027-text-store-and-raw-line-archive.md) | Keep each event text one time and archive each raw transcript line, with keyed keys and a migration from schema 2. Accepted 2026-12-03. |

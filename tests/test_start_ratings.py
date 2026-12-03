@@ -1,4 +1,4 @@
-"""Session-start K_ ratings: the frame sentence and their review report."""
+"""Session-start K_ ratings: the frame sentence and their count."""
 
 from __future__ import annotations
 
@@ -20,9 +20,8 @@ from muninn import (
     hook_frame,
     hook_start,
     knowledge_push,
-    recall_audit,
 )
-from tests.hook_support import AKIA, RecallCase
+from tests.hook_support import RecallCase
 
 ASK = "Memory K_<id>: useful/noise/uncertain — reason"
 OLD = "used or not"
@@ -30,14 +29,12 @@ OLD_HINT = "One line each, used or not: " + ASK
 SHOWN = re.compile(r"^▓ \d+: (K_[0-9a-f]{32})$", re.M)
 SID = "019a1b2c-3d4e-5f60-7182-93a4b5c6d7e8"
 LIMITS = (("claude", hook.BLOCK_LIMIT), ("codex", hook.CODEX_BLOCK_LIMIT))
-A = "K_" + "1" * 32
-B = "K_" + "2" * 32
 
 
-def start_line(tag: str, at: float, *ids: str) -> str:
-    """Return the call-log line of one start block."""
-    record = {"actor": f"codex:{tag}", "at": at, "knowledge_ids": list(ids)}
-    return json.dumps(record | {"cmd": "hook session-start"})
+def counts(**found: int) -> dict[str, int]:
+    """Return the four counts, with zero for each count not given."""
+    names = ("useful", "noise", "uncertain", "unassessed")
+    return dict.fromkeys(names, 0) | found
 
 
 class FrameTests(RecallCase):
@@ -117,8 +114,8 @@ class FrameTests(RecallCase):
         self.assertNotIn(ASK, hook_start.render_page(context, "repo", 1))
 
 
-class StartReviewTests(RecallCase):
-    """recall-review joins start blocks to the replies of their session."""
+class StartHookRatingTests(RecallCase):
+    """``stats`` joins real start blocks to the replies of their session."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -191,98 +188,41 @@ class StartReviewTests(RecallCase):
         self.assertEqual(code, 0, report)
         return report
 
-    def review(self, *args: str) -> dict[str, Any]:
-        """Run ``muninn recall-review`` and parse its answer."""
-        return self.command("recall-review", *args)
-
-    def ratings(self, entry: dict[str, Any]) -> dict[str, str]:
-        """Map each item id of an entry to its rating."""
-        items = entry["items"]
-        found = {i["id"]: i["assessment"]["rating"] for i in items}
-        self.assertEqual(len(found), len(items))
+    def ratings(self) -> dict[str, Any]:
+        """Run ``muninn stats`` and return its ``start_ratings`` part."""
+        found: dict[str, Any] = self.command("stats")["start_ratings"]
         return found
 
     def test_two_lines_give_two_ratings_and_one_unassessed(self) -> None:
+        shown: list[str] = []
         for provider in ("codex", "claude"):
             session = SID if provider == "codex" else "feedbeef-" + SID[9:]
-            first, second, third = self.start_block(session, provider)
+            shown = self.start_block(session, provider)
             source = self.add_thread(session, provider)
-            one = self.say(source, f"Memory {first}: useful — named language")
+            self.say(source, f"Memory {shown[0]}: useful — named language")
             self.say(source, "next question", kind="prompt", role="user")
-            self.say(source, f"Done.\nMemory {second}: Noise — not related")
-            entry = next(
-                e
-                for e in self.review()["start_blocks"]
-                if e["provider"] == provider
-            )
-            self.assertEqual(entry["session"], session[:12])
-            self.assertEqual(entry["session_status"], "indexed")
-            self.assertIsInstance(entry["at"], float)
-            self.assertEqual(
-                self.ratings(entry),
-                {first: "useful", second: "noise", third: "unassessed"},
-            )
-            rated = {i["id"]: i["assessment"] for i in entry["items"]}
-            self.assertEqual(rated[first]["ref"], self.ref(one))
-            self.assertIn("named language", rated[first]["reason_preview"])
-            self.assertEqual(rated[third], {"rating": "unassessed"})
-        report = self.review()
-        expected = {"useful": 1, "noise": 1, "uncertain": 0, "unassessed": 1}
+            self.say(source, f"Done.\nMemory {shown[1]}: Noise — not related")
+        found = self.ratings()
+        expected = counts(useful=1, noise=1, unassessed=1)
         self.assertEqual(
-            report["start_assessments"],
-            {"claude": expected, "codex": expected},
+            found["by_provider"], {"claude": expected, "codex": expected}
         )
-        self.assertEqual(report["deliveries"], [])
-        self.assertFalse((self.home / recall_audit.NAME).exists())
-
-    def test_only_a_real_reply_of_that_session_is_a_rating(self) -> None:
-        first, second, third = self.start_block()
-        source = self.add_thread()
-        self.say(source, f"Memory {first}: useful/noise/uncertain — reason")
-        self.say(
-            source, f"Memory {second}: useful — x", kind="prompt", role="user"
-        )
-        self.say(source, f"Memory {second}: useful — quoted", flags=1)
-        other = self.add_thread("77777777-" + SID[9:])
-        self.say(other, f"Memory {third}: useful — other session")
-        (entry,) = self.review()["start_blocks"]
-        self.assertEqual(set(self.ratings(entry).values()), {"unassessed"})
-
-    def test_subagent_replies_of_the_session_count(self) -> None:
-        first, second, third = self.start_block()
-        # The subagent is indexed first and shares the 12-character tag.
-        sub = self.transcripts.add_source(
-            SID[:12] + "-sub", session=SID, provider="codex", cls="subagent"
-        )
-        rated = self.say(sub, f"Memory {first}: useful — subagent")
-        self.say(sub, f"Memory {second}: useful — subagent")
-        self.say(self.add_thread(), f"Memory {second}: noise — main")
-        (entry,) = self.review()["start_blocks"]
-        self.assertEqual(entry["session_status"], "indexed")
         self.assertEqual(
-            self.ratings(entry),
-            {first: "useful", second: "noise", third: "unassessed"},
+            found["by_memory"],
+            {
+                shown[0]: counts(useful=2),
+                shown[1]: counts(noise=2),
+                shown[2]: counts(unassessed=2),
+            },
         )
-        found = {i["id"]: i["assessment"] for i in entry["items"]}
-        self.assertEqual(found[first]["ref"], self.ref(rated))
 
     def test_first_line_wins(self) -> None:
         first = self.start_block()[0]
         source = self.add_thread()
         self.say(source, f"Memory {first}: uncertain — not sure")
         self.say(source, f"Memory {first}: useful — later")
-        (entry,) = self.review()["start_blocks"]
-        self.assertEqual(self.ratings(entry)[first], "uncertain")
-
-    def test_resumed_session_has_one_entry(self) -> None:
-        shown = self.start_block()
-        self.start_block(source="compact")
-        self.add_thread()
-        (entry,) = self.review()["start_blocks"]
-        self.assertEqual(set(self.ratings(entry)), set(shown))
-        self.assertEqual(
-            self.review()["start_assessments"]["codex"]["unassessed"], 3
-        )
+        found = self.ratings()["by_memory"][first]
+        self.assertEqual((found["uncertain"], found["useful"]), (1, 0))
 
     def test_log_keeps_every_id_of_a_large_block(self) -> None:
         for n in range(60):
@@ -294,104 +234,16 @@ class StartReviewTests(RecallCase):
             self.assertLessEqual(len(line), 1024)
         source = self.add_thread(provider="claude")
         self.say(source, f"Memory {shown[-1]}: useful — last item")
-        (entry,) = self.review()["start_blocks"]
-        found = self.ratings(entry)
+        report = self.command("stats")
+        found = report["start_ratings"]["by_memory"]
         self.assertEqual(set(found), set(shown))
-        self.assertEqual(found[shown[-1]], "useful")
-        counts = self.command("stats")["ai_commands"]
-        self.assertEqual(counts["sessions_total"], 0)
-
-    def test_ids_of_other_log_lines_are_ignored(self) -> None:
-        other = [
-            json.dumps(
-                {"actor": actor, "at": 9.0, "cmd": cmd, "knowledge_ids": [B]}
-            )
-            for cmd in ("hook prompt", "search", "know")
-            for actor in ("codex:aaaa", "codex:bbbb")
-        ]
-        lines = [start_line("aaaa", 1.0, A), *other]
-        (self.home / "calls.jsonl").write_text("\n".join(lines) + "\n")
-        (entry,) = self.review()["start_blocks"]
-        self.assertEqual(entry["session"], "aaaa")
-        self.assertEqual(entry["at"], 1.0)
-        self.assertEqual(set(self.ratings(entry)), {A})
+        self.assertEqual(found[shown[-1]]["useful"], 1)
+        self.assertEqual(report["ai_commands"]["sessions_total"], 0)
 
     def test_inherited_session_variable_keeps_the_block_session(self) -> None:
         self.env["CLAUDE_CODE_SESSION_ID"] = "outer-claude-session"
         first = self.start_block()[0]
         self.say(self.add_thread(), f"Memory {first}: useful — nested")
-        (entry,) = self.review()["start_blocks"]
-        self.assertEqual(entry["provider"], "codex")
-        self.assertEqual(entry["session"], SID[:12])
-        self.assertEqual(self.ratings(entry)[first], "useful")
-
-    def test_review_prompt_covers_start_blocks(self) -> None:
-        prompt = self.review()["review_prompt"]
-        self.assertIn("start_blocks", prompt)
-        self.assertIn("start_assessments", prompt)
-
-    def test_lists_the_fifty_newest_sessions(self) -> None:
-        lines = [start_line(f"s{n:04}", n + 1.0, A) for n in range(52)]
-        (self.home / "calls.jsonl").write_text("\n".join(lines) + "\n")
-        report = self.review()
-        self.assertEqual(
-            [e["session"] for e in report["start_blocks"]],
-            [f"s{n:04}" for n in range(51, 1, -1)],
-        )
-        self.assertEqual(
-            report["start_assessments"]["codex"]["unassessed"], 50
-        )
-
-    def test_batch_and_ack_keep_the_start_blocks(self) -> None:
-        self.start_block()
-        payload = {"muninn_provider": "codex", "prompt": "p"}
-        for _ in range(recall_audit.BATCH):
-            recall_audit.capture(self.home, payload, [], lambda n: n, {})
-        before = self.review()["start_blocks"]
-        self.assertEqual(len(before), 1)
-        report = self.review("--batch", "1", "--ack")
-        self.assertTrue(report["acknowledged"])
-        self.assertEqual(report["start_blocks"], before)
-
-    def test_reads_both_logs_and_skips_damaged_lines(self) -> None:
-        old = [start_line("aaaa", 1.0, A), '{"actor": "codex:aaaa', "[1]"]
-        new = ["5", start_line("aaaa", 2.0, A, B)]
-        (self.home / "calls.jsonl.1").write_bytes(
-            b"\xff\xfe\n" + ("\n".join(old) + "\n").encode()
-        )
-        (self.home / "calls.jsonl").write_text("\n".join(new) + "\n")
-        (entry,) = self.review()["start_blocks"]
-        self.assertEqual(entry["at"], 2.0)
-        self.assertEqual(set(self.ratings(entry)), {A, B})
-        (self.home / "calls.jsonl").write_text("")
-        (entry,) = self.review()["start_blocks"]
-        self.assertEqual(set(self.ratings(entry)), {A})
-
-    def test_session_not_indexed_is_unresolved(self) -> None:
-        self.start_block()
-        (entry,) = self.review()["start_blocks"]
-        self.assertEqual(entry["session_status"], "unresolved")
-        self.assertEqual(set(self.ratings(entry).values()), {"unassessed"})
-
-    def test_two_sessions_with_one_tag_are_unresolved(self) -> None:
-        first = self.start_block()[0]
-        self.say(self.add_thread(), f"Memory {first}: useful — a")
-        self.add_thread(SID[:12] + "other-session")
-        (entry,) = self.review()["start_blocks"]
-        self.assertEqual(entry["session_status"], "unresolved")
-        self.assertEqual(self.ratings(entry)[first], "unassessed")
-
-    def test_reason_is_redacted_and_stays_out_of_the_log(self) -> None:
-        first = self.start_block()[0]
-        reply = f"Memory {first}: noise — zebracanary {AKIA}"
-        self.say(self.add_thread(), reply)
-        report = self.review()
-        self.assertIn("zebracanary", json.dumps(report))
-        self.assertNotIn(AKIA, json.dumps(report))
-        log = (self.home / "calls.jsonl").read_text()
-        self.assertNotIn("zebracanary", log)
-
-    def test_no_start_block_gives_empty_fields(self) -> None:
-        report = self.review()
-        self.assertEqual(report["start_blocks"], [])
-        self.assertEqual(report["start_assessments"], {})
+        found = self.ratings()
+        self.assertEqual(set(found["by_provider"]), {"codex"})
+        self.assertEqual(found["by_memory"][first]["useful"], 1)

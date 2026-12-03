@@ -43,9 +43,6 @@ _NUMBERS = frozenset(
         "rows",
         "from_v",
         "to_v",
-        "delivery_id",
-        "review_error",
-        "review_due_batch",
     }
 )
 _FLAGS = frozenset({"hash_ok", "logged", "learning"})
