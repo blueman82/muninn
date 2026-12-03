@@ -102,6 +102,7 @@ The session-start block asks for one `Memory K_<id>` line per item. `muninn stat
 
 Prompt modes: the UserPromptSubmit hook has two modes, advisory and off. It never adds memory text to a prompt.
 If `recall.off` exists in the data directory, the hook prints `{}`. `--fresh` creates this file (`--upgrade` never does).
+
 With no `recall.off`, the hook gives a short search instruction (advisory). The file `recall.advisory` changes nothing.
 The mode does not affect SessionStart. See `docs/REFERENCE.md`.
 With learning on and shown memories, the SessionStart `systemMessage` is one line with counts.
