@@ -20,6 +20,7 @@ from install.constants import (
     CURSOR_DOC_URL,
     PLUGIN_ID,
     PRIVATE_DIR_MODE,
+    RECALL_FILES,
 )
 from install.context import Ctx, StepFailedError, dry, link_text, must
 from install.provider_apps import installed
@@ -39,7 +40,8 @@ from install.transforms import (
     write_trust,
 )
 from install.trust import codex_hooks
-from muninn.platform_io import ensure_private_dir
+from muninn.hook_retrieval import MODE_ADVISORY, MODE_OFF, recall_mode
+from muninn.platform_io import ensure_private_dir, open_private
 
 CURSOR_HOOKS_PIN = "integrations/cursor/hooks.json"
 EMPTY_CURSOR_CONFIG = b'{"version":1,"hooks":{}}\n'
@@ -74,6 +76,73 @@ def choose_cursor_hooks(ctx: Ctx) -> bool:
         else "Cursor hook setup: manual; existing settings left unchanged."
     )
     return automatic
+
+
+def choose_recall_mode(ctx: Ctx) -> str:
+    """Show the prompt mode and ask the person for the mode to set.
+
+    The function changes no file. The step ``set_recall_mode`` does.
+
+    Args:
+        ctx: The run context.
+
+    Returns:
+        ``advisory`` or ``off``. With no answer, the mode that is there.
+    """
+    mode = recall_mode(ctx.data)
+    ctx.say(f"Prompt mode now: {mode}.")
+    if ctx.dry_run or not sys.stdin.isatty():
+        return mode
+    try:
+        choice = input(f"Prompt mode: [a]dvisory or [o]ff (default: {mode})? ")
+    except (EOFError, OSError):
+        return mode
+    answers = {"a": MODE_ADVISORY, "o": MODE_OFF}
+    answers |= {name: name for name in RECALL_FILES}
+    return answers.get(choice.strip().casefold(), mode)
+
+
+def _make_private(path: Path) -> None:
+    """Make one empty file with mode 0600. Doctor refuses a looser file."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    os.close(open_private(path, flags))
+
+
+def restore_recall_files(ctx: Ctx, names: list[str]) -> None:
+    """Put the two prompt mode files back as a record lists them.
+
+    Args:
+        ctx: The run context.
+        names: The mode files that were there before the install.
+    """
+    for name in RECALL_FILES.values():
+        path = ctx.data / name
+        if name not in names:
+            path.unlink(missing_ok=True)
+        elif not path.exists():
+            _make_private(path)
+
+
+def set_recall_mode(ctx: Ctx, rec: Record) -> None:
+    """Make the file of the selected prompt mode and remove the other file.
+
+    Args:
+        ctx: The run context. ``recall_mode`` of None keeps the mode.
+        rec: The run record. It gets the mode files that were there.
+
+    Raises:
+        OSError: If the step cannot make a mode file.
+    """
+    mode = ctx.recall_mode or recall_mode(ctx.data)
+    if dry(ctx, f"would set the prompt mode {mode}"):
+        return
+    rec["recall_files"] = [
+        name for name in RECALL_FILES.values() if (ctx.data / name).exists()
+    ]
+    # The rollback of a crashed run needs the list before the first change.
+    save(ctx, rec)
+    restore_recall_files(ctx, [RECALL_FILES[mode]])
+    ctx.say(f"Prompt mode set: {mode}.")
 
 
 def record(ctx: Ctx, rec: Record) -> None:
