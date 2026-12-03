@@ -11,7 +11,7 @@ from muninn import store, tombstone_key, tombstones
 from muninn.store_copy import copy_governed_state
 from muninn.tombstone_intent import read_intent
 from muninn.tombstone_replay import plan_transcripts
-from tests.knowledge_cutover_support import legacy_schema
+from tests.knowledge_cutover_support import legacy_rows, legacy_schema
 from tests.tombstone_replay_support import TARGET, ReplayCase
 
 
@@ -70,6 +70,7 @@ class TombstoneIntentTests(ReplayCase):
             for change in changes
         )
         before = list(self.conn.iterdump())
+        key = (self.home / "tombstone.key").read_bytes()
         for data in bad:
             with self.subTest(data=data):
                 self.write_intent(data)
@@ -86,7 +87,9 @@ class TombstoneIntentTests(ReplayCase):
                     self.assertEqual(list(self.conn.iterdump()), before)
                     self.assertFalse(self.conn.in_transaction)
                     self.assertEqual(self.path.read_bytes(), data)
-                    self.assertFalse((self.home / "tombstone.key").exists())
+                    self.assertEqual(
+                        (self.home / "tombstone.key").read_bytes(), key
+                    )
 
     def test_json_string_line_separator_is_not_a_record_boundary(self) -> None:
         row = self.row | {"session_root": "synthetic\u2028identifier"}
@@ -174,7 +177,7 @@ class TombstoneIntentTests(ReplayCase):
         with closing(sqlite3.connect(path, isolation_level=None)) as legacy:
             legacy.executescript(legacy_schema())
             for table in ("scope", "scope_path", "source", "event"):
-                rows = self.conn.execute(f"SELECT * FROM {table}").fetchall()
+                rows = legacy_rows(self.conn, table)
                 if rows:
                     marks = ",".join("?" for _ in rows[0])
                     legacy.executemany(
@@ -231,7 +234,7 @@ class TombstoneIntentTests(ReplayCase):
         with closing(sqlite3.connect(path, isolation_level=None)) as legacy:
             legacy.executescript(legacy_schema())
             for table in ("scope", "scope_path", "source", "event"):
-                rows = self.conn.execute(f"SELECT * FROM {table}").fetchall()
+                rows = legacy_rows(self.conn, table)
                 if rows:
                     marks = ",".join("?" for _ in rows[0])
                     legacy.executemany(

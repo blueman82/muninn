@@ -8,12 +8,13 @@ import os
 import sqlite3
 import time
 from argparse import Namespace
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from pathlib import Path
 
 from muninn import (
     cli_core,
     ingest,
+    ingest_plan,
     platform_io,
     platform_rebuild,
     query,
@@ -91,7 +92,9 @@ def _fence(conn: sqlite3.Connection) -> None:
         raise
 
 
-def _prepare(home: Path, status: _Status) -> _Prepared:
+def _prepare(
+    home: Path, status: _Status, roots: Mapping[str, Path]
+) -> _Prepared:
     """Fence and retain the live source before exclusively building a copy."""
     db, new = store.db_path(home), home / REBUILD
     with store.writer_lock(home, wait_s=cli_core.WRITER_WAIT_S):
@@ -109,7 +112,12 @@ def _prepare(home: Path, status: _Status) -> _Prepared:
                 or tombstone_key.log_has_keyed(home)
             ):
                 tombstone_key.load_key(home, create=False)
+            sources = source.execute("SELECT 1 FROM source").fetchone()
         fingerprint.verify(home, before)
+        # Ingest into the copy keys each text, so a missing key is made now.
+        # A home with no source and no transcript needs no key.
+        if sources or next(ingest_plan.discover(roots), None):
+            tombstone_key.load_key(home)
         with _connection(db, before.database) as conn:
             status.mutation_possible = True
             tombstones.reapply_tombstones(conn, home)
@@ -215,7 +223,7 @@ def _run(env: Env, home: Path, status: _Status) -> Out:
     """Retain one owner and deadline across complete ingest attempts."""
     started, total = time.monotonic(), ingest.PassStats()
     facts: scope.CommitFacts = {}
-    prepared = _prepare(home, status)
+    prepared = _prepare(home, status, ingest.default_roots(env))
     candidate = prepared.candidate
     while True:
         pending: ingest.IngestPreparationRequiredError | None = None

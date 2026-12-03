@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from muninn.store_decision_schema import DECISION_SQL
-from muninn.store_knowledge_schema import KNOWLEDGE_SQL
+import sqlite3
 
-SCHEMA_VERSION = 2
+from muninn.store_decision_schema import DECISION_SQL
+from muninn.store_knowledge_schema import KNOWLEDGE_SQL, STORE_META_SQL
+
+SCHEMA_VERSION = 3
 
 SCOPE_SQL = r"""
 CREATE TABLE scope (id INTEGER PRIMARY KEY,
@@ -62,7 +64,39 @@ CREATE TABLE source_issue (
   code TEXT NOT NULL
     CHECK (code IN ('line_too_large','invalid_json','too_deep','not_object')),
   PRIMARY KEY (source_id, line));
-CREATE TABLE event (id INTEGER PRIMARY KEY,
+"""
+
+_TOMBSTONE_SQL = r"""
+CREATE TABLE tombstone (id INTEGER PRIMARY KEY,
+  created_at REAL NOT NULL, provider TEXT NOT NULL,
+  level TEXT NOT NULL CHECK (level IN ('session','thread','line')),
+  session_root TEXT, thread_id TEXT, line INTEGER, line_sha256 TEXT,
+  CHECK ((level = 'session' AND session_root IS NOT NULL)
+      OR (level = 'thread' AND thread_id IS NOT NULL)
+      OR (level = 'line' AND thread_id IS NOT NULL AND line IS NOT NULL
+          AND line_sha256 IS NOT NULL)));
+CREATE INDEX tombstone_session ON tombstone(provider, session_root);
+CREATE INDEX tombstone_thread ON tombstone(provider, thread_id);
+"""
+
+# Each distinct event text and raw line is kept once. A key is a keyed
+# HMAC, so a short erased text cannot be found again from its key.
+TEXT_TABLES_SQL = r"""
+CREATE TABLE event_text (id INTEGER PRIMARY KEY,
+  key TEXT NOT NULL UNIQUE,  -- hex HMAC-SHA256 with tombstone.key
+  text TEXT NOT NULL);
+CREATE TABLE raw_line (id INTEGER PRIMARY KEY,
+  key TEXT NOT NULL UNIQUE,  -- hex HMAC-SHA256 with tombstone.key
+  body BLOB NOT NULL);       -- zlib of the line bytes without CR or LF
+CREATE TABLE source_line (
+  source_id INTEGER NOT NULL REFERENCES source(id) ON DELETE CASCADE,
+  line INTEGER NOT NULL,     -- 1-based JSONL line
+  raw_id INTEGER NOT NULL REFERENCES raw_line(id),
+  PRIMARY KEY (source_id, line));
+CREATE INDEX source_line_raw ON source_line(raw_id);
+CREATE TABLE raw_backfill (  -- sources with old lines still to archive
+  source_id INTEGER PRIMARY KEY REFERENCES source(id) ON DELETE CASCADE);
+CREATE TABLE event_row (id INTEGER PRIMARY KEY,
   source_id INTEGER NOT NULL REFERENCES source(id),
   line INTEGER NOT NULL, part INTEGER NOT NULL,  -- 1-based JSONL line; 1-based
                                                  -- event index within the line
@@ -79,35 +113,76 @@ CREATE TABLE event (id INTEGER PRIMARY KEY,
   parent_event_id INTEGER,           -- tool_error -> its tool_call; no FK
   flags INTEGER NOT NULL DEFAULT 0,  -- 1 injected-block marker, 2 redacted,
                                      -- 4 truncated (>64 KiB)
-  text TEXT NOT NULL, UNIQUE (source_id, line, part));
-CREATE INDEX event_scope_ts ON event(scope_id, ts);
-CREATE INDEX event_cwd ON event(cwd);
+  text_id INTEGER NOT NULL REFERENCES event_text(id),
+  UNIQUE (source_id, line, part));
+"""
+
+# The full-text index keeps the schema-2 definition, so a migrated store
+# keeps its index rows.
+EVENT_FTS_SQL = r"""
 CREATE VIRTUAL TABLE event_fts USING fts5(text,
   content='event', content_rowid='id',
   tokenize='unicode61 remove_diacritics 2');
 INSERT INTO event_fts(event_fts, rank) VALUES ('secure-delete', 1);
-CREATE TRIGGER event_ai AFTER INSERT ON event BEGIN
-  INSERT INTO event_fts(rowid, text) VALUES (new.id, new.text); END;
-CREATE TRIGGER event_ad AFTER DELETE ON event BEGIN
-  INSERT INTO event_fts(event_fts, rowid, text)
-    VALUES ('delete', old.id, old.text); END;
-CREATE TRIGGER event_immutable BEFORE UPDATE ON event BEGIN
-  SELECT RAISE(ABORT, 'event is immutable'); END;
 """
 
-_TOMBSTONE_SQL = r"""
-CREATE TABLE tombstone (id INTEGER PRIMARY KEY,
-  created_at REAL NOT NULL, provider TEXT NOT NULL,
-  level TEXT NOT NULL CHECK (level IN ('session','thread','line')),
-  session_root TEXT, thread_id TEXT, line INTEGER, line_sha256 TEXT,
-  CHECK ((level = 'session' AND session_root IS NOT NULL)
-      OR (level = 'thread' AND thread_id IS NOT NULL)
-      OR (level = 'line' AND thread_id IS NOT NULL AND line IS NOT NULL
-          AND line_sha256 IS NOT NULL)));
-CREATE INDEX tombstone_session ON tombstone(provider, session_root);
-CREATE INDEX tombstone_thread ON tombstone(provider, thread_id);
+# Readers keep the schema-2 relation ``event`` as a view. A text or a raw
+# line goes away with the last row that refers to it.
+EVENT_SQL = r"""
+CREATE INDEX event_scope_ts ON event_row(scope_id, ts);
+CREATE INDEX event_cwd ON event_row(cwd);
+CREATE INDEX event_text_use ON event_row(text_id);
+CREATE VIEW event AS SELECT e.id, e.source_id, e.line, e.part, e.byte_offset,
+  e.line_sha256, e.seq, e.ts, e.role, e.kind, e.tag, e.scope_id, e.cwd,
+  e.parent_event_id, e.flags, t.text, e.text_id
+  FROM event_row e JOIN event_text t ON t.id = e.text_id;
+CREATE TRIGGER event_ai AFTER INSERT ON event_row BEGIN
+  INSERT INTO event_fts(rowid, text)
+    SELECT new.id, text FROM event_text WHERE id = new.text_id; END;
+CREATE TRIGGER event_ad AFTER DELETE ON event_row BEGIN
+  INSERT INTO event_fts(event_fts, rowid, text)
+    SELECT 'delete', old.id, text FROM event_text WHERE id = old.text_id;
+  DELETE FROM event_text WHERE id = old.text_id
+    AND NOT EXISTS (SELECT 1 FROM event_row WHERE text_id = old.text_id); END;
+CREATE TRIGGER event_delete INSTEAD OF DELETE ON event BEGIN
+  DELETE FROM event_row WHERE id = old.id; END;
+CREATE TRIGGER event_immutable INSTEAD OF UPDATE ON event BEGIN
+  SELECT RAISE(ABORT, 'event is immutable'); END;
+CREATE TRIGGER event_row_immutable BEFORE UPDATE ON event_row BEGIN
+  SELECT RAISE(ABORT, 'event is immutable'); END;
+CREATE TRIGGER event_text_immutable BEFORE UPDATE ON event_text BEGIN
+  SELECT RAISE(ABORT, 'event is immutable'); END;
+CREATE TRIGGER source_line_ad AFTER DELETE ON source_line BEGIN
+  DELETE FROM raw_line WHERE id = old.raw_id
+    AND NOT EXISTS (SELECT 1 FROM source_line WHERE raw_id = old.raw_id); END;
 """
 
 SCHEMA_SQL = (
-    SCOPE_SQL + _SOURCES_SQL + _TOMBSTONE_SQL + KNOWLEDGE_SQL + DECISION_SQL
+    SCOPE_SQL
+    + _SOURCES_SQL
+    + TEXT_TABLES_SQL
+    + EVENT_FTS_SQL
+    + EVENT_SQL
+    + _TOMBSTONE_SQL
+    + STORE_META_SQL
+    + KNOWLEDGE_SQL
+    + DECISION_SQL
 )
+
+
+def execute_script(conn: sqlite3.Connection, sql: str) -> None:
+    """Run DDL one statement at a time inside the caller's transaction.
+
+    ``executescript`` commits a pending transaction first, so it cannot
+    keep a check, the DDL and the format marker in one transaction.
+
+    Args:
+        conn: Writer connection with an open transaction.
+        sql: Complete SQL statements.
+    """
+    statement = ""
+    for line in sql.splitlines(keepends=True):
+        statement += line
+        if sqlite3.complete_statement(statement):
+            conn.execute(statement)
+            statement = ""

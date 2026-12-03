@@ -7,7 +7,12 @@ import json
 import sqlite3
 from collections.abc import Iterable
 
-from muninn import store_schema
+from tests.store_support import add_event
+from tests.store_v2_support import (
+    V2_SCOPE_SQL,
+    V2_SOURCES_SQL,
+    V2_TOMBSTONE_SQL,
+)
 
 # The legacy knowledge DDL. Only these fixtures build a legacy store.
 KNOWLEDGE_TABLE = r"""CREATE TABLE {name} (
@@ -88,8 +93,8 @@ def digest(conn: sqlite3.Connection, tables: Iterable[str]) -> dict[str, str]:
     result: dict[str, str] = {}
     for table in tables:
         rows = sorted(
-            json.dumps(tuple(row))
-            for row in conn.execute(f"SELECT * FROM {table}")
+            json.dumps(tuple(row), default=bytes.hex)
+            for row in legacy_rows(conn, table)
         )
         result[table] = hashlib.sha256("\n".join(rows).encode()).hexdigest()
     return result
@@ -98,8 +103,8 @@ def digest(conn: sqlite3.Connection, tables: Iterable[str]) -> dict[str, str]:
 def legacy_schema() -> str:
     """Freeze the inventoried legacy composition without its old writer."""
     return (
-        store_schema.SCOPE_SQL
-        + store_schema._SOURCES_SQL
+        V2_SCOPE_SQL
+        + V2_SOURCES_SQL
         + KNOWLEDGE_TABLE.format(name="knowledge")
         + ";\n"
         + FTS_SQL
@@ -107,9 +112,30 @@ def legacy_schema() -> str:
         + ";\n"
         + CITATION_SQL
         + LOG_SQL
-        + store_schema._TOMBSTONE_SQL
+        + V2_TOMBSTONE_SQL
         + "\nPRAGMA user_version=3;"
     )
+
+
+# The schema-2 event columns, which a legacy store also has.
+V2_EVENT_COLUMNS = (
+    "id, source_id, line, part, byte_offset, line_sha256, seq, ts, role,"
+    " kind, tag, scope_id, cwd, parent_event_id, flags, text"
+)
+
+
+def legacy_rows(conn: sqlite3.Connection, table: str) -> list[sqlite3.Row]:
+    """Read a current table in the column order of a legacy store.
+
+    Args:
+        conn: Connection to a current store.
+        table: A table that a legacy store also has.
+
+    Returns:
+        The rows.
+    """
+    columns = V2_EVENT_COLUMNS if table == "event" else "*"
+    return conn.execute(f"SELECT {columns} FROM {table}").fetchall()
 
 
 def cursor_history(conn: sqlite3.Connection) -> None:
@@ -128,7 +154,10 @@ def cursor_history(conn: sqlite3.Connection) -> None:
         f"INSERT INTO source VALUES({','.join('?' for _ in source)})",
         tuple(source.values()),
     )
-    event = dict(conn.execute("SELECT * FROM event").fetchone())
+    event = dict(legacy_rows(conn, "event")[0])
+    view = conn.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='view' AND name='event'"
+    ).fetchone()
     for ident, parent in ((900, None), (901, 900)):
         event.update(
             id=ident,
@@ -137,10 +166,13 @@ def cursor_history(conn: sqlite3.Connection) -> None:
             parent_event_id=parent,
             text=f"Cursor row {ident}",
         )
-        conn.execute(
-            f"INSERT INTO event VALUES({','.join('?' for _ in event)})",
-            tuple(event.values()),
-        )
+        if view:
+            add_event(conn, **event)
+        else:
+            conn.execute(
+                f"INSERT INTO event VALUES({','.join('?' for _ in event)})",
+                tuple(event.values()),
+            )
     conn.execute(
         "INSERT INTO usage VALUES(900,'cursor','cursor-missing',3,1,NULL)"
     )

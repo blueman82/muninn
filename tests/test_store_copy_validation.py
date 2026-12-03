@@ -52,7 +52,7 @@ class SourceValidationTests(StoreCase):
         old.executescript(legacy_schema())
         legacy.chmod(0o600)
         old.close()
-        for path, version in ((self.db, 2), (legacy, 3)):
+        for path, version in ((self.db, store.SCHEMA_VERSION), (legacy, 3)):
             with self.subTest(version=version):
                 conn = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
                 self.addCleanup(conn.close)
@@ -118,7 +118,7 @@ class SourceValidationTests(StoreCase):
     def test_copy_revalidates_its_own_snapshot_after_prior_validation(
         self,
     ) -> None:
-        self.assertEqual(self.validate(self.conn), 2)
+        self.assertEqual(self.validate(self.conn), store.SCHEMA_VERSION)
         self.conn.execute("PRAGMA foreign_keys=OFF")
         self.conn.execute(
             "INSERT INTO scope_path VALUES('/missing',999,'git')"

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import time
 
-from muninn import classify, hook, obs
+from muninn import classify, hook, obs, store_text
 from tests.hook_support import (
     AKIA,
     CLOSE,
@@ -19,6 +19,7 @@ from tests.hook_support import (
     USAGE,
     HookCliCase,
 )
+from tests.store_support import MISSED, add_event, copy_event
 
 THREAD = "0199aaaa-bbbb-4ccc-8ddd-ffffffffffff"
 CANARY = "canaryalpha canarybeta canarygamma"
@@ -46,20 +47,19 @@ class HookEndToEndTests(HookCliCase):
             ).fetchone()
         )
         self.conn.execute("DELETE FROM event WHERE id=?", (row["id"],))
-        row["text"] = hostile
-        names = ",".join(row)
-        marks = ",".join("?" for _ in row)
-        self.conn.execute(
-            f"INSERT INTO event({names}) VALUES({marks})", tuple(row.values())
+        add_event(
+            self.conn,
+            hostile,
+            id=row["id"],
+            **{name: row[name] for name in store_text.EVENT_COLUMNS},
         )
         # a record ingest missed: the verbatim opening delimiter and a key
         hostile = hostile + " padding" * 50
-        self.conn.execute(
-            "INSERT INTO event(source_id, line, part, byte_offset,"
-            " line_sha256, seq, ts, role, kind, scope_id, cwd, text)"
-            " SELECT source_id, 99, 1, 0, 'h', 99, '2026-01-02T03:04:06.000Z',"
-            " 'user', 'prompt', scope_id, cwd, ? FROM event WHERE id=?",
-            (hostile, row["id"]),
+        copy_event(
+            self.conn,
+            row["id"],
+            hostile,
+            **(MISSED | {"ts": "2026-01-02T03:04:06.000Z", "cwd": row["cwd"]}),
         )
 
     def test_prompt_hook_e10_shaped_both_providers(self) -> None:

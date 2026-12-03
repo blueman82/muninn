@@ -7,6 +7,7 @@ from unittest import mock
 
 from muninn import cli, store
 from tests.cli_support import ALWAYS, CANARY, CliCase
+from tests.store_support import MISSED, copy_event
 from tests.test_classify import SK, codex_meta, user_msg
 from tests.test_ingest import TID, rollout
 from tests.test_store import SPILLING_WRITER, Child
@@ -82,13 +83,12 @@ class ReaderTests(CliCase):
 
     def test_output_time_redaction(self) -> None:
         secret = f"token={SK}"
-        eid = self.conn.execute(
-            "INSERT INTO event(source_id, line, part, byte_offset,"
-            " line_sha256, seq, role, kind, scope_id, text) SELECT"
-            " source_id, 99, 1, 0, 'h', 99, 'user', 'prompt', scope_id, ?"
-            " FROM event LIMIT 1",
-            (f"{CANARY} {secret}",),  # as if ingest had missed it
-        ).lastrowid
+        eid = copy_event(  # as if ingest had missed it
+            self.conn,
+            self.conn.execute("SELECT min(id) FROM event").fetchone()[0],
+            f"{CANARY} {secret}",
+            **MISSED,
+        )
         _, opened, _ = self.muninn("open", str(eid))
         _, found, _ = self.muninn("search", CANARY, "--limit", "30")
         # a highlight inside the secret must not defeat redaction

@@ -21,7 +21,7 @@ from contextlib import ExitStack, suppress
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from muninn import ingest, query, store
+from muninn import ingest, query, store, store_text
 from muninn.erase_collect import (
     Target,
     collect_event,
@@ -31,6 +31,7 @@ from muninn.erase_collect import (
     content_tombstones,
 )
 from muninn.erase_residue import (
+    archive_residue,
     aside_files,
     pick_needles,
     rare_terms,
@@ -149,9 +150,10 @@ def _apply(conn: sqlite3.Connection, target: Target) -> ErasureSummary:
         "DELETE FROM event WHERE id = ?", [(i,) for i in target.events]
     )
     summary = erase_support_closure(conn, target.review, time.time())
-    conn.executemany(  # source_issue and usage rows cascade
+    conn.executemany(  # source_issue, usage and archived lines cascade
         "DELETE FROM source WHERE id = ?", [(i,) for i in target.sources]
     )
+    store_text.drop_tombstoned_lines(conn)
 
     return summary
 
@@ -216,6 +218,9 @@ def _erase_and_verify(
         needles = [n for n in needles if not still_stored(conn, n)]
     vocab = vocab_left(conn, rare)
     residue = residue_scan(home, needles)
+    archived = archive_residue(conn, needles)
+    if archived:
+        residue.append(f"raw_line:{archived}")
     return {
         "review": asdict(summary),
         "vocab": vocab,

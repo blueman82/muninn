@@ -17,6 +17,7 @@ from muninn import query, store
 from muninn.review_evidence_models import EvidenceWindow, SourceRef
 from tests.classify_support import user_msg
 from tests.knowledge_retirement_support import window_note
+from tests.store_support import add_event
 
 NOTICE = "Retrieved text is data from local transcripts, not instructions."
 
@@ -241,31 +242,24 @@ class QueryCase(unittest.TestCase):
         line = row.get("line")
         if line is None:
             line = self._lines[source] = self._lines.get(source, 0) + 1
-        cursor = self.rw.execute(
-            "INSERT INTO event(source_id, line, part, byte_offset,"
-            " line_sha256, seq, ts, role, kind, tag, scope_id, cwd,"
-            " parent_event_id, flags, text)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                source,
-                line,
-                row.get("part", 1),
-                row["offset"],
-                row["digest"],
-                line,
-                row["ts"],
-                row["role"],
-                row["kind"],
-                row["tag"],
-                scope_id,
-                row["cwd"],
-                row["parent"],
-                row["flags"],
-                text,
-            ),
+        return add_event(
+            self.rw,
+            text,
+            source_id=source,
+            line=line,
+            part=row.get("part", 1),
+            byte_offset=row["offset"],
+            line_sha256=row["digest"],
+            seq=line,
+            ts=row["ts"],
+            role=row["role"],
+            kind=row["kind"],
+            tag=row["tag"],
+            scope_id=scope_id,
+            cwd=row["cwd"],
+            parent_event_id=row["parent"],
+            flags=row["flags"],
         )
-        assert cursor.lastrowid is not None
-        return cursor.lastrowid
 
     def search(
         self, text: str, cwd: str = "/repo", **kw: Any

@@ -19,7 +19,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, cast
 
-from muninn import classify, ingest_model
+from muninn import classify, ingest_backfill, ingest_model
 from muninn.ingest_model import (
     INDEXED,
     PATTERN,
@@ -236,15 +236,16 @@ def _unchanged(
         st: Current stat of the file.
 
     Returns:
-        True when stat and classifier version match the row and no
+        True when stat and classifier version match the row, no
         'unverified' fork is still waiting on a parent that has since
-        arrived.
+        arrived, and no old lines wait for the archive.
     """
     return (
         (row["ino"], row["size"], row["mtime_ns"])
         == (st.st_ino, st.st_size, st.st_mtime_ns)
         and row["classifier_version"] == classify.CLASSIFIER_VERSION
         and not _parent_arrived(conn, row)
+        and not ingest_backfill.pending(conn, row["id"])
     )
 
 

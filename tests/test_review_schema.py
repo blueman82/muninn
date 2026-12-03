@@ -50,7 +50,7 @@ TRANSCRIPT_SHAPES = {
         (24, "last_seen", "REAL", 1, None, 0),
         (25, "parse_state", "TEXT", 0, None, 0),
     ],
-    "event": [
+    "event_row": [
         (0, "id", "INTEGER", 0, None, 1),
         (1, "source_id", "INTEGER", 1, None, 0),
         (2, "line", "INTEGER", 1, None, 0),
@@ -66,7 +66,12 @@ TRANSCRIPT_SHAPES = {
         (12, "cwd", "TEXT", 0, None, 0),
         (13, "parent_event_id", "INTEGER", 0, None, 0),
         (14, "flags", "INTEGER", 1, "0", 0),
-        (15, "text", "TEXT", 1, None, 0),
+        (15, "text_id", "INTEGER", 1, None, 0),
+    ],
+    "event_text": [
+        (0, "id", "INTEGER", 0, None, 1),
+        (1, "key", "TEXT", 1, None, 0),
+        (2, "text", "TEXT", 1, None, 0),
     ],
     "event_fts": [(0, "text", "", 0, None, 0)],
     "usage": [
@@ -143,17 +148,17 @@ class ReviewSchemaTests(StoreCase):
 
     def test_marker_and_user_version_required(self) -> None:
         conn = self.rw()
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 2)
+        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 3)
         self.assertEqual(
             tuple(conn.execute("SELECT * FROM store_meta").fetchone()),
-            (1, "muninn-knowledge", 2),
+            (1, "muninn-knowledge", 3),
         )
         self.assertEqual(
             tuple(conn.execute("SELECT * FROM review_control").fetchone()),
             (1, 0, 0, None, None, None),
         )
         store.assert_store_format(conn)
-        conn.execute("PRAGMA user_version=3")
+        conn.execute("PRAGMA user_version=4")
         for opener in (store.connect_ro, store.connect_rw):
             with (
                 self.assertRaisesRegex(
@@ -162,7 +167,7 @@ class ReviewSchemaTests(StoreCase):
                 contextlib.closing(opener(self.db)),
             ):
                 pass
-        conn.execute("PRAGMA user_version=2")
+        conn.execute("PRAGMA user_version=3")
         conn.execute("DELETE FROM store_meta")
         for opener in (store.connect_ro, store.connect_rw):
             with (

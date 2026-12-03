@@ -15,6 +15,7 @@ from muninn import cli, review_requests
 from muninn.cli_output import redacted
 from tests.cli_support import CANARY, CliCase
 from tests.hook_support import HookCliCase
+from tests.store_support import MISSED, copy_event
 from tests.test_classify import SK
 from tests.test_ingest import TID
 
@@ -357,12 +358,11 @@ class SearchTextTests(CliCase):
         self.assertEqual(len(lines), 1, text)
 
     def test_text_is_redacted_and_has_no_control_characters(self) -> None:
-        self.conn.execute(
-            "INSERT INTO event(source_id, line, part, byte_offset,"
-            " line_sha256, seq, role, kind, scope_id, text) SELECT"
-            " source_id, 99, 1, 0, 'h', 99, 'user', 'prompt', scope_id, ?"
-            " FROM event LIMIT 1",
-            (f"{CANARY} \x1b[31mred token={SK}",),
+        copy_event(
+            self.conn,
+            self.conn.execute("SELECT min(id) FROM event").fetchone()[0],
+            f"{CANARY} \x1b[31mred token={SK}",
+            **MISSED,
         )
         code, text = self.run_cli("search", CANARY, "--limit", "30")
         self.assertEqual(code, 0)

@@ -106,6 +106,7 @@ class TombstoneReplayTests(ReplayCase):
         self.session(TARGET, CANARY, "surviving reply", CANARY)
         self.session(CONTROL, CANARY)
         self.run_ingest()
+        key = (self.home / "tombstone.key").read_bytes()
         digest = self.conn.execute(
             "SELECT e.line_sha256 FROM event e JOIN source s "
             "ON s.id=e.source_id "
@@ -129,7 +130,7 @@ class TombstoneReplayTests(ReplayCase):
             [r[3] for r in self.events(TARGET)], ["surviving reply", CANARY]
         )
         self.assertEqual([r[3] for r in self.events(CONTROL)], [CANARY])
-        self.assertFalse((self.home / "tombstone.key").exists())
+        self.assertEqual((self.home / "tombstone.key").read_bytes(), key)
 
     def test_rebuild_retains_db_only_cursor_and_missing_original_controls(
         self,

@@ -14,6 +14,7 @@ description: Open one muninn event (or its raw transcript line) with `muninn ope
 - `--context N` neighbours on each side (default 3).
 - `--offset N` continue a long event with the `next_offset` from the last answer.
 - `--raw` the original JSONL line with its `line_sha256`; `hash_ok: true` means the stored line still matches the source file.
+  The line comes from the store's archive, also when the transcript is gone. Without an archived line, `open` reads the transcript. Ingest does not archive a line with a secret.
 
 ## Rules
 

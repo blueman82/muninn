@@ -146,10 +146,11 @@ class FrozenV1Tests(StoreCase):
                     target.execute("SELECT * FROM store_meta").fetchall()[0][
                         "version"
                     ],
-                    2,
+                    store.SCHEMA_VERSION,
                 )
                 self.assertEqual(
-                    target.execute("PRAGMA user_version").fetchone()[0], 2
+                    target.execute("PRAGMA user_version").fetchone()[0],
+                    store.SCHEMA_VERSION,
                 )
                 for table in counts:
                     if table == "store_meta":
@@ -196,7 +197,9 @@ class FrozenV1Tests(StoreCase):
                 self.assertEqual(tuple(source.iterdump()), original)
                 self.assertFalse(source.in_transaction)
                 self.assertFalse(target.in_transaction)
-                self.assertEqual(store_copy.validate_source(target), 2)
+                self.assertEqual(
+                    store_copy.validate_source(target), store.SCHEMA_VERSION
+                )
 
     def test_projection_failure_restores_target_and_snapshot_ownership(
         self,

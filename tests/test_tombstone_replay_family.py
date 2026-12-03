@@ -6,7 +6,8 @@ import json
 from argparse import Namespace
 from contextlib import closing
 
-from muninn import cli_rebuild, store, tombstones
+from muninn import cli_rebuild, store, store_text, tombstones
+from tests.store_support import add_event
 from tests.test_classify import (
     claude_rec,
     codex_meta,
@@ -155,9 +156,11 @@ class TombstoneFamilyTests(ReplayCase):
         )
         self.conn.execute("DELETE FROM event WHERE id=?", (event["id"],))
         event["line_sha256"] = "f" * 64
-        marks = ",".join("?" for _ in event)
-        self.conn.execute(
-            f"INSERT INTO event VALUES({marks})", tuple(event.values())
+        add_event(
+            self.conn,
+            event["text"],
+            id=event["id"],
+            **{name: event[name] for name in store_text.EVENT_COLUMNS},
         )
         self.assertGreater(self.replay(), 0)
         self.assertEqual(

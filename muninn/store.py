@@ -1,4 +1,4 @@
-"""SQLite store: marked schema 1, connections, the writer lock, private files.
+"""SQLite store: the marked schema, connections, writer lock, private files.
 
 The store is one rollback-journal SQLite file under the data home.  Every
 writer takes the flock in `writer_lock` first, so there is exactly one
@@ -19,9 +19,9 @@ from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-from muninn import file_sync, platform_io
+from muninn import file_sync, platform_io, store_migrate
 from muninn.platform_lock import try_lock
-from muninn.store_schema import SCHEMA_SQL, SCHEMA_VERSION
+from muninn.store_schema import SCHEMA_SQL, SCHEMA_VERSION, execute_script
 
 
 class StoreUnavailableError(Exception):
@@ -55,7 +55,7 @@ def data_home(env: Mapping[str, str] = os.environ) -> Path:
 # prefix plus a UTC timestamp (see ``muninn rebuild``).
 UNREADABLE_PREFIX = "muninn.sqlite.unreadable-"
 # The installer copies the store here before an upgrade that migrates its
-# schema, and deletes the copy once the upgrade has succeeded. The installer
+# schema, and keeps the copy after the upgrade succeeds. The installer
 # is not importable from the runtime, so install/snapshot.py repeats the
 # string and a test keeps the two equal.
 PRE_UPGRADE_PREFIX = "muninn.sqlite.pre-upgrade-"
@@ -152,33 +152,32 @@ def assert_store_format(conn: sqlite3.Connection) -> None:
 
 
 def initialize_store(conn: sqlite3.Connection) -> None:
-    """Initialize only an empty database; refuse unmarked existing stores.
+    """Initialize an empty database or migrate a known schema-2 store.
+
+    Other existing stores must already have the current format.
 
     Args:
         conn: Autocommit writer connection with its pragmas applied.
 
     Raises:
         StoreUnavailableError: If the existing store needs explicit cutover.
+        TombstoneKeyError: If a migration needs a missing or damaged key.
     """
     # Serialize the emptiness check with creation, including competing opens.
     conn.execute("BEGIN IMMEDIATE")
     try:
         empty = conn.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone()
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if empty is not None or version != 0:
+        if store_migrate.known_v2(conn):
+            store_migrate.migrate(conn)
+        elif empty is not None or version != 0:
             assert_store_format(conn)
             # Read-only validation need not exclude readers.
             conn.execute("ROLLBACK")
             return
-        # executescript commits a pending transaction. Put each complete SQL
-        # statement through execute so the check, DDL and marker stay atomic.
-        statement = ""
-        for line in SCHEMA_SQL.splitlines(keepends=True):
-            statement += line
-            if sqlite3.complete_statement(statement):
-                conn.execute(statement)
-                statement = ""
-        conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        else:
+            execute_script(conn, SCHEMA_SQL)
+            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         assert_store_format(conn)
         conn.execute("COMMIT")
     except BaseException:

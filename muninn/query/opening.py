@@ -21,6 +21,7 @@ from muninn.query.constants import NOTICE, PREVIEW_NOTICE
 from muninn.query.guard import guarded
 from muninn.query.index_age import freshness
 from muninn.query.terms import parse_ref
+from muninn.store_text import archived
 
 OPEN_BYTES = 12_000  # text bytes per open page
 CONTEXT_MAX = 20
@@ -141,6 +142,11 @@ def _neighbours(
     return sorted(found, key=lambda n: n["rel"])
 
 
+def _hash_ok(body: bytes, row: sqlite3.Row) -> bool:
+    """Tell whether line bytes still hash to the event's line hash."""
+    return hashlib.sha256(body).hexdigest() == row["line_sha256"]
+
+
 def _raw(row: sqlite3.Row, body: bytes | None, hash_ok: bool | None) -> Answer:
     """Return the raw-line part of an answer: ``raw``, or why none."""
     if row["flags"] & 2:  # the line still holds the secret
@@ -207,9 +213,10 @@ def open_event(
     The text is served in pages of at most OPEN_BYTES of UTF-8 from a
     character offset; ``next_offset`` continues it. ``hash_ok`` re-reads the
     line at byte_offset under ``roots`` while the source is active (None
-    when it cannot be checked). ``raw`` adds that verified line as ``raw``,
-    unless the event is redacted (``raw_redacted``), the line is over
-    RAW_LIMIT (error ``line_too_large``) or cannot be verified.
+    when it cannot be checked). ``raw`` adds the archived line, else that
+    verified line, as ``raw``, unless the event is redacted
+    (``raw_redacted``), the line is over RAW_LIMIT (error
+    ``line_too_large``) or cannot be verified.
 
     Args:
         conn: Read-only store connection.
@@ -239,7 +246,7 @@ def open_event(
     body = None if line is None else line.rstrip(b"\r\n")
     hash_ok = None
     if body is not None:
-        hash_ok = hashlib.sha256(body).hexdigest() == row["line_sha256"]
+        hash_ok = _hash_ok(body, row)
     end = offset + len(page)
     out: Answer = {
         "notice": NOTICE,
@@ -261,5 +268,9 @@ def open_event(
         ),
     }
     if raw:
-        out |= _raw(row, body, hash_ok)
+        kept = archived(conn, row["source_id"], row["line"])
+        if kept is not None and _hash_ok(kept, row):
+            out |= _raw(row, kept, True)
+        else:
+            out |= _raw(row, body, hash_ok)
     return out | freshness(status)

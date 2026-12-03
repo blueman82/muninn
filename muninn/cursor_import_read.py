@@ -24,6 +24,7 @@ class CursorEvent:
     ts: str | None
     text: str
     flags: int
+    raw: bytes
 
 
 @dataclass(frozen=True)
@@ -150,6 +151,7 @@ def _events(
                 ts,
                 classified.text,
                 classified.flags,
+                raw,
             )
         )
     return tuple(events)

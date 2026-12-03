@@ -5,9 +5,10 @@ The caller uses one collected plan for dry-run counts and atomic erasure.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
-from muninn import decision_erase, query
+from muninn import decision_erase, query, store_text
 from muninn.cli_hook_contract import PROVIDERS
 from muninn.erase_line_selection import (
     add_line as _add_line,
@@ -131,6 +132,32 @@ def collect_event(conn: sqlite3.Connection, target: Target, ref: str) -> None:
     _add_line(conn, target, sources[0], line)
 
 
+def _archive_hits(
+    conn: sqlite3.Connection, match: str
+) -> list[tuple[int, int]]:
+    """Return the source lines whose archived raw line holds the text.
+
+    The raw line is JSON, so the text can also be there in escaped form.
+    """
+    needles = {
+        text.encode("utf-8", "surrogatepass")
+        for text in (
+            match,
+            json.dumps(match)[1:-1],
+            json.dumps(match, ensure_ascii=False)[1:-1],
+        )
+    }
+    return [
+        (row[0], row[1])
+        for ident, body in store_text.raw_lines(conn)
+        if any(needle in body for needle in needles)
+        for row in conn.execute(
+            "SELECT source_id, line FROM source_line WHERE raw_id = ?",
+            (ident,),
+        )
+    ]
+
+
 def collect_match(
     conn: sqlite3.Connection, target: Target, match: str
 ) -> None:
@@ -140,12 +167,13 @@ def collect_match(
         conn: Read connection.
         target: Plan to fill.
         match: Literal text to find (no wildcards: ``instr`` is exact).
+            The archived raw lines are searched too.
     """
     hits = conn.execute(
         "SELECT DISTINCT source_id, line FROM event WHERE instr(text, ?) > 0",
         (match,),
     ).fetchall()
-    for source_id, line in hits:
+    for source_id, line in [*hits, *_archive_hits(conn, match)]:
         source = conn.execute(
             "SELECT * FROM source WHERE id = ?", (source_id,)
         ).fetchone()

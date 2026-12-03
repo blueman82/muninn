@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from muninn import platform_io, store
+from muninn import platform_io, store, store_text
 from muninn.erase_collect import Target
 
 NEEDLES, NEEDLE_BYTES = 50, 48
@@ -125,10 +125,13 @@ def still_stored(conn: sqlite3.Connection, needle: bytes) -> bool:
         needle: Bytes to look for.
 
     Returns:
-        True if any surviving transcript or governed content has the bytes.
+        True if any surviving transcript, archived raw line or governed
+        content has the bytes.
     """
+    if archive_residue(conn, [needle]):
+        return True
     for table, column in (
-        ("event", "text"),
+        ("event_text", "text"),
         ("memory_candidate", "payload_json"),
         ("memory_decision", "locator_json"),
         ("knowledge", "retracted_reason"),
@@ -148,6 +151,26 @@ def still_stored(conn: sqlite3.Connection, needle: bytes) -> bool:
         ).fetchone():
             return True
     return False
+
+
+def archive_residue(conn: sqlite3.Connection, needles: list[bytes]) -> int:
+    """Count the archived raw lines that still hold a needle.
+
+    The archive is compressed, so a scan of the file bytes cannot see it.
+
+    Args:
+        conn: Connection used to read the archive.
+        needles: Byte strings to look for.
+
+    Returns:
+        How many ``raw_line`` rows hold a needle after decompression.
+    """
+    if not needles:
+        return 0
+    return sum(
+        any(needle in body for needle in needles)
+        for _, body in store_text.raw_lines(conn)
+    )
 
 
 def _vocab(conn: sqlite3.Connection, table: str, kind: str) -> str:

@@ -36,9 +36,9 @@ Automatic recall keeps separate private review metadata. Everything it returns i
   head and tail of an error-bearing tool output (never pushed and never citable).
 - Subagent threads are also indexed, as class `subagent`, but stay out of default search, hook
   blocks and preference citations; opt in with `--include-subagents`.
-- Text is verbatim except secret spans (`[redacted:secret]`) and truncation above 64 KiB. Redaction is best-effort and can miss an unusual secret.
+- Text is verbatim except secret spans (`[redacted:secret]`) and truncation above 64 KiB. Redaction is best-effort and can miss an unusual secret. The store keeps each raw transcript line in a compressed archive, with every field, except a line with a secret. It stores each distinct text and line one time.
 
-## What it never stores
+## What it never indexes
 
 - Codex `developer` records and Claude `attachment` records (where hook contexts land; the one
   exception is your own messages typed while Claude works, stored as prompts in the main thread),
@@ -59,7 +59,7 @@ Codex; they do not install hooks. `erase` and `rebuild` need an explicit request
   unless `--include-current`.
 - `muninn open ID|REF`: the exact stored text with provenance and source-order neighbours
   (`--context N`, `--offset C`). `REF` is `provider:thread_id:line.part`; `--raw` returns the raw
-  JSONL line with its `line_sha256` and `hash_ok`.
+  JSONL line with its `line_sha256` and `hash_ok`, from the archive when the transcript is gone.
 - `muninn sessions` and `muninn session ROOT`: sessions in scope, newest first, and one session's
   events across its threads.
 - `muninn know list|show|search|context`: current supported notes and guide navigation, with UUIDs and revisions. Use `know show K_ID --revision N` for a historical revision. Context omits ineligible guidance.
@@ -123,7 +123,7 @@ normal prompts; hook contexts themselves are never stored.
 - Best-effort secret redaction at ingest and on every output.
 - `muninn erase` writes tombstones, checked before any line is parsed, so a rescan, restart or
   archive move cannot bring erased content back. Content tombstones are keyed HMACs: `tombstone.key`
-  (32 random bytes, made on the first real erase) must be restored from a backup if lost, since a
+  (32 random bytes, made on the first ingest or real erase) must be restored from a backup if lost, since a
   new key stops existing tombstones matching; ingest, rebuild and erase exit 4 without it. Erase
   uses secure delete on the tables and the full-text index, scans the data directory for residue,
   and removes fork copies of an erased line. Provider transcripts, backups and free disk blocks are

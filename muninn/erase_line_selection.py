@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from muninn import decision_erase
+from muninn import classify, decision_erase, store_text
 from muninn.erase_family import copies_of
 from muninn.erase_target import Target
 from muninn.knowledge_erase_state import SupportClosure
@@ -42,13 +42,21 @@ def add_line(
     target.lines.add((source["id"], line))
     target.touched[source["id"]] = source
     target.events += [r[0] for r in rows]
+    # A line with no events is found only through its archived copy.
+    digest = (
+        rows[0][1]
+        if rows
+        else classify.record_hash(
+            store_text.archived(conn, source["id"], line) or b""
+        )
+    )
     target.tombstones.append(
         tombstone_row(
             source["provider"],
             "line",
             thread_id=source["thread_id"],
             line=line,
-            line_sha256=rows[0][1],
+            line_sha256=digest,
         )
     )
     pairs = {(r[2], r[3]) for r in rows}

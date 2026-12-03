@@ -6,9 +6,9 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - `muninn/` is the runtime package (Python 3.13+ with the pinned validation closure). Each module has one purpose.
 
-- Related modules share a prefix. `cli*` has the parser, handlers, output, poller and `cli_rebuild`. `store*` has `store_schema`, `store_copy` and `store_fingerprint`.
+- Related modules share a prefix. `cli*` has the parser, handlers, output, poller and `cli_rebuild`. `store*` has `store_schema`, `store_copy`, `store_fingerprint`, `store_migrate` and `store_text`.
 
-- `ingest*` has plan, parse, lines and model. `classify` works with `claude_events`, `codex_events`, `event_model`, `tool_errors` and `redaction`.
+- `ingest*` has plan, parse, lines, model and backfill. `classify` works with `claude_events`, `codex_events`, `event_model`, `tool_errors` and `redaction`.
 
 - `query/` is a package. `knowledge*` has `knowledge_models`, `knowledge_read`, `knowledge_write`, `knowledge_push` and `knowledge_erase`.
 
@@ -26,7 +26,7 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - `install/` also holds `trust.py`, `rollback.py`, `record.py`, `probe.py`, `context.py`, `errors.py` and `constants.py`.
 
-- `snapshot.py` in `install/` makes a copy of the store before an upgrade.
+- `snapshot.py` in `install/` keeps the store archives of an upgrade. `pre_upgrade.py` copies a schema-2 store before the migration.
 
 - `install/` also holds `uninstall.py`, `configedit.py`, and `tomledit.py`. The directory has the full module list.
 

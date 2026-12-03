@@ -324,8 +324,9 @@ class CursorConnectionTests(unittest.TestCase):
         original = self.database.read_bytes()
         with self.writer() as conn:
             conn.execute(
-                "CREATE TEMP TRIGGER fail_later BEFORE INSERT ON event"
-                " WHEN NEW.text='later two'"
+                "CREATE TEMP TRIGGER fail_later BEFORE INSERT ON event_row"
+                " WHEN (SELECT text FROM event_text WHERE id=NEW.text_id)"
+                "='later two'"
                 " BEGIN SELECT RAISE(ABORT, 'cursor fixture failure'); END"
             )
             with self.assertRaises(sqlite3.IntegrityError) as raised:

@@ -170,7 +170,7 @@ class LostKeyTests(EraseCase):
 
 
 class DryRunKeyTests(EraseCase):
-    """Planning an erase must not make the key."""
+    """Planning an erase must not change the key."""
 
     def test_a_dry_run_leaves_no_key_and_counts_like_the_real_run(
         self,
@@ -178,8 +178,9 @@ class DryRunKeyTests(EraseCase):
         self.write(rollout(PARENT), parent_records())
         self.run_ingest()
         key = self.home / KEY_FILE
+        made = key.read_bytes()  # ingest keys the stored texts
         dry = self.erase(event_ref=f"codex:{PARENT}:2.1", dry_run=True)
-        self.assertFalse(key.exists())
+        self.assertEqual(key.read_bytes(), made)
         real = self.erase(event_ref=f"codex:{PARENT}:2.1")
         self.assertTrue(key.exists())
         self.assertEqual(dry["tombstones"], real["tombstones"])

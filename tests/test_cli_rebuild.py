@@ -281,6 +281,7 @@ class GovernedRebuildTests(CommitCase):
         }
         out = cli_rebuild._run(env, self.home, cli_rebuild._Status())
         empty_tables = (
+            "raw_backfill",
             "memory_candidate",
             "memory_decision",
             "memory_candidate_support",
@@ -292,6 +293,7 @@ class GovernedRebuildTests(CommitCase):
         self.assertEqual(
             {table: out["copied"][table] for table in empty_tables},
             {
+                "raw_backfill": 0,
                 "memory_candidate": 0,
                 "memory_decision": 0,
                 "memory_candidate_support": 0,

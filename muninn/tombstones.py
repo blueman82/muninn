@@ -14,7 +14,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
-from muninn import platform_io
+from muninn import platform_io, store_text
 from muninn.decision_erase_replay import expand_decision_intent
 from muninn.file_sync import sync_fd
 from muninn.knowledge_erase import (
@@ -248,6 +248,7 @@ def reapply_tombstones(conn: sqlite3.Connection, home: Path) -> int:
         conn.executemany(
             "DELETE FROM source WHERE id=?", [(i,) for i in target.sources]
         )
+        store_text.drop_tombstoned_lines(conn)
         conn.execute("COMMIT")
     except BaseException:
         with suppress(BaseException):

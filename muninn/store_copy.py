@@ -9,11 +9,32 @@ import sqlite3
 import time
 from collections.abc import Sequence
 
-from muninn import knowledge_read, review_state, store
+from muninn import (
+    knowledge_read,
+    review_state,
+    store,
+    store_migrate,
+    store_text,
+    tombstone_key,
+)
 from muninn.knowledge_models import Scope
 from muninn.knowledge_write import claims
 
 BASE_TABLES = (
+    "scope",
+    "scope_path",
+    "source",
+    "event_text",
+    "event_row",
+    "raw_line",
+    "source_line",
+    "raw_backfill",
+    "usage",
+    "source_issue",
+    "tombstone",
+)
+# Stores before schema 3 keep each event with its own text.
+_OLD_BASE_TABLES = (
     "scope",
     "scope_path",
     "source",
@@ -43,13 +64,15 @@ GOVERNED_TABLES = (
 )
 # The marked current format keeps an exact DDL identity.
 _SHAPES = {
-    2: frozenset(
+    # A fresh store, and stores migrated from each schema-2 layout.
+    3: frozenset(
         {
-            "ec7fd6d4a91b3ac65fe10b54ecdd36372213a0427cb6cab0d4e2400f613be1e9",
-            "37baee7221debd915fe5ba1ee2ba88ff3dea7f3f3a8bf6c219f5b7d6df01f06f",
-            "6f6dc97dce9dd9ce09ef4429b10f7d70245826b2d4b132c28e4676e21bdf91c8",
+            "a49054e0ba56d6ae4deb48eebe3aa3f763a9d889c8ecf803bee88c9d46bc0a07",
+            "2560f5d660a2ce0f5fac96404134d02e4e82ef4711fb6b601eb69e86dbb18b9e",
+            "c33c9805242a194eb543de3a8f5374591c7d9511f0357feda14bb3e681b2b1f7",
         }
     ),
+    2: store_migrate.V2_SHAPES,
     1: frozenset(
         {
             "535cd228a984e4d5cd6f98787a33c657359bf780753c73ec33885a2ed62ddc3c",
@@ -70,12 +93,24 @@ _LEGACY_TABLES = {
     "usage",
 }
 _LEGACY_VIRTUAL = {"event_fts", "knowledge_fts"}
+# The unmarked legacy store also has user_version 3, but no marker.
+_LEGACY_VERSION = 3
+# The copy plan names a legacy source with this number.
+_LEGACY = 0
+
+
+def _legacy(conn: sqlite3.Connection) -> bool:
+    """Tell an unmarked legacy store from the marked current format."""
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    return version == _LEGACY_VERSION and not review_state.available(
+        conn, "store_meta"
+    )
 
 
 def _shape(conn: sqlite3.Connection) -> int:
     """Require a supported legacy table set or marked current schema."""
     version = conn.execute("PRAGMA user_version").fetchone()[0]
-    if version == 3:
+    if _legacy(conn):
         tables = {
             row[1]: row[2]
             for row in conn.execute("PRAGMA main.table_list")
@@ -98,23 +133,15 @@ def _shape(conn: sqlite3.Connection) -> int:
         ):
             raise ValueError("cutover_source_mismatch")
         return version
-    rows = [
-        tuple(row)
-        for row in conn.execute(
-            "SELECT type,name,tbl_name,sql FROM sqlite_schema "
-            "WHERE sql IS NOT NULL ORDER BY type,name"
-        )
-    ]
-    fingerprint = hashlib.sha256(
-        json.dumps(rows, separators=(",", ":")).encode()
-    ).hexdigest()
-    if fingerprint not in _SHAPES.get(version, frozenset()):
+    if store_migrate.fingerprint(conn) not in _SHAPES.get(
+        version, frozenset()
+    ):
         raise ValueError("cutover_source_mismatch")
     if version == 1:
         marker = conn.execute("SELECT * FROM store_meta").fetchall()
         if [tuple(row) for row in marker] != [(1, "muninn-knowledge", 1)]:
             raise store.StoreUnavailableError("cutover_required")
-    elif version == 2:
+    elif version == store.SCHEMA_VERSION:
         store.assert_store_format(conn)
     return version
 
@@ -154,7 +181,7 @@ def _digest(
 
 def _empty(conn: sqlite3.Connection) -> None:
     """Accept only untouched current bootstrap rows and no governed content."""
-    if _shape(conn) != 2:
+    if _shape(conn) != store.SCHEMA_VERSION:
         raise ValueError("cutover_target_mismatch")
     optional = (
         ("learning_setup",)
@@ -182,6 +209,9 @@ def _copy(
     """Copy each complete row and check independently read target checksums."""
     result: dict[str, int] = {}
     for table in tables:
+        if table == "event":
+            result[table] = _copy_events(source, target)
+            continue
         columns = _columns(source, table)
         projected = source_version == 1 and table == "review_request"
         if columns != _columns(target, table) and not (
@@ -190,19 +220,19 @@ def _copy(
             == columns + ',"candidate_id","decision_revision"'
         ):
             raise ValueError("cutover_source_mismatch")
-        if source_version == 1 and table == "store_meta":
-            target.execute("UPDATE store_meta SET version=2 WHERE singleton=1")
+        if source_version != store.SCHEMA_VERSION and table == "store_meta":
+            # An older marker names its own version; the target keeps its.
             if [
                 tuple(row)
                 for row in target.execute("SELECT * FROM store_meta")
-            ] != [(1, "muninn-knowledge", 2)]:
+            ] != [(1, "muninn-knowledge", store.SCHEMA_VERSION)]:
                 raise ValueError("cutover_checksum_mismatch")
             result[table] = 1
             continue
         if table in ("store_meta", "review_control"):
             target.execute(f'DELETE FROM "{table}"')
         marks = ",".join("?" for _ in columns.split(","))
-        waiting = source_version == 2 and table == "review_request"
+        waiting = source_version >= 2 and table == "review_request"
         where = " WHERE candidate_id IS NULL" if waiting else ""
         target.executemany(
             f'INSERT INTO "{table}" ({columns}) VALUES({marks})',
@@ -215,6 +245,42 @@ def _copy(
             raise ValueError("cutover_checksum_mismatch")
         result[table] = before[0]
     return result
+
+
+def _tables(source: sqlite3.Connection, version: int) -> tuple[str, ...]:
+    """Return the tables to copy from a source of one format."""
+    base = BASE_TABLES if version == store.SCHEMA_VERSION else _OLD_BASE_TABLES
+    if version == _LEGACY:
+        return base
+    governed = tuple(
+        table
+        for table in GOVERNED_TABLES
+        if version >= 2 or not table.startswith("memory_")
+    )
+    optional = (
+        ("learning_setup",)
+        if review_state.available(source, "learning_setup")
+        else ()
+    )
+    return base + governed + optional
+
+
+def _copy_events(
+    source: sqlite3.Connection, target: sqlite3.Connection
+) -> int:
+    """Copy older events, each with its own text, into shared texts."""
+    columns = _columns(source, "event")
+    if columns + ',"text_id"' != _columns(target, "event"):
+        raise ValueError("cutover_source_mismatch")
+    key = tombstone_key.key_for(target)
+    names: tuple[str, ...] = ("id", "text", *store_text.EVENT_COLUMNS)
+    for row in source.execute(f"SELECT {', '.join(names)} FROM event"):
+        event: dict[str, object] = dict(zip(names, row, strict=True))
+        store_text.add_event(target, key, event, row[1], row[0])
+    before = _digest(source, "event")
+    if before != _digest(target, "event", columns):
+        raise ValueError("cutover_checksum_mismatch")
+    return before[0]
 
 
 def _application_requests(
@@ -286,7 +352,8 @@ def validate_source(conn: sqlite3.Connection) -> int:
         conn: Caller-owned readable connection to a supported source.
 
     Returns:
-        Three for legacy, one for marked-v1, or two for current format.
+        One for marked-v1, two for marked-v2, or three for legacy or the
+        current format.
 
     Raises:
         ValueError: If source shape, foreign keys or integrity are invalid.
@@ -328,22 +395,14 @@ def copy_governed_state(
     source.execute("BEGIN")
     try:
         version = validate_source(source)
+        if _legacy(source):
+            version = _LEGACY
         _empty(target)
         target.execute("BEGIN IMMEDIATE")
         try:
             target.execute("PRAGMA defer_foreign_keys=ON")
-            governed = tuple(
-                table
-                for table in GOVERNED_TABLES
-                if version == 2 or not table.startswith("memory_")
-            )
-            tables = BASE_TABLES + (governed if version in (1, 2) else ())
-            if version in (1, 2) and review_state.available(
-                source, "learning_setup"
-            ):
-                tables += ("learning_setup",)
-            result = _copy(source, target, tables, version)
-            if version == 2:
+            result = _copy(source, target, _tables(source, version), version)
+            if version >= 2:
                 result["review_request"] = _application_requests(
                     source, target
                 )

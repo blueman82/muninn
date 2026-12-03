@@ -11,6 +11,7 @@ from muninn.store_copy import copy_governed_state
 from tests.knowledge_cutover_support import (
     cursor_history,
     digest,
+    legacy_rows,
     legacy_schema,
 )
 from tests.test_review_commit import CommitCase
@@ -62,7 +63,7 @@ class KnowledgeCutoverTests(CommitCase):
         self.addCleanup(conn.close)
         conn.executescript(legacy_schema())
         for table in _BASE:
-            rows = self.conn.execute(f"SELECT * FROM {table}").fetchall()
+            rows = legacy_rows(self.conn, table)
             if rows:
                 marks = ",".join("?" for _ in rows[0])
                 conn.executemany(f"INSERT INTO {table} VALUES({marks})", rows)
@@ -196,7 +197,7 @@ class KnowledgeCutoverTests(CommitCase):
         counts = copy_governed_state(self.conn, self.target)
         self.assertTrue(
             all(
-                counts[table] > 0
+                counts["event_row" if table == "event" else table] > 0
                 for table in _BASE + _GOVERNED
                 if not table.startswith("memory_")
             )

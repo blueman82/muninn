@@ -64,6 +64,9 @@ Continue after an empty page if `has_more` is `true`.
 **`open` flags:** `--context N` includes neighbors on each side, with default 3.
 `--offset N` continue with `next_offset`.
 `--raw` the raw JSONL line with `line_sha256`.
+It comes from the store's archive, also when the transcript is gone.
+Without an archived line, `open` reads the transcript.
+Ingest does not archive a line with a secret.
 **sessions/session flags:** `--all-projects`, `--since`, `--limit`.
 
 `session --from N` continue with `next_from`.
@@ -579,6 +582,8 @@ A configuration it cannot safely edit prints `FAILED: <why>` (exit 1).
 
 Select one session, one event locator, or a literal match of at least four characters after whitespace is trimmed.
 `--match` searches event text and governed knowledge content, conditions, claims, evidence excerpts and unresolved content.
+It also searches the archived raw lines, also for the text in escaped JSON form.
+A line that matches only there is erased as a whole line.
 Erasure follows support and review-read links through earlier revisions, withdraws affected guides, clears explanations and fences affected requests.
 Candidates, decision revisions and pending decision locators are cleared too, so an erased candidate cannot be shown or applied.
 IDs, statuses, digests and timestamps stay for audit.
@@ -591,6 +596,7 @@ Tombstones are written before any content is scrubbed and are replayed first on 
 Event content tombstones are keyed HMAC-SHA256 tags (`ev2:`) made with `tombstone.key`; they apply to fork replay.
 Provider transcripts and kept archives stay unchanged, and the answer lists kept archives as `residue` and in `aside_files`, with the literal removal command in `aside_remove`.
 `vocab` and `residue` report bounded checks, not proof that all text is gone, and nothing about copies held by providers.
+When archived raw lines still hold erased text, `residue` also lists `raw_line:N` with their count.
 Exit codes: busy 3, hot journal, `tombstone_key` or unavailable store 4, bad arguments 2.
 
 ## `muninn stats`
@@ -601,6 +607,8 @@ Exit codes: busy 3, hot journal, `tombstone_key` or unavailable store 4, bad arg
 | `events` | Counts by `event` type. |
 | `events_by_provider` | Counts by provider. |
 | `flags` | `marker` means text looked like an injected block. `redacted` means a secret was removed. `truncated` means above 64 KiB. |
+| `distinct_texts` | Stored event texts. Events with the same text share one. |
+| `raw_lines` | Archived raw transcript lines. Equal lines share one. |
 | `skipped_lines` and `issues` | Lines that were not parsed: `line_too_large`, `invalid_json`, `too_deep`, or `not_object`. |
 | `other_threads` | Unrecognized threads by `reason`. |
 | `knowledge` | Counts by durable `state`: `active`, `withheld`, `retracted`, or `erased`. |
