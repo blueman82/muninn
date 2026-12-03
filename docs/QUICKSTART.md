@@ -126,22 +126,24 @@ Add `--purge-data` to remove it.
 Subsequent runs and runs on an uninstalled machine report the existing conditions without more changes.
 After an uninstall, `bin/muninn-install` makes a new installation.
 
-## The prompt hook starts off
+## The install asks for the prompt mode
 
 The prompt hook has two modes, advisory and off.
 It never adds memory text or earlier chat text to a prompt (`docs/adr/0027-prompt-recall-advisory-or-off.md`).
-A `--fresh` install makes `~/.local/share/muninn/recall.off`, so the hook starts off.
-Session-start memory and `muninn search` remain available.
+Each install shows the mode and asks: `[a]dvisory or [o]ff`.
+An empty answer keeps the mode that is there. A new install has the default advisory.
+Advisory makes `~/.local/share/muninn/recall.advisory` and removes `recall.off`. Off does the opposite.
+In each mode, session-start memory and `muninn search` remain available.
 
 Advisory mode gives the model a short `<muninn-retrieval>` instruction to examine project history when necessary.
 The hook reads no store in this mode.
 With no `recall.off`, the mode is advisory, with or without the file `recall.advisory`.
 If the two files exist, off wins.
 
-To select advisory: `unlink ~/.local/share/muninn/recall.off`.
-To turn the hook off again: `install -m 600 /dev/null ~/.local/share/muninn/recall.off`.
+To select advisory by hand: `unlink ~/.local/share/muninn/recall.off`.
+To turn the hook off by hand: `install -m 600 /dev/null ~/.local/share/muninn/recall.off`.
 See `docs/REFERENCE.md`.
-An upgrade does not change the two mode files.
+With no terminal, or with `--check`, the install asks nothing and keeps the mode.
 
 ## Read knowledge and request bounded learning
 

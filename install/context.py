@@ -61,6 +61,7 @@ class Ctx:
         probe: Asks Codex which hooks it resolves; None skips the check.
         fresh: A new machine: no data, plist or release yet.
         upgrade: Already on muninn: re-pin, restart, prune.
+        recall_mode: The selected prompt mode; None keeps the mode in place.
         data: The muninn data directory.
         rdir: This run's rollback-record directory.
         failed: Where a rollback moves new artefacts instead of deleting.
@@ -91,6 +92,7 @@ class Ctx:
     probe: Callable[[Ctx], list[dict[str, Any]]] | None = None
     fresh: bool = False
     upgrade: bool = False
+    recall_mode: str | None = None
     data: Path = dataclasses.field(init=False, repr=False, compare=False)
     rdir: Path = dataclasses.field(init=False, repr=False, compare=False)
     failed: Path = dataclasses.field(init=False, repr=False, compare=False)

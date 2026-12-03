@@ -39,7 +39,8 @@ Two modes with a safe default leave no mode that starts by accident.
 
 - The prompt hook gives a fixed search instruction, or `{}`. It reads no store.
 - A prompt never gets memory text or earlier chat text from the hook.
-- A clean install still makes `recall.off`. A later task asks the owner for the mode during the install.
+- Each install shows the mode and asks the owner: advisory or off (owner decision, 2 December 2026).
+  A clean install has the default advisory.
 - Muninn no longer writes `recall-review.sqlite`. An old file can stay.
   `muninn doctor` accepts it, and Muninn does not delete it. A person can delete it.
 - Stored text keeps the flag for the marker `<muninn-recall`, because old chats have it.

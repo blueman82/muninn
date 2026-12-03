@@ -86,17 +86,6 @@ class FreshInstallTest(unittest.TestCase):
         self.assertFalse(os.path.lexists(self.lib / "python"))
         self.assertFalse(os.path.lexists(h / ".local/bin/muninn"))
 
-    def test_fresh_install_starts_with_recall_off_and_says_how_to_enable(
-        self,
-    ) -> None:
-        flag = self.w.home / ".local/share/muninn/recall.off"
-        self.install()
-        assert_private(self, flag)
-        self.assertEqual(flag.read_bytes(), b"")
-        said = "\n".join(self.w.out)
-        self.assertIn(f"unlink {flag}", said)
-        self.assertIn("docs/adr/0007", said)
-
     def test_history_checklist_indexes_detected_providers(self) -> None:
         w = self.w
         cursor = test_install_cursor_ingest.history(w.home, w.repo)
@@ -364,7 +353,6 @@ class UpgradeTest(unittest.TestCase):
     ) -> None:
         w = self.w
         flag = w.home / ".local/share/muninn/recall.off"
-        flag.unlink()  # the owner turned recall on
         co.install(self.ctx, w.repo, self.sha2)
         self.assertFalse(flag.exists())
 

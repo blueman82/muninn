@@ -82,10 +82,14 @@ OWNER_STEP = (
     "muninn hooks (session_start, session_end, pre_compact, "
     "user_prompt_submit)."
 )
-# The per-prompt recall switch muninn checks for in its data dir
-# (muninn/hook.py).
-# A fresh install creates it, so recall starts off; an upgrade leaves it be.
+# The prompt mode files that muninn checks for in its data dir
+# (muninn/hook_retrieval.py). Each install makes the file of the mode that
+# the person selected and removes the other file.
 RECALL_OFF = "recall.off"
+RECALL_ADVISORY = "recall.advisory"
+MODE_OFF = "off"
+MODE_ADVISORY = "advisory"
+RECALL_FILES = {MODE_ADVISORY: RECALL_ADVISORY, MODE_OFF: RECALL_OFF}
 # Read-only git calls must not take index.lock, or they would race the
 # owner's own git commands in the same repository.
 # The repository is always named with -C, so an inherited GIT_DIR,
