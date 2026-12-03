@@ -9,10 +9,11 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 from muninn import review_requests
+from muninn.hook_retrieval import RETRIEVAL_HINT
 from tests.ingest_support import rollout
 from tests.knowledge_context_support import KnowledgeContextCase
 from tests.policy_patch import use_policy
-from tests.test_classify import codex_meta, function_call, user_msg
+from tests.test_classify import codex_meta, user_msg
 
 
 class HookKnowledgeCase(KnowledgeContextCase):
@@ -241,107 +242,37 @@ class HookKnowledgeSeamTests(HookKnowledgeCase):
         ):
             self.assertIn(ident, self.body(self.dispatch()))
 
-    def test_enabled_recall_uses_real_current_previews_and_excludes_caller(
-        self,
-    ) -> None:
+    def test_prompt_gets_the_instruction_and_no_stored_text(self) -> None:
         ident = self.add(content="alphaterm betaterm gammaterm")
-        self.add(
-            action="replace",
-            knowledge_id=ident,
-            expected_revision=1,
-            content="alphaterm betaterm gammaterm current",
-        )
-        self.write(
-            rollout("caller"),
-            [
-                codex_meta("user", "caller", cwd=self.scope.project_id),
-                user_msg(1, "alphaterm betaterm gammaterm CALLER_MARKER"),
-            ],
-        )
         self.write(
             rollout("other"),
             [
                 codex_meta("user", "other", cwd=self.scope.project_id),
                 user_msg(1, "alphaterm betaterm gammaterm OTHER_MARKER"),
-                function_call(
-                    2, "alphaterm", '{"q":"betaterm gammaterm TOOL_MARKER"}'
-                ),
             ],
         )
         self.run_ingest()
-        text = self.body(
-            self.dispatch("prompt", prompt="alphaterm betaterm gammaterm")
-        )
-        self.assertIn(ident, text)
-        self.assertIn("revision 2", text)
-        self.assertIn("preview", text)
-        self.assertIn("OTHER_MARKER", text)
-        self.assertNotIn("CALLER_MARKER", text)
-        self.assertNotIn("TOOL_MARKER", text)
-        self.assertIn(self.evidence[0].id, text)
-        self.assertLessEqual(len(text.encode()), 1500)
-        codex = self.body(
-            self.dispatch(
-                "prompt",
-                provider="codex",
-                prompt="alphaterm betaterm gammaterm",
-            )
-        )
-        self.assertIn(ident, codex)
-        self.assertLessEqual(len(codex.encode()), 900)
+        for provider in ("claude", "codex"):
+            with self.subTest(provider=provider):
+                text = self.body(
+                    self.dispatch(
+                        "prompt",
+                        provider=provider,
+                        prompt="alphaterm betaterm gammaterm",
+                    )
+                )
+                self.assertEqual(text, RETRIEVAL_HINT)
         log = json.loads(
             (self.home / "calls.jsonl").read_text().splitlines()[-1]
         )
-        self.assertEqual(log["knowledge_ids"], [ident])
-        self.assertTrue(all(type(i) is int for i in log["returned_ids"]))
+        self.assertEqual(log["cmd"], "hook prompt")
+        self.assertNotIn("knowledge_ids", log)
+        self.assertNotIn("returned_ids", log)
+        self.assertNotIn(ident, json.dumps(log))
         self.assertNotIn("alphaterm", json.dumps(log))
 
-    def test_recall_pages_past_real_matches_that_fail_term_floor(self) -> None:
-        self.write(
-            rollout("target"),
-            [
-                codex_meta("user", "target", cwd=self.scope.project_id),
-                user_msg(1, "alphaterm betaterm gammaterm TARGET_MARKER"),
-            ],
-        )
-        for number in range(8):
-            thread = f"noise{number}"
-            self.write(
-                rollout(thread),
-                [
-                    codex_meta("user", thread, cwd=self.scope.project_id),
-                    user_msg(1, "alphaterm betaterm NOISE_MARKER"),
-                ],
-            )
-        self.run_ingest()
-        hook_recall = importlib.import_module("muninn.hook_recall")
-        pages: list[int] = []
-        real_search = hook_recall._search_page
-
-        def observe(*args: object) -> object:
-            page = args[-1]
-            if not isinstance(page, int):
-                self.fail("query page must be an integer")
-            pages.append(page)
-            return real_search(*args)
-
-        with mock.patch.object(
-            hook_recall, "_search_page", side_effect=observe
-        ):
-            text = self.body(
-                self.dispatch("prompt", prompt="alphaterm betaterm gammaterm")
-            )
-        self.assertIn("TARGET_MARKER", text)
-        self.assertNotIn("NOISE_MARKER", text)
-        self.assertGreater(len(pages), 1)
-
-    def test_recall_switch_and_short_prompt_preserve_empty_envelope(
-        self,
-    ) -> None:
+    def test_recall_off_keeps_the_empty_envelope(self) -> None:
         self.add(content="alphaterm betaterm gammaterm")
-        self.assertEqual(
-            self.dispatch("prompt", prompt="alphaterm betaterm"), {}
-        )
         (self.home / "recall.off").touch()
         self.assertEqual(
             self.dispatch("prompt", prompt="alphaterm betaterm gammaterm"), {}

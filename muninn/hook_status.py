@@ -27,7 +27,7 @@ def status_line(event: str, trace: Mapping[str, object]) -> str:
         trace: Content-free result of building the context.
 
     Returns:
-        The status line, or an empty string for prompt recall.
+        The status line, or an empty string for another event.
     """
     if "error" in trace:
         return f"muninn: memory unavailable ({trace['error']})"

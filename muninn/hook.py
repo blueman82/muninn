@@ -15,23 +15,9 @@ from typing import BinaryIO, Protocol, cast
 
 from muninn import classify, knowledge_push, knowledge_read, scope, store
 from muninn.hook_context import as_payload, env_for_provider, project_cwd
-from muninn.hook_frame import (
-    BLOCK_LIMIT,
-    RECALL_LIMIT,
-    USAGE,
-    escape_delimiter,
-    frame,
-)
+from muninn.hook_frame import BLOCK_LIMIT, USAGE, escape_delimiter, frame
 from muninn.hook_notes import index_notes
-from muninn.hook_recall import (
-    MAX_EVENTS,
-    MIN_TERMS,
-    RecallRequest,
-    prompt_terms,
-    recall_block,
-)
 from muninn.hook_retrieval import (
-    MODE_ADVISORY,
     MODE_OFF,
     RECALL_OFF,
     advisory_output,
@@ -52,9 +38,6 @@ from muninn.review_settings import is_enabled
 
 __all__ = [
     "BLOCK_LIMIT",
-    "MAX_EVENTS",
-    "MIN_TERMS",
-    "RECALL_LIMIT",
     "RECALL_OFF",
     "escape_delimiter",
     "prompt_submit",
@@ -63,11 +46,10 @@ __all__ = [
     "session_start",
 ]
 
-# Codex counts additionalContext in tokens (1500 SessionStart, 500 prompt:
+# Codex counts additionalContext in tokens (1500 for SessionStart:
 # integrations/codex/hooks/hooks.json) and dense refs and timestamps cost
-# about 1.8 characters a token, so its blocks are capped lower.
+# about 1.8 characters a token, so its block is capped lower.
 CODEX_BLOCK_LIMIT = 2800
-CODEX_RECALL_LIMIT = 900
 MAX_INPUT = 64 * 1024  # bytes of hook payload read
 FIRST_LINE = 1024 * 1024  # bytes of a transcript's first line read
 
@@ -302,13 +284,6 @@ def _respond(
     return out
 
 
-def _limits(provider: str) -> tuple[int, int]:
-    """The (SessionStart, recall) UTF-8 byte caps for provider blocks."""
-    if provider == "codex":
-        return CODEX_BLOCK_LIMIT, CODEX_RECALL_LIMIT
-    return BLOCK_LIMIT, RECALL_LIMIT
-
-
 def _start_block(
     conn: sqlite3.Connection,
     home: Path,
@@ -376,29 +351,10 @@ def session_start(
         The provider's hook output, or ``{}``.
     """
     env = env_for_provider(env, provider)
-    limit = _limits(provider)[0]
+    limit = CODEX_BLOCK_LIMIT if provider == "codex" else BLOCK_LIMIT
     flag = " --provider codex" if provider == "codex" else ""
     build = partial(_start_block, limit=limit, flag=flag)
     return _respond("SessionStart", payload, provider, env, trace, build)
-
-
-def _recall_block(
-    conn: sqlite3.Connection,
-    home: Path,
-    payload: Mapping[str, object],
-    env: Mapping[str, str],
-    trace: dict[str, object],
-    terms: list[str],
-    limit: int,
-) -> str:
-    """Build the recall block for the payload's prompt."""
-    request = RecallRequest(
-        terms,
-        project_cwd(payload, env),
-        partial(index_notes, home),
-        limit,
-    )
-    return recall_block(conn, payload, env, trace, request)
 
 
 def prompt_submit(
@@ -408,18 +364,17 @@ def prompt_submit(
     *,
     trace: dict[str, object] | None = None,
 ) -> dict[str, object]:
-    """Handle UserPromptSubmit in off, advisory or automatic mode.
+    """Handle UserPromptSubmit in off or advisory mode.
 
-    Eligible knowledge precedes up to ``MAX_EVENTS`` matching earlier events.
-    Short, slash and subagent prompts recall nothing. Advisory sends static
-    guidance without a store read; automatic blocks use the provider limit.
+    Advisory sends static search guidance. No mode reads the store, so a
+    prompt never gets memory text or earlier event text. Empty, slash and
+    subagent prompts get nothing.
 
     Args:
         payload: The provider's hook payload; non-objects count as empty.
         provider: ``claude`` or ``codex``.
         env: Environment, for the data directory and kill switches.
-        trace: If given, receives counts and the skip or error code for the
-            stage log.
+        trace: If given, receives the skip code for the stage log.
 
     Returns:
         The provider's hook output, or ``{}``.
@@ -429,31 +384,10 @@ def prompt_submit(
     if env.get("MUNINN_HOOK_DISABLE") == "1":
         trace["skipped"] = "disabled"
         return {}
-    mode = recall_mode(store.data_home(env))  # owner switch
-    if mode == MODE_OFF:
+    if recall_mode(store.data_home(env)) == MODE_OFF:  # owner switch
         trace["skipped"] = "recall_off"
         return {}
-    if mode == MODE_ADVISORY:
-        trace["skipped"] = "recall_advisory"
-        if _skip_as_subagent(as_payload(payload), provider):
-            return {}
-        return advisory_output(payload)
-    terms = prompt_terms(as_payload(payload), trace)
-    if terms is None:  # nothing to recall: the store is not even opened
+    trace["skipped"] = "recall_advisory"
+    if _skip_as_subagent(as_payload(payload), provider):
         return {}
-    build = partial(
-        _recall_block,
-        terms=terms,
-        limit=_limits(provider)[1],
-    )
-    native = dict(as_payload(payload)) | {"muninn_provider": provider}
-    out = _respond("UserPromptSubmit", native, provider, env, trace, build)
-    if isinstance(batch := trace.get("review_due_batch"), int):
-        out["systemMessage"] = (
-            "muninn: recall review due. Ask Claude or Codex: "
-            f'"Run muninn recall-review --batch {batch}'
-            " and follow review_prompt."
-            " Show ratings, examples and missing evidence; acknowledge only"
-            ' after review."'
-        )
-    return out
+    return advisory_output(payload)

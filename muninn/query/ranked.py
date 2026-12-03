@@ -59,7 +59,6 @@ class SearchArgs(TypedDict, total=False):
     include_subagents: bool
     current_session: str | None
     status: Mapping[str, Any] | None
-    push_only: bool
     # Hits one session may keep in the whole composed list. Default
     # PER_SESSION; set by the replay benchmark, ignored when ``session`` is
     # given, and callers pass >= 1 (anything lower is an error answer).
@@ -159,13 +158,10 @@ def _knowledge_part(
     fts: str,
     ids: list[int],
     everywhere: bool,
-    push_only: bool,
 ) -> Answer:
     """Return current previews and supported expired omission counts."""
-    part: Answer = {
-        "knowledge": knowledge(conn, fts, ids, everywhere, push_only=push_only)
-    }
-    omitted = 0 if push_only else expired_omitted(conn, fts, ids, everywhere)
+    part: Answer = {"knowledge": knowledge(conn, fts, ids, everywhere)}
+    omitted = expired_omitted(conn, fts, ids, everywhere)
     if omitted:
         part["knowledge_expired_omitted"] = omitted
     return part
@@ -252,8 +248,7 @@ def search(
             ``include_current``, ``scope``, ``include_subagents``,
             ``current_session``, ``per_session_cap`` (default PER_SESSION;
             a tuning knob, not a CLI flag), ``terms`` (query-term rule,
-            default ``list``; also a tuning knob), ``push_only`` (current
-            eligible knowledge requested by a hook) and ``status`` (a
+            default ``list``; also a tuning knob) and ``status`` (a
             parsed status.json).
 
     Returns:
@@ -321,9 +316,7 @@ def search(
         ),
     }
     if found.root is None:
-        out |= _knowledge_part(
-            conn, fts, found.ids, everywhere, args.get("push_only", False)
-        )
+        out |= _knowledge_part(conn, fts, found.ids, everywhere)
     if not total and other:
         out["note"] = _outside_note(sum(other.values()))
     return paginate(hits, out | freshness(status), limit, page)

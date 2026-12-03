@@ -27,8 +27,8 @@ None of them holds transcript text.
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | Exit 4, `hot_journal` / `store_unavailable` | A writer crashed during a transaction, or the schema differs. | Run a writing command, such as `muninn ingest`, to roll the journal back. `doctor` shows `unowned_journal`. |
-| `unexpected_files` fails | A stray file exists in the data directory. | Move it out. `recall.off`, `recall.advisory`, and logs are permitted files. |
-| Hooks print nothing | `MUNINN_HOOK_DISABLE=1`, `recall.off`, or an empty/slash prompt | Unset the disable flag or select `recall.advisory` for model-led search instructions |
+| `unexpected_files` fails | A stray file exists in the data directory. | Move it out. `recall.off`, `recall.advisory`, an old `recall-review.sqlite` and logs are permitted files. |
+| Hooks print nothing | `MUNINN_HOOK_DISABLE=1`, `recall.off`, or an empty/slash prompt | Unset the disable flag, or remove `recall.off` for model-led search instructions |
 | Codex shows no memory | Plugin hooks not trusted | Start Codex, run `/hooks`, trust the two hooks |
 | Cursor history has no records after compaction | The optional native hook, database, payload, workspace, or refresh checks could not complete. | Use the [Cursor history checks](#cursor-history-checks) below. |
 | `app not installed: setup skipped`. No Cursor prompt | No desktop app exists. Remaining configurations and transcripts do not prove installation. | See [App detection](QUICKSTART.md#install-on-a-new-machine). Installed Claude/Codex without configuration needs manual setup. History import does not use app detection as a prerequisite. |
@@ -50,7 +50,7 @@ Check that Cursor supplies `conversation_id` and native absolute `workspace_root
 Muninn does not select a latest row as a fallback.
 
 Use `muninn ingest --full` for the complete import.
-`recall.off` controls subsequent prompt recall, not the refresh.
+`recall.off` controls the prompt hook, not the refresh.
 The hook's 90-second deadline does not guarantee that all hosts finish.
 
 ## Logs
@@ -130,7 +130,7 @@ The indexer makes the mapping when it indexes a related `event`.
 SessionEnd `requests` learning only from indexed eligible records.
 It does not index, wait for indexing, or schedule a new startup `event`.
 A subsequent startup, continue, clear, or compact can read the new mapping.
-Prompt recall has its own conditions.
+The prompt hook has its own conditions.
 
 A correct prompt hook does not prove startup memory `delivery`.
 Waiting 60 seconds alone does not refresh the current conversation's startup context.

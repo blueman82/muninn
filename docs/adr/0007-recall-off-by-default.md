@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+ADR 0027 replaces this record (2026-12-02).
 
 Date: 2026-10-02
 

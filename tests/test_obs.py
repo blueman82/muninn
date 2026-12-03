@@ -50,7 +50,7 @@ class ObsCase(unittest.TestCase):
 class CallLogTests(ObsCase):
     """The call log keeps only allowlisted fields and stays bounded."""
 
-    def test_final_recall_fields_keep_only_counts_and_ids(self) -> None:
+    def test_delivered_fields_keep_only_ids_and_review_fields_go(self) -> None:
         obs.log_call(
             self.home,
             {
@@ -64,8 +64,8 @@ class CallLogTests(ObsCase):
             },
         )
         (line,) = self.lines()
-        self.assertEqual(line["delivery_id"], 50)
-        self.assertEqual(line["review_due_batch"], 1)
+        for name in ("delivery_id", "review_due_batch", "review_error"):
+            self.assertNotIn(name, line)
         self.assertEqual(line["delivered_ids"], [2])
         self.assertEqual(line["delivered_knowledge_ids"], ["K_" + "a" * 32])
         self.assertNotIn(CANARY, self.log.read_text())

@@ -19,6 +19,7 @@ from typing import Any
 from unittest import mock
 
 from muninn import hook, hook_cursor
+from muninn.hook_retrieval import RETRIEVAL_HINT
 from tests import test_classify as tc
 from tests import test_cli as tcli
 from tests.hook_support import (
@@ -284,7 +285,7 @@ class HookCommandTests(HookCliCase):
             env=gone,
         )
         body = self.parsed(done)["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("muninn: store unavailable (store_unavailable)", body)
+        self.assertEqual(body, RETRIEVAL_HINT)  # advisory reads no store
         self.assertFalse(
             (self.tmp / "gone").exists()
         )  # a hook creates nothing

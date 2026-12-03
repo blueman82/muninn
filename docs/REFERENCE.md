@@ -134,14 +134,13 @@ Muninn records its opening message, copied conversation, and ChatGPT-composed `r
 **Source roots:** `claude-projects`, `codex-sessions`, `codex-archived`, `cursor-imports`.
 
 **Retrieval outcome counts.**
-`stages` in a `search` or `hook prompt` line of `calls.jsonl` can carry integer flags that appear only with value 1.
+`stages` in a `search` line of `calls.jsonl` can carry integer flags that appear only with value 1.
 `miss_zero` means searchable terms but no result.
 `miss_outside` means results exist but none are in scope (it depends on the working directory; `--all-projects` could find them).
 `miss_noterms` (search only) means no searchable terms, and `stages` then has only this key.
-`miss_floor` (hook only) means the term floor dropped all events read.
-The hook's `stages` also has `floor_dropped`, `returned` and `pool_error`; with `pool_error` set, `miss_floor` is left out.
 A flag is set only when the call found no hit and no knowledge, and never when it had an error.
-The hook skips prompts with fewer than 3 query terms or a first character `/`, and logs no `stages` for them.
+The prompt hook reads no store, so a new `hook prompt` line has no `stages`.
+An old `hook prompt` line can have `stages`, and `stats` still counts it.
 The log has `n_terms`, but no query hash or text; `MUNINN_NO_CALLLOG=1` stops it.
 These flags describe one call and do not prove that no related answer exists.
 
@@ -206,7 +205,7 @@ Muninn reads the gap again once for each pair; a tool call, tool result, or othe
 Owner authority comes from provenance (provider prompt label, an indexed `prompt` event, no injection flag, no tool result, no harness tag, and no Muninn marker), not from wording.
 
 The proof is the full cited owner message, plus the paired assistant reply for agreement, as Muninn recorded them.
-Session start, `know context`, `know context --page`, `know search`, `muninn search` knowledge previews and recall show the stored text (ADR 0022 section 5).
+Session start, `know context`, `know context --page`, `know search`, and `muninn search` knowledge previews show the stored text (ADR 0022 section 5).
 They do not show the full owner message.
 `muninn know show --proof K_ID` prints it on request.
 `know list` (`proofs`, by knowledge ID), `know show` (`proof`), and `know decision show` and `status` (`proof`) show the full proof beside the stored text.
@@ -529,7 +528,6 @@ Redaction removes only the secrets that it knows.
 | `muninn compact` | VACUUM the database with the writer lock held. Answer `compact.bytes_before`/`bytes_after`, `db_space`. Refuses without about one database of free disk |
 | `muninn rebuild` | Rebuilds the store from the transcripts and keeps the old file as `muninn.sqlite.recovery-<id>`. It copies each governed table, keeps Cursor and missing-source history, re-ingests all transcripts and replays erase intent. |
 | `muninn erase` | Forgets selected events and the knowledge, evidence, requests and questions that rest on them. Without `--yes` it is a dry run. See below. |
-| `muninn recall-review [--batch N] [--ack]` | Reviews a batch of 50 recall deliveries, see below. |
 | `muninn hook ...` | Provider hooks: payload on stdin, compact JSON on stdout, exit 0 always. |
 
 ```text
@@ -561,7 +559,7 @@ The poller publishes its heartbeat and clears its last error only after a pass t
 Other arguments go to `install.installer`: `--repo`, `--sha`, `--fresh`, `--upgrade`, `--dry-run`, `--home`.
 
 A new install finishes transcript indexing (and Cursor history when available) before it activates the release.
-Recall starts off (`recall.off`), and learning starts off.
+The prompt hook starts off (`recall.off`), and learning starts off.
 `--upgrade` keeps the mode files and `learning.json`.
 Before an upgrade replaces a store that needs a new format, the installer keeps a private copy named `muninn.sqlite.pre-upgrade-<sha>` (mode 0600).
 Each `FAILED: <code>` line is followed by `What happened:`, `Why:` and `What to do:`, taken from a fixed table that prints no path, file content or exception text.
@@ -738,9 +736,9 @@ Doctor never stops a service or changes data files.
 | `db_free_space` | `warn` | Free pages are below 25% or below 64 MiB. | Free byte count and ratio. `run: muninn compact` |
 | `writer_secure_delete` | Error | Writer connections turn `secure_delete` on. | None. |
 | `heartbeat` | Error | The poller finished a pass, or an active pass stamped `alive_at`, in 3 intervals (`poller: ok`) | `index_age_s` |
-| `failed_sources` | `warn` | No ordinary source read `attempt` had an error during the last completed invocation. | Unsuccessful read `attempts`, with duplicate `attempts` and possibly subsequently repaired sources. Missing Git lookup facts do not count. The SessionStart block, and a recall block with a hit, also report these `attempts`. |
+| `failed_sources` | `warn` | No ordinary source read `attempt` had an error during the last completed invocation. | Unsuccessful read `attempts`, with duplicate `attempts` and possibly subsequently repaired sources. Missing Git lookup facts do not count. The SessionStart block also reports these `attempts`. |
 | `poller_error` | `warn` | The last poller pass did not end in an `exception`. The poller's next good pass clears it, a manual `ingest` does not | The `exception` class name only |
-| `unreadable_files` | `warn` | No transcript open `attempt` had an error during the last completed invocation. | Unsuccessful open `attempts` because of permissions, with sources that could succeed subsequently. A vanished file does not count. The SessionStart block, and a recall block with a hit, also report these `attempts`. |
+| `unreadable_files` | `warn` | No transcript open `attempt` had an error during the last completed invocation. | Unsuccessful open `attempts` because of permissions, with sources that could succeed subsequently. A vanished file does not count. The SessionStart block also reports these `attempts`. |
 | `aside_files` | `warn` | No historical unreadable stores or kept recovery copies stay | Names of kept store artifacts. Examine the actual reported paths |
 | `upgrade_snapshot` | `warn` | No kept pre-upgrade recovery archive exists. | Names of kept `muninn.sqlite.pre-upgrade-*` files. Upgrades without an error keep them. Keep them until the owner checks recovery and retention needs. They can contain transcript text that `erase` cannot scrub. Do not replace newer data with them. |
 | `tombstone_key` | Error | `tombstone.key` has its full 32 bytes and exists when keyed tombstones exist. | `missing` or `damaged`. |
@@ -748,7 +746,7 @@ Doctor never stops a service or changes data files.
 | `launchd_job` | Error | On macOS, launchctl reports one positive PID and a completed PID-only `process` query agrees. Unavailable inspection reports `null`, not success. | Checked PID or a constant observation code above. |
 | `roots_readable` | Error | Each provider root that exists is readable | Names of blocked roots |
 | `roots_present` | Info | Always. | Names of provider roots that are not on disk. |
-| `recall_mode` | Info | Always. | The prompt recall mode: `off`, `advisory` or `on`. The file `recall.off` gives `off`. If not, `recall.advisory` gives `advisory`. |
+| `recall_mode` | Info | Always. | The prompt recall mode: `advisory` or `off`. The file `recall.off` gives `off`. With no `recall.off`, the mode is `advisory`. |
 
 
 
@@ -773,124 +771,29 @@ Do not raise limits or replay history only to clear a count.
 
 ## Per-prompt retrieval modes
 
-### Reviewing automatic recall
+### Start ratings
 
 A SessionStart block that shows items asks for the rating line of an item in the reply that uses it:
 `Memory K_<id>: useful/noise/uncertain — reason`.
 `know context --page` does not ask.
 Under a very small byte limit, the block can leave out this request.
-`recall-review` takes the shown ids from the `hook session-start` lines of the two call logs.
-
-It always reports `start_blocks`, with one entry for each session and 50 entries at the maximum.
-The newest start block comes first.
-`--batch` and `--ack` do not change this list.
-
-Each entry has `provider`, `session`, `at`, `session_status` and `items`.
-`session` is the 12-character tag of the log actor, and `at` is the time of the newest start block.
-Each of the `items` has an `id` and an `assessment`.
-
-An `assessment` has `rating`, `reason_preview` and `ref`, or only the rating `unassessed`.
-For a start-block item, `unassessed` means that the session has no rating line for it.
-This is usual for an item that the AI did not use.
-
-The rating can be in any assistant reply of the session, also in a subagent reply.
-A primary reply wins over a subagent reply.
-Among replies of one class, the first line wins.
-`start_assessments` counts the ratings for each provider.
-
-The review leaves out a block with no log line.
-An example is a line that log rotation dropped, or a call with `MUNINN_NO_CALLLOG=1`.
-The review also leaves out Cursor blocks, because the log keeps no Cursor actor.
-With no matching indexed session, or two matching sessions, `session_status` is `unresolved`.
-
-Each nonempty recall block asks the model to tell you `Memory R<number>: useful/noise/uncertain — reason`.
 This is a model `assessment`. It does not guarantee a correct result.
-The hook examines prompts and replies.
-Its session-start guidance tells agents to use `search --kind prompt` for owner `requests` and `--kind reply` for assistant reports, widening when necessary.
+`muninn stats` counts these lines in `start_ratings` (see `stats`).
 
-`muninn recall-review [--batch N] [--ack] [--pretty]` reads a batch of at maximum 50 recall blocks.
-The default is the earliest unreviewed batch, or the current batch that is not full.
-If all batches are acknowledged, it uses the latest batch.
-At `delivery` 50 and subsequent nonempty blocks, `systemMessage` gives the human a prompt to paste into Claude or Codex.
-It tells the human to run the `review` command and follow `review_prompt`.
-The model context keeps a `review` reminder until `muninn recall-review --batch N --ack` acknowledges that next complete batch.
-
-Counts combine Claude and Codex.
-Ratings have different counts for each provider.
-No timer or background model runs.
-The reminder appears when a hook runs.
-
-The private `recall-review.sqlite` has only IDs, timestamps, source locators, excerpt caps, `request`/session fingerprints, and context hashes.
-It has no conversation text.
-It survives restarts, ordinary log-file replacement, upgrades, and index rebuilds.
-Source refs stay authoritative when `event` ids change.
-
-It counts generated context, not proof that the host accepted it or the model read it.
-`MUNINN_NO_CALLLOG=1` disables the ordinary call log, not this `review` metadata.
-If metadata cannot be written, recall stays available with a review-unavailable instruction.
-The call log carries `review_error: 1` and that `delivery` is uncounted.
-
-The report includes `total`, `reviewed_batches`, `batch`, `complete`, `deliveries`, `review_prompt`, `acknowledged`, and (for nonempty batches) `self_assessments`.
-Each `delivery` has `id`, `at`, `provider`, `session`, `prompt_sha256`, `scope_ids`, `context_sha256`, and `characters`.
-Its last `sources` has the ref and excerpt cap.
-Its last `knowledge` has `id`, `revision`, `evidence_refs`, `cap`, `sha256` of the source preview, and `evidence_sources`.
-
-After indexing, a unique `request` supplies `request_ref` and `request_preview`.
-Its redacted text hash, provider/session, and timestamp must agree, with a difference of at maximum two minutes.
-If not `request_status` is `unresolved`.
-
-`assessment` contains the model's matching `Memory R<number>` rating before the next prompt, its source ref and `reason` preview, or `unassessed`.
-Previews need opening `originals` before factual claims.
-The `request` and `assessment` previews are redacted again before printing, with text indexed before a redaction rule existed.
-A database that becomes unavailable during `request` or `assessment` resolution reports a JSON error with exit code 4.
-
-Historical full block text is not kept, and current knowledge can be different.
-Use `muninn know show K_ID --revision N` with the recorded UUID and revision to examine that knowledge version.
-Its E_UUIDs are `evidence` identities, not arguments to `muninn open`.
-Each recorded `evidence_sources` row maps an `evidence_id` to an openable `ref` and the `original` `line_sha256`, bound to that same knowledge revision.
-
-Open that recorded `ref` with `muninn open REF --context 3`.
-Check for `hash_ok: true` and `provenance.line_sha256` equal to the recorded hash.
-A recorded locator does not prove the source stays available or unchanged.
-Missing mapping fields or null `ref`/`line_sha256`, missing `originals` and changed hashes stay unresolved.
-
-Do not use current knowledge or other `evidence` as a replacement.
-The preview `sha256` identifies the pre-rendering source preview, not the complete knowledge body or redacted, shortened historical block.
-The mapping records no transcript text or filesystem path.
-`--ack` needs `--batch`, a completed batch, and sequential `review`.
-
-Invalid arguments exit 2.
-Unavailable metadata or transcript database exits 4.
-Acknowledgement records `review`, not approval of recall quality.
-Follow `review_prompt` and report missing `evidence` before acknowledging.
-
-The ordinary call log at this time distinguishes selected `returned_ids`/`knowledge_ids` from `delivered_ids`/`delivered_knowledge_ids` that survive shortening.
+The call log of a start block has `knowledge_ids`, the shown memories.
 Knowledge IDs use `K_` UUIDs.
-`event` IDs stay numeric.
-A recorded block also has its numeric `delivery_id` and, when due, `review_due_batch`.
-
 No query text or fingerprints enter the prompt-hook call log.
-`request` fingerprints live only in the `review` database.
 
 ### Switch behavior
 
-**Function.** Before each prompt, `muninn hook prompt` can add current eligible knowledge previews.
-It follows these with at maximum three prior prompt/reply `events` from the mapped project.
-It does not include the caller's own session.
+**Function.** The prompt hook (`muninn hook prompt`) has two modes, advisory and off.
+It never adds memory text or earlier chat text to a prompt.
+It opens no database in any mode.
 
-At minimum three different query terms are necessary. The hook skips slash commands.
-UTF-8 caps are 1,500 bytes for Claude and 900 for Codex.
 When `recall.off` exists, the prompt hook prints `{}`.
-
-When `recall.advisory` exists and `recall.off` does not, ordinary prompts receive the static `<muninn-retrieval>` instruction.
-This opens no database and delivers no automatic recall.
-Empty prompts and slash commands print `{}`.
-With no mode file, automatic recall is on.
-A nonempty automatic recall block tells the agent to examine `K_` records with `muninn know show`.
-Find the `E_` ID in `evidence_sources`, then open that same `ref`.
-
-The IDs themselves are not `muninn open` refs.
-Check the opened original's hash against the source's `line_sha256`.
+With no `recall.off`, ordinary prompts receive the static `<muninn-retrieval>` instruction.
+The file `recall.advisory` and no file give the same result.
+Empty prompts, slash commands and subagent prompts print `{}`.
 `MUNINN_HOOK_DISABLE=1` silences all hooks.
 
 The static instruction tells the model to use `search` on demand when project history is necessary.
@@ -902,7 +805,7 @@ Open `original` refs before using earlier claims.
 `E_` IDs are not open refs.
 Missing related `evidence` must be reported as unknown.
 
-This instruction does not run `search` or count as an automatic recall `delivery`.
+This instruction does not run `search`.
 
 Checked SessionStart refreshes use `startup`, `resume`, `clear` and `compact` `events` in Claude and Codex.
 They make accepted notes and a compact guide index as untrusted data.
@@ -930,7 +833,7 @@ With learning on and shown memories, it is one line with counts and no memory te
 The line is `muninn: the AI got <shown> of <total> memories. To see them: muninn know context`.
 With learning on and no shown memory, it tells omitted knowledge apart from no eligible knowledge.
 The status's content is not logged.
-Prompt recall adds a human-facing line only when a 50-`delivery` `review` is due.
+The prompt hook adds no human-facing line.
 
 End/PreCompact capture admission is different from startup refresh.
 Learning must be on. While it is off, the hook stores no window and records no failure. Run `muninn learn on` to turn it on.
@@ -946,32 +849,31 @@ Context on resume or after compaction stays unproven.
 Explicitly run `muninn know context` after continue or compaction.
 Context injected cannot be retracted.
 
-**Default for new installs: OFF.** `--fresh` makes `recall.off` (mode 0600) and prints how to turn recall on.
+**Default for new installs: OFF.** `--fresh` makes `recall.off` (mode 0600).
 `--upgrade` does not change the mode files, so a current machine keeps its selected mode.
 If the two files exist, off wins.
 
-**Rationale.** Automatic recall can introduce irrelevant material from a different project.
-Retrieval relevance has not been revalidated, so new installs disable recall until that validation passes.
-See `docs/adr/0007-recall-off-by-default.md`.
+**Rationale.** Automatic recall added text from a different project in a trial.
+The owner removed it on 2 December 2026. Advisory and off stay.
+See `docs/adr/0027-prompt-recall-advisory-or-off.md`.
 
 | To | Run |
 |---|---|
-| On: automatic previews | Remove `recall.off` and `recall.advisory`. |
-| Advisory: model decides when a query is necessary | Make `recall.advisory` with mode 0600. Remove `recall.off`. |
-| Off: no prompt context | Make `recall.off` with mode 0600. Remove `recall.advisory` |
-| Check | `ls ~/.local/share/muninn/recall.{off,advisory}`. Off wins if the two files exist. |
+| Advisory: model decides when a query is necessary | Remove `recall.off`. |
+| Off: no prompt context | Make `recall.off` with mode 0600. |
+| Check | `ls ~/.local/share/muninn/recall.off`, or read `recall_mode` in `muninn doctor`. |
 
 Mode files must be 0600, if not `muninn doctor` fails `file_modes`.
 Their contents are ignored.
 The change takes effect on the next prompt.
 A new service start is not necessary.
 
-These mode files control prompt recall only.
+These mode files control the prompt hook only.
 They do not block SessionEnd or PreCompact capture.
 They do not block an approved learning runner.
 Learning runs only while it is on (`muninn learn on`) and its admission checks pass.
 
-If no mode file exists, automatic prompt previews stay on.
+If no mode file exists, the mode is advisory.
 Learning can continue when its checks pass.
 
 ## Files in the data directory
@@ -992,7 +894,8 @@ Learning can continue when its checks pass.
   The copies can hold erased text that `erase` cannot scrub; `erase` lists them in `aside_files`, and `doctor` warns while they exist.
   Muninn removes none of them. Remove one yourself after you have checked that you no longer need it.
 - `muninn.sqlite-journal` is SQLite's rollback journal. A remaining journal fails `unowned_journal`.
-- `recall-review.sqlite` and its journal keep private delivery metadata and review checkpoints, with no transcript text.
-- `recall.off` and `recall.advisory` select the prompt retrieval mode. Each must have mode 0600.
+- `recall-review.sqlite` and its journal are files of the removed `recall-review` command. Muninn does not write them.
+  An old file can stay, and `doctor` accepts it. You can delete it.
+- `recall.off` selects the off mode of the prompt hook. `recall.advisory` is a known file that changes nothing. Each must have mode 0600.
 
 Any other file fails `unexpected_files`.

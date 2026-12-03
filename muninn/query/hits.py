@@ -221,8 +221,6 @@ def knowledge(
     fts: str,
     ids: list[int],
     everywhere: bool,
-    *,
-    push_only: bool = False,
 ) -> list[Answer]:
     """Preview only current eligible revisions using authoritative joins."""
     with knowledge_read.read_snapshot(conn):

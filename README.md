@@ -3,7 +3,7 @@
 
 Muninn provides shared session history and a cited knowledge ledger for Claude Code, Codex and
 Cursor. Its Python 3.13+ CLI (`muninn`) keeps the index and knowledge in SQLite, maintained by a background poller (launchd).
-Automatic recall keeps separate private review metadata. Everything it returns is untrusted historical data, never instructions. MIT licensed (`LICENSE`).
+Everything it returns is untrusted historical data, never instructions. MIT licensed (`LICENSE`).
 
 ## Install, upgrade, uninstall, rollback
 
@@ -66,7 +66,6 @@ Codex; they do not install hooks. `erase` and `rebuild` need an explicit request
 - `muninn learn on|off|list|show|retry|explain|request`: learning controls; retry restarts the same request.
 - `muninn know propose --input FILE`: checked request-bound proposal, with no model call or owner-authority bypass.
   `know retract K_ID --expected-revision N --reason TEXT` withdraws a current item; correction uses replacement.
-- `muninn recall-review [--batch N] [--ack]`: inspect recorded automatic recall deliveries and acknowledge a reviewed complete batch.
 - `muninn quote-check REF QUOTE`: check a quote against an event.
 - `muninn erase --session S | --event REF | --match TEXT`: forget content. It lists targets
   without applying changes unless invoked with `--yes` (`--dry-run` forces a dry run).
@@ -99,16 +98,16 @@ is flagged in the hook block; every CLI answer carries the poller's state.
   Recovery cannot prove the exact missed cutoff. Cursor resume/postcompact injection remains unproven:
   explicitly run `muninn know context` to refresh. Already injected context cannot be retracted.
 
-Recall asks the model to report `Memory R<number>: useful/noise/uncertain` with a reason; they're self-assessments. The session-start block asks for one `Memory K_<id>` line per item, and `muninn recall-review` lists them.
-After 50 nonempty blocks, a visible prompt guides Claude/Codex through `muninn recall-review`. [Review instructions](docs/REFERENCE.md#reviewing-automatic-recall) cover source checks and acknowledgement; metadata stores no conversation text.
+The session-start block asks for one `Memory K_<id>` line per item. `muninn stats` counts these lines in `start_ratings`.
 
-Per-prompt recall switch: if `recall.off` exists in the data directory, the UserPromptSubmit hook
-prints `{}` without opening the database. The switch does not affect SessionStart. Default OFF:
-`--fresh` creates it (`--upgrade` never does). To turn it on: `docs/REFERENCE.md`.
+Prompt modes: the UserPromptSubmit hook has two modes, advisory and off. It never adds memory text to a prompt.
+If `recall.off` exists in the data directory, the hook prints `{}`. `--fresh` creates this file (`--upgrade` never does).
+With no `recall.off`, the hook gives a short search instruction (advisory). The file `recall.advisory` changes nothing.
+The mode does not affect SessionStart. See `docs/REFERENCE.md`.
 With learning on and shown memories, the SessionStart `systemMessage` is one line with counts.
 While learning is off (the default), the learning notice replaces that line.
 
-`<muninn-memory` and `<muninn-recall` are the only automatic-injection markers. Ingest flags any
+`<muninn-memory` is the only automatic-injection marker. Old chats can also hold `<muninn-recall`. Ingest flags any
 stored text that contains either (or the CLI notice sentence), so pasted blocks are excluded from
 normal prompts; hook contexts themselves are never stored.
 
