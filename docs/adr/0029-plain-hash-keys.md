@@ -32,3 +32,5 @@ The owner decided that Muninn has no secret key.
 - An old HMAC tag stays as a row. It matches no new tag.
   No store of the owner holds such a tag.
 - Backups need no key file.
+
+ADR 0030 adds `muninn scrub`. It keeps plain SHA-256 hashes of the scrubbed text in its records.

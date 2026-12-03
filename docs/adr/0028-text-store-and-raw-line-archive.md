@@ -56,3 +56,5 @@ Muninn dropped the fields of a transcript line that it did not parse, for exampl
 - `stats` shows `distinct_texts` and `raw_lines`. These are counts only.
 - No command makes, reads or needs a file `tombstone.key`.
 - A rebuild copies the texts and the archive, so archived lines of missing sources stay.
+
+ADR 0030 changes the rule on lines with a secret. The archive keeps each line.

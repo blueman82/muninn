@@ -11,5 +11,5 @@ Returns whether the quote appears verbatim in that event.
 
 - Copy the quote from `muninn open REF` output, not from a snippet or memory; quotes are matched verbatim, so changed whitespace or punctuation counts as a miss.
 - A match confirms the quoted text only; assess the associated claim separately.
-- Redacted or truncated events cannot confirm text inside the redacted or cut part.
+- A text that a scrub changed holds `[scrubbed]`.
 - A verbatim match does not authorize a knowledge proposal; `muninn know propose --input FILE` separately checks request-bound evidence and owner authority.

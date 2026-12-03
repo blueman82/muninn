@@ -79,3 +79,5 @@ Keep the journal `tombstones.jsonl`.
 Exits stay 3 for busy.
 They stay 4 for hot journals and unavailable databases.
 They stay 2 for bad arguments.
+
+To change one text to `[scrubbed]` and keep the events, use `muninn scrub`.

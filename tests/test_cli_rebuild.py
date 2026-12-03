@@ -295,6 +295,7 @@ class GovernedRebuildTests(CommitCase):
             {table: out["copied"][table] for table in empty_tables},
             {
                 "raw_backfill": 0,
+                "scrub_record": 0,
                 "memory_candidate": 0,
                 "memory_decision": 0,
                 "memory_candidate_support": 0,

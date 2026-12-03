@@ -38,8 +38,8 @@ Muninn runs only on macOS (ADR 0026).
 
 | Command | What it does | Primary fields in the answer |
 |---|---|---|
-| `muninn search QUERY` | Ranked knowledge and `events` for this repo. Worktrees use the primary repo scope. A person at a terminal gets plain text: numbered hits with date, provider, kind, ref and snippet. An error stays JSON. | `hits[]`, `knowledge[]` (current typed previews), `has_more`, `page`, `limit`, `stages`, `scope`, `other_scopes` |
-| `muninn open REF` | One `event` in full with neighbors. REF is an `event` id or `provider:thread_id:line.part` | `text`, `neighbours[]`, `provenance`, `hash_ok`, `redacted`, `truncated`, `next_offset` |
+| `muninn search QUERY` | Ranked knowledge and `events` for this repo. Worktrees use the primary repo scope. A person at a terminal gets plain text: numbered hits with date, provider, kind, ref and snippet. An error stays JSON. | `hits[]`, `tool_output_hits[]`, `knowledge[]` (current typed previews), `has_more`, `page`, `limit`, `stages`, `scope`, `other_scopes` |
+| `muninn open REF` | One `event` in full with neighbors. REF is an `event` id or `provider:thread_id:line.part` | `text`, `neighbours[]`, `provenance`, `hash_ok`, `next_offset`. With `--raw` it adds `raw`, the whole archived line, when the archive has it. |
 | `muninn sessions` | Sessions in scope, newest first | `sessions[]` (`session`, `provider`, `events`, `threads`, `forks`, `first_ts`, `last_ts`, `kinds`, `preview`) |
 | `muninn session ROOT` | One session's `events` across its threads, in sequence. ROOT is the `session` value from `sessions`. | `events[]` includes `id`, `ref`, `kind`, `role`, `ts`, `preview`, `answer_citable`, and `tag`. The answer also has `total`, `provider`, and `next_from`. Use `next_from` as `--from` for the next page. |
 | `muninn quote-check REF QUOTE` | Checks if QUOTE appears verbatim in that `event`. | The equality-check result. |
@@ -118,7 +118,8 @@ A historical `review` can select its recorded revision with `--revision N`.
 | `tool_call` | A tool invocation. Default queries exclude it, and it cannot be a cited source. |
 | `harness` | Provider-injected text. |
 | `delegation` | A parent message to a subagent thread. |
-| `tool_error` | The redacted head and tail of tool output that has an error. It is not pushed and cannot be a cited source. |
+| `tool_output` | The full output of a tool call. Its tag is the tool name. `muninn search` lists it in `tool_output_hits`. A primary `tool_output` can be a cited source. |
+| `reasoning` | The reasoning text of the assistant. |
 
 Muninn indexes queued input only with `origin` equal to `human`.
 It skips other `origin` values: task, peer, coordinator, auto-continuation, or none.
@@ -518,7 +519,7 @@ No guard checks the tool calls of a run.
 
 The four read commands read the whole store, also other projects.
 What a run reads goes to the model provider. A part of it can go into a note sentence.
-Redaction removes only the secrets that it knows.
+Muninn does not redact. A note sentence can hold any text that a run read.
 
 ## Running and maintaining
 
@@ -531,6 +532,8 @@ Redaction removes only the secrets that it knows.
 | `muninn compact` | VACUUM the database with the writer lock held. Answer `compact.bytes_before`/`bytes_after`, `db_space`. Refuses without about one database of free disk |
 | `muninn rebuild` | Rebuilds the store from the transcripts and keeps the old file as `muninn.sqlite.recovery-<id>`. It copies each governed table, keeps Cursor and missing-source history, re-ingests all transcripts and replays erase intent. |
 | `muninn erase` | Forgets selected events and the knowledge, evidence, requests and questions that rest on them. Without `--yes` it is a dry run. See below. |
+| `muninn scrub TEXT [--yes]` | Changes TEXT to `[scrubbed]`. Without `--yes` it is a dry run. See below. |
+| `muninn tool-output on\|off\|status` | Turns new tool output events on or off. Answer `tool_output`: `on` or `off`. |
 | `muninn hook ...` | Provider hooks: payload on stdin, compact JSON on stdout, exit 0 always. |
 
 ```text
@@ -597,6 +600,27 @@ Provider transcripts and kept archives stay unchanged, and the answer lists kept
 When archived raw lines still hold erased text, `residue` also lists `raw_line:N` with their count.
 Exit codes: busy 3, hot journal or unavailable store 4, bad arguments 2.
 
+## `muninn scrub`
+
+TEXT has four characters or more after whitespace is trimmed. If not, the command exits 2.
+A dry run counts what holds TEXT and changes nothing.
+
+`--yes` changes TEXT, plain and JSON-escaped, to `[scrubbed]` in event texts, archived raw lines, knowledge, learning and decision rows.
+The answer has `dry_run`, `texts`, `events`, `raw_lines`, `provider_files`, `aside_files`, `aside_remove` and `knowledge_rows`.
+A run with `--yes` adds `residue`. It names what holds TEXT after the run, or it is 0.
+
+The `scrub` records keep line hashes, offsets and the SHA-256 of TEXT. They do not keep TEXT.
+A new read of the same line or saved file applies the same spans, and `rebuild` keeps the records.
+
+Provider transcripts and saved tool output files do not change. The answer lists them in `provider_files`.
+The command takes the writer lock. The call log holds counts only.
+
+## `muninn tool-output`
+
+The file `tool-output.off` in the data folder turns off new `tool_output` events.
+The command makes or removes it. The installer asks "Keep full tool output? [Y/n]".
+Events in the store stay. The raw line archive keeps all lines.
+
 ## `muninn stats`
 
 | Field | Meaning |
@@ -604,7 +628,7 @@ Exit codes: busy 3, hot journal or unavailable store 4, bad arguments 2.
 | `sources` | Counts for each `provider/root/thread_class/status`, with status `active` or `missing`. |
 | `events` | Counts by `event` type. |
 | `events_by_provider` | Counts by provider. |
-| `flags` | `marker` means text looked like an injected block. `redacted` means a secret was removed. `truncated` means above 64 KiB. |
+| `flags` | `marker` means text looked like an injected block. `replay` means a fork replays history. `redacted` and `truncated` count rows that older stores hold. |
 | `distinct_texts` | Stored event texts. Events with the same text share one. |
 | `raw_lines` | Archived raw transcript lines. Equal lines share one. |
 | `skipped_lines` and `issues` | Lines that were not parsed: `line_too_large`, `invalid_json`, `too_deep`, or `not_object`. |
