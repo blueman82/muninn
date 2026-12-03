@@ -30,7 +30,13 @@ from muninn.hook_recall import (
     prompt_terms,
     recall_block,
 )
-from muninn.hook_retrieval import RECALL_ADVISORY, advisory_output
+from muninn.hook_retrieval import (
+    MODE_ADVISORY,
+    MODE_OFF,
+    RECALL_OFF,
+    advisory_output,
+    recall_mode,
+)
 from muninn.hook_start import render_block
 from muninn.hook_status import failure_notice as _notice
 from muninn.hook_status import (
@@ -49,6 +55,7 @@ __all__ = [
     "MAX_EVENTS",
     "MIN_TERMS",
     "RECALL_LIMIT",
+    "RECALL_OFF",
     "escape_delimiter",
     "prompt_submit",
     "read_input",
@@ -63,7 +70,6 @@ CODEX_BLOCK_LIMIT = 2800
 CODEX_RECALL_LIMIT = 900
 MAX_INPUT = 64 * 1024  # bytes of hook payload read
 FIRST_LINE = 1024 * 1024  # bytes of a transcript's first line read
-RECALL_OFF = "recall.off"  # in the data dir: UserPromptSubmit prints {}
 
 
 class _Classifier(Protocol):
@@ -423,10 +429,11 @@ def prompt_submit(
     if env.get("MUNINN_HOOK_DISABLE") == "1":
         trace["skipped"] = "disabled"
         return {}
-    if (store.data_home(env) / RECALL_OFF).exists():  # owner switch
+    mode = recall_mode(store.data_home(env))  # owner switch
+    if mode == MODE_OFF:
         trace["skipped"] = "recall_off"
         return {}
-    if (store.data_home(env) / RECALL_ADVISORY).exists():
+    if mode == MODE_ADVISORY:
         trace["skipped"] = "recall_advisory"
         if _skip_as_subagent(as_payload(payload), provider):
             return {}
