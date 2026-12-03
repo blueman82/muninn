@@ -31,7 +31,7 @@ completed archive creation. Partial archives also remain as erasure residue.
 failure; an orphan candidate also preserves prior uncertainty. There is no
 `old_restored` claim. Missing output/logs cannot establish nonpublication.
 
-After failure preserve current live data, candidate, every archive, `tombstone.key`
+After failure preserve current live data, candidate, every archive
 and latest `tombstones.jsonl`. Never restore, promote an orphan or retry blindly. A fresh invocation refuses an existing
 `muninn.sqlite.rebuild`. Archive deletion is a separate owner decision; archives
 can retain erased content and prevent verified erasure.

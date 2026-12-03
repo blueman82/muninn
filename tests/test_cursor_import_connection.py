@@ -10,7 +10,6 @@ from pathlib import Path
 from unittest import mock
 
 from muninn import cursor_import, erase_collect, store, tombstones
-from muninn.tombstone_key import TombstoneKeyError
 from tests import test_cursor_precompact
 
 ZERO_COUNTS = {
@@ -163,7 +162,7 @@ class CursorConnectionTests(unittest.TestCase):
             counts,
             ZERO_COUNTS,
         )
-        self.assertEqual(len((self.home / "tombstone.key").read_bytes()), 32)
+        self.assertFalse((self.home / "tombstone.key").exists())
         with contextlib.closing(
             store.connect_ro(store.db_path(self.home))
         ) as conn:
@@ -267,9 +266,6 @@ class CursorConnectionTests(unittest.TestCase):
                         "reapply_tombstones",
                         side_effect=AssertionError,
                     ),
-                    mock.patch.object(
-                        cursor_import, "key_for", side_effect=AssertionError
-                    ),
                     self.assertRaisesRegex(
                         ValueError, "cursor_import_store_mismatch"
                     ),
@@ -302,9 +298,6 @@ class CursorConnectionTests(unittest.TestCase):
                         "reapply_tombstones",
                         side_effect=AssertionError,
                     ),
-                    mock.patch.object(
-                        cursor_import, "key_for", side_effect=AssertionError
-                    ),
                     self.assertRaisesRegex(
                         ValueError, "cursor_import_autocommit_required"
                     ),
@@ -324,8 +317,9 @@ class CursorConnectionTests(unittest.TestCase):
         original = self.database.read_bytes()
         with self.writer() as conn:
             conn.execute(
-                "CREATE TEMP TRIGGER fail_later BEFORE INSERT ON event"
-                " WHEN NEW.text='later two'"
+                "CREATE TEMP TRIGGER fail_later BEFORE INSERT ON event_row"
+                " WHEN (SELECT text FROM event_text WHERE id=NEW.text_id)"
+                "='later two'"
                 " BEGIN SELECT RAISE(ABORT, 'cursor fixture failure'); END"
             )
             with self.assertRaises(sqlite3.IntegrityError) as raised:
@@ -361,7 +355,7 @@ class CursorConnectionTests(unittest.TestCase):
             )
         self.assertEqual(self.database.read_bytes(), original)
 
-    def test_replay_and_key_errors_keep_original_exception_and_connection(
+    def test_replay_errors_keep_original_exception_and_connection(
         self,
     ) -> None:
         prepared = cursor_import.prepare(self.database, self.cwd)
@@ -373,16 +367,10 @@ class CursorConnectionTests(unittest.TestCase):
                 with self.assertRaises(OSError) as raised:
                     cursor_import.apply(conn, self.home, prepared)
                 self.assertIs(raised.exception, error)
-            key = self.home / "tombstone.key"
-            key.write_bytes(b"broken")
-            key.chmod(0o600)
-            with self.assertRaisesRegex(TombstoneKeyError, "damaged"):
-                cursor_import.apply(conn, self.home, prepared)
             self.assertFalse(conn.in_transaction)
             self.assertEqual(
                 conn.execute("SELECT count(*) FROM source").fetchone()[0], 0
             )
-            self.assertEqual(key.read_bytes(), b"broken")
         with store.writer_lock(self.home, wait_s=0):
             pass
 

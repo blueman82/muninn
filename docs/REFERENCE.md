@@ -12,14 +12,14 @@ Apart from `serve` and the hooks, all answers also include these fields:
 | `index_age_s` | Seconds since the poller last finished a pass (`null` before the first completed pass) |
 | `poller` | `ok`, or `stale` when the last pass is older than 3 poll intervals or there is none |
 | `logged` | `true` if the call was written to `calls.jsonl`, `false` if disabled or denied |
-| `error` | Only for an error. A stable command refusal code. Shared database errors include `busy`, `hot_journal`, `tombstone_key`, `store_unavailable` and `refused` (with `reason`) |
+| `error` | Only for an error. A stable command refusal code. Shared database errors include `busy`, `hot_journal`, `store_unavailable` and `refused` (with `reason`) |
 | `detail` | With `store_unavailable` only: a refusal message written by Muninn, at maximum 80 characters. It does not use database text. The same string appears in that call's `calls.jsonl` line and hook diagnostic line. |
 
 **Exit codes:** 0 ok.
 1 `doctor` found an error-level problem.
 2 refused or bad usage.
 3 busy (another writer holds the lock, retry).
-4 the store is unavailable, has a hot journal, or `tombstone.key` is missing or damaged (`error` `tombstone_key`).
+4 the store is unavailable or has a hot journal.
 `muninn --version` prints `muninn <version>`.
 
 **Environment:** `MUNINN_HOME` data dir (default `~/.local/share/muninn`).
@@ -64,6 +64,9 @@ Continue after an empty page if `has_more` is `true`.
 **`open` flags:** `--context N` includes neighbors on each side, with default 3.
 `--offset N` continue with `next_offset`.
 `--raw` the raw JSONL line with `line_sha256`.
+It comes from the store's archive, also when the transcript is gone.
+Without an archived line, `open` reads the transcript.
+Ingest does not archive a line with a secret.
 **sessions/session flags:** `--all-projects`, `--since`, `--limit`.
 
 `session --from N` continue with `next_from`.
@@ -538,7 +541,7 @@ muninn hook session-start|prompt|session-end|pre-compact --provider claude|codex
 `rebuild` answer: `rebuilt` and `old_readable` are `true` on success, `old_kept_as` names the archive, `copied` has table counts, `reapplied_tombstones` counts replayed erase intent, `ingest` has the totals below.
 A concurrent writer or a source that changed during the run refuses with `source_changed` (exit 2).
 A failed replacement exits 4 with `replace_failed`.
-Keep the live file, `tombstone.key`, `tombstones.jsonl` and every archive after any error.
+Keep the live file, `tombstones.jsonl` and every archive after any error.
 
 Index counters describe work across the whole invocation.
 `files_seen`, `skipped_files` and `unreadable_files` count visits across passes, not distinct files.
@@ -577,6 +580,8 @@ A configuration it cannot safely edit prints `FAILED: <why>` (exit 1).
 
 Select one session, one event locator, or a literal match of at least four characters after whitespace is trimmed.
 `--match` searches event text and governed knowledge content, conditions, claims, evidence excerpts and unresolved content.
+It also searches the archived raw lines, also for the text in escaped JSON form.
+Erase removes a line that matches only there as a whole line.
 Erasure follows support and review-read links through earlier revisions, withdraws affected guides, clears explanations and fences affected requests.
 Candidates, decision revisions and pending decision locators are cleared too, so an erased candidate cannot be shown or applied.
 IDs, statuses, digests and timestamps stay for audit.
@@ -584,12 +589,13 @@ Removed text never reaches the call log.
 
 Erasure takes the writer lock; a poller pass in progress makes it exit 3 (busy).
 A missing database exits 4 with `store_unavailable` and creates nothing.
-A dry run writes no `tombstone.key`.
+A dry run changes nothing.
 Tombstones are written before any content is scrubbed and are replayed first on the next start.
-Event content tombstones are keyed HMAC-SHA256 tags (`ev2:`) made with `tombstone.key`; they apply to fork replay.
+Event content tombstones are plain SHA-256 tags (`ev2:`) of role and text. They apply to fork replay. Muninn has no secret key.
 Provider transcripts and kept archives stay unchanged, and the answer lists kept archives as `residue` and in `aside_files`, with the literal removal command in `aside_remove`.
 `vocab` and `residue` report bounded checks, not proof that all text is gone, and nothing about copies held by providers.
-Exit codes: busy 3, hot journal, `tombstone_key` or unavailable store 4, bad arguments 2.
+When archived raw lines still hold erased text, `residue` also lists `raw_line:N` with their count.
+Exit codes: busy 3, hot journal or unavailable store 4, bad arguments 2.
 
 ## `muninn stats`
 
@@ -599,6 +605,8 @@ Exit codes: busy 3, hot journal, `tombstone_key` or unavailable store 4, bad arg
 | `events` | Counts by `event` type. |
 | `events_by_provider` | Counts by provider. |
 | `flags` | `marker` means text looked like an injected block. `redacted` means a secret was removed. `truncated` means above 64 KiB. |
+| `distinct_texts` | Stored event texts. Events with the same text share one. |
+| `raw_lines` | Archived raw transcript lines. Equal lines share one. |
 | `skipped_lines` and `issues` | Lines that were not parsed: `line_too_large`, `invalid_json`, `too_deep`, or `not_object`. |
 | `other_threads` | Unrecognized threads by `reason`. |
 | `knowledge` | Counts by durable `state`: `active`, `withheld`, `retracted`, or `erased`. |
@@ -741,7 +749,6 @@ Doctor never stops a service or changes data files.
 | `unreadable_files` | `warn` | No transcript open `attempt` had an error during the last completed invocation. | Unsuccessful open `attempts` because of permissions, with sources that could succeed subsequently. A vanished file does not count. The SessionStart block also reports these `attempts`. |
 | `aside_files` | `warn` | No historical unreadable stores or kept recovery copies stay | Names of kept store artifacts. Examine the actual reported paths |
 | `upgrade_snapshot` | `warn` | No kept pre-upgrade recovery archive exists. | Names of kept `muninn.sqlite.pre-upgrade-*` files. Upgrades without an error keep them. Keep them until the owner checks recovery and retention needs. They can contain transcript text that `erase` cannot scrub. Do not replace newer data with them. |
-| `tombstone_key` | Error | `tombstone.key` has its full 32 bytes and exists when keyed tombstones exist. | `missing` or `damaged`. |
 | `release_leftovers` | `warn` | No `.pruning-*` release directory is left in `~/.local/lib/muninn` | Their names |
 | `launchd_job` | Error | On macOS, launchctl reports one positive PID and a completed PID-only `process` query agrees. Unavailable inspection reports `null`, not success. | Checked PID or a constant observation code above. |
 | `roots_readable` | Error | Each provider root that exists is readable | Names of blocked roots |
@@ -890,8 +897,6 @@ Learning can continue when its checks pass.
 - `poller.log` and `poller.log.1` have poller events under the same limit.
   Launchd restarts the poller after each exit; only `launchctl bootout` keeps it down.
 - `tombstones.jsonl` has erase records.
-- `tombstone.key` has 32 random bytes, mode 0600. Muninn makes it the first time an erase needs it, and it survives `rebuild`.
-  If it is missing or damaged while keyed tombstones exist, `ingest`, `rebuild` and `erase` exit 4 with `tombstone_key`, and `doctor` fails `tombstone_key`.
 - `learning.json` holds the four learning settings (see Learning settings).
 - `muninn.sqlite.unreadable-*` and `muninn.sqlite.recovery-*` are kept unreadable and rebuild copies.
 - `muninn.sqlite.pre-upgrade-<sha>` is the private copy made before an upgrade that changes the store format (mode 0600).

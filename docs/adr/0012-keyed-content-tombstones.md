@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted (implementation decision; separate design approval not recorded)
+Superseded by [0029](0029-plain-hash-keys.md) for the key.
+The content tombstone itself stays, as a plain SHA-256 tag.
+
+Was: accepted (implementation decision; separate design approval not recorded)
 
 Date: 2026-10-05
 

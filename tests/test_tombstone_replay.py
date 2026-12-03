@@ -129,7 +129,6 @@ class TombstoneReplayTests(ReplayCase):
             [r[3] for r in self.events(TARGET)], ["surviving reply", CANARY]
         )
         self.assertEqual([r[3] for r in self.events(CONTROL)], [CANARY])
-        self.assertFalse((self.home / "tombstone.key").exists())
 
     def test_rebuild_retains_db_only_cursor_and_missing_original_controls(
         self,

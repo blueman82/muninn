@@ -17,7 +17,6 @@ from muninn import (
     scope,
     store,
 )
-from muninn.tombstone_key import TombstoneKeyError
 from tests.ingest_support import IngestCase, line
 from tests.scope_support import ScopeCase
 from tests.test_classify import codex_meta, reply, user_msg
@@ -336,9 +335,9 @@ class PreparationTests(IngestCase, ScopeCase):
             mock.patch.object(
                 ingest_parse,
                 "open_regular",
-                side_effect=TombstoneKeyError("synthetic"),
+                side_effect=KeyboardInterrupt,
             ),
-            self.assertRaises(TombstoneKeyError),
+            self.assertRaises(KeyboardInterrupt),
         ):
             ingest.run_pass(self.home, self.roots, fullfsync=False)
         self.assertIsNone(self.source("a"))

@@ -41,7 +41,7 @@ Line length is 79 (black and ruff, set in `pyproject.toml`). Run the CLI from so
 
 - The lock is `fcntl.flock`. Readers open the store read-only. Journal mode is `DELETE`.
 
-- Exit code 3 means busy. Exit code 4 means the store is not available, or a hot journal. It also means a missing or damaged `tombstone.key` (`tombstone_key.py`).
+- Exit code 3 means busy. Exit code 4 means the store is not available, or a hot journal.
 
 - Exit code 1 means `doctor` found an error-level problem.
 
@@ -53,7 +53,7 @@ Line length is 79 (black and ruff, set in `pyproject.toml`). Run the CLI from so
 
 - A change to a marker or a frame delimiter touches `hook_frame.py`, `event_model.py` and the tests together. The markers are in `event_model.py`.
 
-- **Erase writes tombstones first:** `erase.py` writes tombstones (`tombstones.py`). Line tombstones hold ids and hashes. Content tombstones are HMAC tags that use `tombstone.key` as the key. They are not plain hashes of text.
+- **Erase writes tombstones first:** `erase.py` writes tombstones (`tombstones.py`). Line tombstones hold ids and hashes. Content tombstones are plain SHA-256 tags of role and text. Muninn has no secret key.
 
 - `erase_family.py` extends an erase to fork families. `ingest_plan._tombstoned` checks tombstones before it reads a line, so a rescan cannot bring back content.
 

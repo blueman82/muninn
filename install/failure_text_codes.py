@@ -100,6 +100,8 @@ FAMILIES: tuple[tuple[Text, tuple[str, ...]], ...] = (
             "current_store_invalid",
             "cutover_required",
             "cutover_source_mismatch",
+            "snapshot_exists",
+            "snapshot_invalid",
         ),
     ),
     (

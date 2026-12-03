@@ -246,7 +246,7 @@ class RollbackTests(SnapshotCase):
         configs: list[bytes] = []
 
         def new_write(ctx: co.Ctx, rec: co.Record) -> None:
-            marked_store(ctx.data, 2, "newer")
+            marked_store(ctx.data, store.SCHEMA_VERSION, "newer")
             configs.append(ctx.config.read_bytes())
             raise co.StepFailedError("verification failed after exposure")
 
@@ -271,7 +271,7 @@ class RollbackTests(SnapshotCase):
         journal = self.data / "muninn.sqlite-journal"
 
         def interrupted(ctx: co.Ctx, rec: co.Record) -> None:
-            marked_store(ctx.data, 2, "newer")
+            marked_store(ctx.data, store.SCHEMA_VERSION, "newer")
             written.append(self.store.read_bytes())
             fd = platform_io.open_private(
                 journal, os.O_CREAT | os.O_EXCL | os.O_WRONLY

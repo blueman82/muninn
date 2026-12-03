@@ -15,6 +15,7 @@ from muninn import (
 )
 from tests.ingest_support import TID
 from tests.policy_patch import ReviewContext, reserve_call
+from tests.store_support import copy_event
 from tests.test_obs import ReviewReceiptCase
 
 SECRET = "private-result-and-exception-canary"
@@ -213,18 +214,11 @@ class ReviewObservabilityTests(ReviewReceiptCase):
             (0, 0),
         )
         # Two indexed parts of the same physical prompt remain one record.
-        columns = [
-            row[1]
-            for row in self.conn.execute("PRAGMA table_info(event)")
-            if row[1] != "id"
-        ]
-        projection = ",".join(
-            "part+10" if name == "part" else name for name in columns
-        )
-        self.conn.execute(
-            f"INSERT INTO event({','.join(columns)}) "
-            f"SELECT {projection} FROM event WHERE kind='prompt'"
-        )
+        prompts = self.conn.execute(
+            "SELECT id, part, text FROM event WHERE kind='prompt'"
+        ).fetchall()
+        for ident, part, text in prompts:
+            copy_event(self.conn, ident, text, part=part + 10)
         first = self.enqueue(self.window(2, 2))
         overlapping = self.enqueue(self.window(2, 3))
         self.receipt(first.id)

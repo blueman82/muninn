@@ -21,12 +21,12 @@ from tests.store_support import (
 
 
 class SchemaTests(StoreCase):
-    """Marked schema 2 layout, pragmas, constraints and FTS triggers."""
+    """Marked schema 3 layout, pragmas, constraints and FTS triggers."""
 
-    def test_connect_rw_creates_marked_schema_2(self) -> None:
+    def test_connect_rw_creates_marked_schema_3(self) -> None:
         conn = self.rw()
-        self.assertEqual(store.SCHEMA_VERSION, 2)
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 2)
+        self.assertEqual(store.SCHEMA_VERSION, 3)
+        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 3)
         found = {
             (r["type"], r["name"])
             for r in conn.execute(
@@ -39,7 +39,11 @@ class SchemaTests(StoreCase):
             "scope_path",
             "source",
             "source_issue",
-            "event",
+            "event_row",
+            "event_text",
+            "raw_line",
+            "source_line",
+            "raw_backfill",
             "event_fts",
             "knowledge",
             "knowledge_fts",
@@ -65,6 +69,8 @@ class SchemaTests(StoreCase):
             "source_session",
             "event_scope_ts",
             "event_cwd",
+            "event_text_use",
+            "source_line_raw",
             "review_request_ready",
             "review_request_ordinary",
             "review_request_source",
@@ -86,6 +92,10 @@ class SchemaTests(StoreCase):
             "event_ai",
             "event_ad",
             "event_immutable",
+            "event_delete",
+            "event_row_immutable",
+            "event_text_immutable",
+            "source_line_ad",
             "review_request_policy_immutable",
             "memory_candidate_immutable",
             "memory_decision_immutable",
@@ -94,6 +104,7 @@ class SchemaTests(StoreCase):
             "review_request_application_accepted",
         }
         self.assertLessEqual({("table", t) for t in tables}, found)
+        self.assertIn(("view", "event"), found)
         self.assertEqual({n for t, n in found if t == "index"}, indexes)
         self.assertEqual({n for t, n in found if t == "trigger"}, triggers)
 
@@ -102,7 +113,7 @@ class SchemaTests(StoreCase):
         insert_scope(first, "/keep")
         first.close()
         again = self.rw()
-        self.assertEqual(again.execute("PRAGMA user_version").fetchone()[0], 2)
+        self.assertEqual(again.execute("PRAGMA user_version").fetchone()[0], 3)
         keys = [r["key"] for r in again.execute("SELECT key FROM scope")]
         self.assertEqual(keys, ["/keep"])
 
@@ -287,9 +298,9 @@ class SchemaTests(StoreCase):
                 f" VALUES ({src}, 1, 0, 'x')"
             ),
             "event role": (
-                "INSERT INTO event(source_id, line, part, byte_offset,"
-                " line_sha256, seq, role, kind, scope_id, text) VALUES"
-                f" ({src}, 1, 1, 0, 'h', 1, 'developer', 'prompt', {sid}, 't')"
+                "INSERT INTO event_row(source_id, line, part, byte_offset,"
+                " line_sha256, seq, role, kind, scope_id, text_id) VALUES"
+                f" ({src}, 1, 1, 0, 'h', 1, 'developer', 'prompt', {sid}, 1)"
             ),
             "knowledge invalid state": (
                 "INSERT INTO knowledge(id,current_revision,state)"

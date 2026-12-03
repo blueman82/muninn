@@ -13,7 +13,7 @@ from muninn import (
     tombstones,
 )
 from muninn.review_models import AttemptView
-from muninn.tombstone_key import TOMBSTONE_FILE
+from muninn.tombstone_names import TOMBSTONE_FILE
 from tests.home_support import initialize, interrupt_erasure
 from tests.ingest_support import TID
 from tests.policy_patch import ReviewContext, reserve_call

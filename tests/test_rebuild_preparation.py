@@ -226,7 +226,6 @@ class RebuildPreparationTests(CliCase):
 
     def test_key_intent_and_every_sidecar_change_refuse(self) -> None:
         for name in (
-            "tombstone.key",
             "tombstones.jsonl",
             "muninn.sqlite-journal",
             "muninn.sqlite-wal",

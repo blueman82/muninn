@@ -203,7 +203,7 @@ class PolicyBootstrapTests(StoreCase):
                 self.conn.execute("UPDATE source SET parse_state='{}'")
 
     def test_unmarked_store_is_refused(self) -> None:
-        self.conn.execute("PRAGMA user_version=3")
+        self.conn.execute(f"PRAGMA user_version={store.SCHEMA_VERSION + 1}")
         self.conn.execute("BEGIN IMMEDIATE")
         before = self.state()
         with self.assertRaisesRegex(

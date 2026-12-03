@@ -18,7 +18,7 @@ import unittest
 from collections.abc import Generator
 from pathlib import Path
 
-from muninn import platform_io, store
+from muninn import platform_io, store, store_text
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -195,24 +195,87 @@ def insert_event(
         "parent": None,
         "text": "hello",
     } | kw
-    return _rowid(
-        conn.execute(
-            "INSERT INTO event(source_id, line, part, byte_offset,"
-            " line_sha256, seq, role, kind, scope_id, cwd, parent_event_id,"
-            " text) VALUES (?, ?, ?, 0, 'h', ?, ?, ?, ?, ?, ?, ?)",
-            (
-                source_id,
-                row["line"],
-                row["part"],
-                row["line"],
-                row["role"],
-                row["kind"],
-                scope_id,
-                row["cwd"],
-                row["parent"],
-                row["text"],
-            ),
-        )
+    return add_event(
+        conn,
+        str(row["text"]),
+        source_id=source_id,
+        line=row["line"],
+        part=row["part"],
+        byte_offset=0,
+        line_sha256="h",
+        seq=row["line"],
+        role=row["role"],
+        kind=row["kind"],
+        scope_id=scope_id,
+        cwd=row["cwd"],
+        parent_event_id=row["parent"],
+    )
+
+
+# The columns of an event that ingest missed, for a copy of a real event.
+MISSED: dict[str, object] = {
+    "line": 99,
+    "part": 1,
+    "byte_offset": 0,
+    "line_sha256": "h",
+    "seq": 99,
+    "ts": None,
+    "role": "user",
+    "kind": "prompt",
+    "tag": None,
+    "cwd": None,
+    "parent_event_id": None,
+    "flags": 0,
+}
+
+
+def copy_event(
+    conn: sqlite3.Connection, event_id: int, text: str, **changes: object
+) -> int:
+    """Insert a copy of one stored event with a new text.
+
+    Args:
+        conn: Open writer connection.
+        event_id: The event to copy.
+        text: The text of the copy.
+        **changes: Event columns that the copy changes.
+
+    Returns:
+        The new event id.
+    """
+    row = conn.execute(
+        "SELECT * FROM event WHERE id = ?", (event_id,)
+    ).fetchone()
+    event = {name: row[name] for name in store_text.EVENT_COLUMNS}
+    return add_event(conn, text, **(event | changes))
+
+
+def add_event(conn: sqlite3.Connection, text: str, **columns: object) -> int:
+    """Insert one event through the store's shared text table.
+
+    Args:
+        conn: Open writer connection.
+        text: The event text.
+        **columns: Event columns, and ``id`` to keep an id; ``ts``,
+            ``tag``, ``cwd`` and ``parent_event_id`` default to None,
+            ``flags`` to 0.
+
+    Returns:
+        The new event id.
+    """
+    event: dict[str, object] = {
+        "ts": None,
+        "tag": None,
+        "cwd": None,
+        "parent_event_id": None,
+        "flags": 0,
+    } | columns
+    ident = event.pop("id", None)
+    return store_text.add_event(
+        conn,
+        event,
+        text,
+        ident if isinstance(ident, int) else None,
     )
 
 

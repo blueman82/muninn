@@ -8,7 +8,7 @@ import os
 import sqlite3
 import time
 from argparse import Namespace
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from pathlib import Path
 
 from muninn import (
@@ -21,7 +21,6 @@ from muninn import (
     scope,
     store,
     store_copy,
-    tombstone_key,
     tombstones,
 )
 from muninn import store_fingerprint as fingerprint
@@ -91,7 +90,9 @@ def _fence(conn: sqlite3.Connection) -> None:
         raise
 
 
-def _prepare(home: Path, status: _Status) -> _Prepared:
+def _prepare(
+    home: Path, status: _Status, roots: Mapping[str, Path]
+) -> _Prepared:
     """Fence and retain the live source before exclusively building a copy."""
     db, new = store.db_path(home), home / REBUILD
     with store.writer_lock(home, wait_s=cli_core.WRITER_WAIT_S):
@@ -102,13 +103,6 @@ def _prepare(home: Path, status: _Status) -> _Prepared:
             status.publication_possible = True
             raise ValueError("rebuild_candidate_exists")
         before = fingerprint.capture(home)
-        with _connection(db, before.database, readonly=True) as source:
-            if (
-                os.path.lexists(home / tombstone_key.KEY_FILE)
-                or tombstone_key.table_has_keyed(source)
-                or tombstone_key.log_has_keyed(home)
-            ):
-                tombstone_key.load_key(home, create=False)
         fingerprint.verify(home, before)
         with _connection(db, before.database) as conn:
             status.mutation_possible = True
@@ -215,7 +209,7 @@ def _run(env: Env, home: Path, status: _Status) -> Out:
     """Retain one owner and deadline across complete ingest attempts."""
     started, total = time.monotonic(), ingest.PassStats()
     facts: scope.CommitFacts = {}
-    prepared = _prepare(home, status)
+    prepared = _prepare(home, status, ingest.default_roots(env))
     candidate = prepared.candidate
     while True:
         pending: ingest.IngestPreparationRequiredError | None = None
@@ -277,8 +271,6 @@ def rebuild(a: Namespace, env: Env, home: Path, record: Record) -> Result:
         out = _run(env, home, status)
     except store.BusyError:
         code, out = 3, {"error": "busy"}
-    except tombstone_key.TombstoneKeyError:
-        code, out = 4, {"error": "tombstone_key"}
     except store.HotJournalError:
         code, out = 4, {"error": "hot_journal"}
     except (store.StoreUnavailableError, OSError):

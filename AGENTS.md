@@ -6,13 +6,13 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - `muninn/` is the runtime package (Python 3.13+ with the pinned validation closure). Each module has one purpose.
 
-- Related modules share a prefix. `cli*` has the parser, handlers, output, poller and `cli_rebuild`. `store*` has `store_schema`, `store_copy` and `store_fingerprint`.
+- Related modules share a prefix. `cli*` has the parser, handlers, output, poller and `cli_rebuild`. `store*` has `store_schema`, `store_copy`, `store_fingerprint`, `store_migrate` and `store_text`.
 
-- `ingest*` has plan, parse, lines and model. `classify` works with `claude_events`, `codex_events`, `event_model`, `tool_errors` and `redaction`.
+- `ingest*` has plan, parse, lines, model and backfill. `classify` works with `claude_events`, `codex_events`, `event_model`, `tool_errors` and `redaction`.
 
 - `query/` is a package. `knowledge*` has `knowledge_models`, `knowledge_read`, `knowledge_write`, `knowledge_push` and `knowledge_erase`.
 
-- `erase*` has `erase_collect`, `erase_family` and `erase_residue`. `tombstones` and `tombstone_key` handle tombstones. `tombstone_key` holds the HMAC key for content tombstones.
+- `erase*` has `erase_collect`, `erase_family` and `erase_residue`. `tombstones` handles tombstones. `tombstone_names` holds the journal name and the tag prefix.
 
 - `hook*` has `hook_frame`, `hook_notes` and `hook_retrieval`. `obs*` has `obs_log`, `obs_sessions`, `obs_start_ratings`, `obs_stats` and `obs_status`. `obs` holds doctor. `scope` maps a directory to a scope.
 
@@ -26,7 +26,7 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - `install/` also holds `trust.py`, `rollback.py`, `record.py`, `probe.py`, `context.py`, `errors.py` and `constants.py`.
 
-- `snapshot.py` in `install/` makes a copy of the store before an upgrade.
+- `snapshot.py` in `install/` keeps the store archives of an upgrade. `pre_upgrade.py` copies a schema-2 store before the migration.
 
 - `install/` also holds `uninstall.py`, `configedit.py`, and `tomledit.py`. The directory has the full module list.
 
@@ -145,7 +145,7 @@ These are in `docs/adr/`:
 
 - The schema migration goes in one direction. An upgrade first makes a snapshot of the store (0011).
 
-- Content tombstones are HMAC tags with a key, and `tombstone.key` is a durable secret (0012).
+- Content tombstones are plain SHA-256 tags of role and text. Muninn has no secret key (0029).
 
 - Cursor import is read-only during a full ingest, with no polling (0013).
 

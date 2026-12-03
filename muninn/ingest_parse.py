@@ -14,11 +14,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TypedDict, cast
 
-from muninn import classify, event_model, scope, tool_errors
+from muninn import classify, event_model, scope, store_text, tool_errors
 from muninn.ingest_lines import as_record, decode, lines
 from muninn.ingest_model import PROVIDER, Record, Work
 from muninn.platform_io import open_regular
-from muninn.tombstone_key import key_for
 from muninn.tombstones import (
     erased_ancestor_lines,
     erased_events,
@@ -199,7 +198,6 @@ class _SourceParser:
         self.erased = erased_events(
             conn, self.provider, w.info.thread_id, w.info.forked_from_id
         )
-        self.key = key_for(conn) if self.erased else b""
         # Lines erased before content tags existed leave only their hash.
         self.ancestor_lines = erased_ancestor_lines(
             conn, self.provider, w.info.thread_id, w.info.forked_from_id
@@ -254,22 +252,44 @@ class _SourceParser:
             # be stored as the fork's own.
             return
         record = decode(raw)
+        keep = True
         if isinstance(record, str):
             self._issue(number, record)
-            return
+        else:
+            keep = self._events(record, number, begin, digest)
+        if keep:
+            store_text.add_line(
+                self.conn,
+                self.source_id,
+                number,
+                raw.rstrip(b"\r\n"),
+            )
+
+    def _events(
+        self, record: Record, number: int, begin: int, digest: str
+    ) -> bool:
+        """Store the events of one record.
+
+        Returns:
+            False when the line replays erased content, so the archive
+            must not keep it.
+        """
         found = self.events_of(record, number, self.state)
         if self.provider == "codex":
             _count_output(record, self.extra, self.usage)
         cwd = classify.cwd_of(record, self.state)
+        keep = True
         for ev in found:
             if self.extra.prefix_open:
                 if self._is_replay(ev):
+                    keep = keep and not self._erased(ev)
                     continue  # the fork's copy of its parent's history
                 self.extra.prefix_open = False
             event_id = self._insert(ev, cwd, begin, digest)
             self.added += 1
             if ev.kind == "tool_call":
                 self._note_call(ev, event_id)
+        return keep
 
     def _is_replay(self, ev: classify.EventRec) -> bool:
         """Tell whether an event copies the parent's (maybe erased) history.
@@ -280,10 +300,12 @@ class _SourceParser:
         Returns:
             True for a replayed copy.
         """
-        if role_digest(ev.role, ev.text) in self.prefix:
-            return True
+        return role_digest(ev.role, ev.text) in self.prefix or self._erased(ev)
+
+    def _erased(self, ev: classify.EventRec) -> bool:
+        """Tell whether an event holds content that an erase removed."""
         return bool(self.erased) and (
-            event_tag(self.key, ev.role, ev.text) in self.erased
+            event_tag(ev.role, ev.text) in self.erased
         )
 
     def _issue(self, number: int, code: str) -> None:
@@ -310,32 +332,26 @@ class _SourceParser:
         parent = None
         if ev.kind == "tool_error" and ev.call_id:
             parent = self.pending.get(ev.call_id)
-        new_id = self.conn.execute(
-            "INSERT INTO event(source_id, line, part, byte_offset,"
-            " line_sha256, seq, ts, role, kind, tag, scope_id, cwd,"
-            " parent_event_id, flags, text)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (
-                self.source_id,
-                ev.line,
-                ev.part,
-                begin,
-                digest,
-                ev.seq,
-                ev.ts,
-                ev.role,
-                ev.kind,
-                ev.tag,
-                self.scopes[cwd],
-                cwd,
-                parent,
-                ev.flags,
-                ev.text,
-            ),
-        ).lastrowid
-        # An INSERT that did not raise always sets lastrowid; typeshed types
-        # it as Optional because it is None after other statement kinds.
-        return cast(int, new_id)
+        return store_text.add_event(
+            self.conn,
+            {
+                "source_id": self.source_id,
+                "line": ev.line,
+                "part": ev.part,
+                "byte_offset": begin,
+                "line_sha256": digest,
+                "seq": ev.seq,
+                "ts": ev.ts,
+                "role": ev.role,
+                "kind": ev.kind,
+                "tag": ev.tag,
+                "scope_id": self.scopes[cwd],
+                "cwd": cwd,
+                "parent_event_id": parent,
+                "flags": ev.flags,
+            },
+            ev.text,
+        )
 
     def _note_call(self, ev: classify.EventRec, event_id: int) -> None:
         """Remember a tool_call for linking and count calls that run muninn."""

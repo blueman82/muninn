@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from muninn import platform_io, store
-from muninn.tombstone_key import KEY_FILE, TOMBSTONE_FILE
+from muninn.tombstone_names import TOMBSTONE_FILE
 
 _CHUNK_BYTES = 1024 * 1024
 
@@ -40,7 +40,6 @@ class Fingerprint:
 
     home_identity: tuple[int, int]
     database: FileFingerprint
-    key: FileFingerprint | None
     journal: FileFingerprint | None
 
 
@@ -199,18 +198,16 @@ def capture(home: Path) -> Fingerprint:
         database = store.db_path(home)
         _no_sidecars(database)
         db = _read(database, _metadata(database))
-        key = _optional(home / KEY_FILE)
         journal = _optional(home / TOMBSTONE_FILE)
         for path, original in (
             (database, db),
-            (home / KEY_FILE, key),
             (home / TOMBSTONE_FILE, journal),
         ):
             _matches(path, original)
         _no_sidecars(database)
         if _identity(_metadata(home, directory=True)) != identity:
             raise SourceChangedError
-        return Fingerprint(identity, db, key, journal)
+        return Fingerprint(identity, db, journal)
     except OSError as exc:
         raise SourceChangedError from exc
 

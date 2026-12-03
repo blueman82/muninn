@@ -71,7 +71,7 @@ class RebuildCrashTests(CliCase):
         self.identity = self.db.stat().st_ino
         self.intent = {
             name: (self.home / name).read_bytes()
-            for name in ("tombstone.key", "tombstones.jsonl")
+            for name in ("tombstones.jsonl",)
         }
 
     def child(self, mode: str) -> subprocess.CompletedProcess[str]:

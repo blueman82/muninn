@@ -49,10 +49,6 @@ Read `detail` before taking a step.
 
 - `db_free_space`: run `muninn compact` when space recovery is necessary.
 
-- `tombstone_key`: a missing or damaged key blocks ingest, rebuild, and erase.
-  Replace `tombstone.key` with the key from a recovery copy.
-  Do not recreate the key by hand.
-
 - `aside_files`: a store that Muninn kept but cannot read can contain erased text.
   Collect necessary data before removing that store.
 

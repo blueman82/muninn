@@ -1,15 +1,19 @@
-"""Durable review and revisioned knowledge tables for marked schema 2."""
+"""Durable review and revisioned knowledge tables of the marked schema."""
 
 from __future__ import annotations
 
 from muninn.review_state import STATE_SQL
 
-KNOWLEDGE_SQL = r"""
+# The format marker. A migration replaces it with this exact text.
+STORE_META_SQL = r"""
 CREATE TABLE store_meta (
   singleton INTEGER PRIMARY KEY NOT NULL CHECK(singleton=1),
   format TEXT NOT NULL CHECK(format='muninn-knowledge'),
-  version INTEGER NOT NULL CHECK(version=2));
-INSERT INTO store_meta VALUES (1,'muninn-knowledge',2);
+  version INTEGER NOT NULL CHECK(version=3));
+INSERT INTO store_meta VALUES (1,'muninn-knowledge',3);
+"""
+
+KNOWLEDGE_SQL = r"""
 CREATE TABLE review_control (
   singleton INTEGER PRIMARY KEY NOT NULL CHECK(singleton=1),
   generation INTEGER NOT NULL CHECK(generation>=0),

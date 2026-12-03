@@ -125,7 +125,6 @@ class DecisionErasureTests(DecisionCase):
         self.assertIsInstance(dry["evidence"], int)
         self.assertNotEqual(dry["evidence"], 0)
         self.assertEqual(self.projection(), before)
-        self.assertFalse((self.home / "tombstone.key").exists())
         erase.erase(
             self.conn,
             home=self.home,

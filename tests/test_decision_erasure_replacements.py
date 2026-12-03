@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import hmac
 import json
 from copy import deepcopy
 
@@ -119,13 +118,7 @@ class DecisionReplacementErasureTests(DecisionGraphCase):
         current_hash = hashlib.sha256(
             line(self.records[number - 1]).rstrip(b"\r\n")
         ).hexdigest()
-        key = (self.home / "tombstone.key").read_bytes()
-        content_tag = (
-            "ev2:"
-            + hmac.new(
-                key, f"{role}\n{REPLACEMENT}".encode(), hashlib.sha256
-            ).hexdigest()
-        )
+        content_tag = tombstones.event_tag(role, REPLACEMENT)
         rows = [
             json.loads(raw)
             for raw in (self.home / tombstones.TOMBSTONE_FILE)

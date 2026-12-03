@@ -16,7 +16,6 @@ from muninn import (
     knowledge_write,
     review_requests,
     store,
-    tombstone_key,
     tombstones,
 )
 from muninn.knowledge_models import UnresolvedProposal
@@ -228,7 +227,6 @@ class ReviewErasureTests(CommitCase):
                     self.conn, self.context.request_id, 20.0
                 )
             )
-        key = (self.home / tombstone_key.KEY_FILE).read_bytes()
         with closing(
             store.connect_rw(self.home / "rebuilt.sqlite")
         ) as rebuilt:
@@ -240,9 +238,6 @@ class ReviewErasureTests(CommitCase):
                 ).fetchone()[0],
                 0,
             )
-        self.assertEqual(
-            (self.home / tombstone_key.KEY_FILE).read_bytes(), key
-        )
         self.assertEqual(self.path.read_bytes(), before)
 
     def test_retained_archive_remains_residue(self) -> None:

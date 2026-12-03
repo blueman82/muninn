@@ -15,7 +15,7 @@ from itertools import chain
 from pathlib import Path
 from typing import cast
 
-from muninn import classify, scope, store
+from muninn import classify, ingest_backfill, scope, store, store_text
 from muninn.ingest_model import (
     INDEXED,
     PROVIDER,
@@ -27,7 +27,6 @@ from muninn.ingest_model import (
 )
 from muninn.ingest_parse import ParseStart, Progress, Usage, parse_source
 from muninn.ingest_plan import discover, late_forks, plan_source, source_id_for
-from muninn.tombstone_key import TombstoneKeyError
 
 __all__ = [
     "IngestPreparationRequiredError",
@@ -258,9 +257,6 @@ def _process(
         scopes.clear()
         if isinstance(exc, scope.ScopePreparationRequiredError):
             raise IngestPreparationRequiredError(exc.lookup, stats) from None
-        if isinstance(exc, TombstoneKeyError):
-            # A missing key fails every fork; stop rather than retry sources.
-            raise
         stats.failed += 1
         kind = type(exc).__name__
         stats.errors[kind] = stats.errors.get(kind, 0) + 1
@@ -333,11 +329,9 @@ def _upsert_source(
 
 
 def _clear_source(conn: sqlite3.Connection, source_id: int) -> int:
-    """Delete a source's events, issues and usage; return events removed."""
-    removed = conn.execute(
-        "DELETE FROM event WHERE source_id = ?", (source_id,)
-    ).rowcount
-    for table in ("source_issue", "usage"):
+    """Delete a source's events, lines, issues and usage. Return removed."""
+    removed = store_text.clear_source(conn, source_id)
+    for table in ("source_issue", "usage", "raw_backfill"):
         conn.execute(f"DELETE FROM {table} WHERE source_id = ?", (source_id,))
     return removed
 
@@ -363,6 +357,8 @@ def _write(
     removed = 0
     if row is not None and not resume:
         removed = _clear_source(conn, source_id)
+    elif row is not None:
+        ingest_backfill.backfill(conn, w, row)
     if info.thread_class not in INDEXED:  # a row with stat fields only
         _commit_source(conn, source_id, w.st, now, _NO_PROGRESS, reset=True)
         return Written(source_id, 0, removed, 0)

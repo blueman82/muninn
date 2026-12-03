@@ -14,7 +14,7 @@ from unittest import mock
 
 from muninn import platform_io, store
 from muninn import store_fingerprint as fingerprint
-from muninn.tombstone_key import KEY_FILE, TOMBSTONE_FILE
+from muninn.tombstone_names import TOMBSTONE_FILE
 from tests.store_support import public_read
 
 
@@ -33,9 +33,7 @@ class FingerprintTests(unittest.TestCase):
                 "INSERT INTO scope(key,label,kind) "
                 "VALUES('/repo','before','dir')"
             )
-        self.key = self.home / KEY_FILE
         self.journal = self.home / TOMBSTONE_FILE
-        self.write(self.key, b"k" * 32)
         self.write(self.journal, b'{"intent":"before"}\n')
 
     def write(self, path: Path, data: bytes) -> None:
@@ -49,9 +47,7 @@ class FingerprintTests(unittest.TestCase):
     def test_capture_and_verify_have_no_store_or_process_authority(
         self,
     ) -> None:
-        before = {
-            p.name: p.read_bytes() for p in (self.db, self.key, self.journal)
-        }
+        before = {p.name: p.read_bytes() for p in (self.db, self.journal)}
         with (
             mock.patch.object(sqlite3, "connect", side_effect=AssertionError),
             mock.patch.object(
@@ -71,10 +67,7 @@ class FingerprintTests(unittest.TestCase):
         )
         self.assertEqual(
             before,
-            {
-                p.name: p.read_bytes()
-                for p in (self.db, self.key, self.journal)
-            },
+            {p.name: p.read_bytes() for p in (self.db, self.journal)},
         )
 
     def test_real_commit_with_same_size_and_mtime_is_detected(self) -> None:
@@ -101,7 +94,7 @@ class FingerprintTests(unittest.TestCase):
             fingerprint.verify(self.home, original)
 
     def test_each_same_byte_inode_replacement_is_detected(self) -> None:
-        for path in (self.db, self.key, self.journal):
+        for path in (self.db, self.journal):
             with self.subTest(path=path.name):
                 original = fingerprint.capture(self.home)
                 before = path.read_bytes()
@@ -126,8 +119,8 @@ class FingerprintTests(unittest.TestCase):
         with self.assertRaises(fingerprint.SourceChangedError):
             fingerprint.verify(self.home, original)
 
-    def test_key_and_intent_presence_and_bytes_are_bound(self) -> None:
-        for path in (self.key, self.journal):
+    def test_intent_presence_and_bytes_are_bound(self) -> None:
+        for path in (self.journal,):
             with self.subTest(path=path.name):
                 original = fingerprint.capture(self.home)
                 raw, before = path.read_bytes(), path.stat()
@@ -195,7 +188,7 @@ class FingerprintTests(unittest.TestCase):
         self.assertTrue(all(handle.closed for handle in handles))
 
     def test_unsafe_privacy_is_refused_without_repair(self) -> None:
-        for path in (self.home, self.db, self.key, self.journal):
+        for path in (self.home, self.db, self.journal):
             with (
                 self.subTest(path=path.name),
                 public_read(self, path, directory=path == self.home),
@@ -208,7 +201,7 @@ class FingerprintTests(unittest.TestCase):
     ) -> None:
         target = self.parent / "private-original"
         self.write(target, b"content must remain untouched")
-        for path in (self.db, self.key, self.journal):
+        for path in (self.db, self.journal):
             raw = path.read_bytes()
             for kind in ("link", "directory"):
                 with self.subTest(path=path.name, kind=kind):
@@ -322,11 +315,9 @@ class FingerprintTests(unittest.TestCase):
         self,
     ) -> None:
         actual_open = platform_io.open_regular
-        saved = self.db.read_bytes(), self.key.read_bytes()
-        for changed in ("absent_key", "database", "sidecar"):
-            if changed == "absent_key":
-                self.key.unlink()
-            trigger = self.key if changed == "database" else self.journal
+        saved = (self.db.read_bytes(),)
+        for changed in ("database", "sidecar"):
+            trigger = self.journal
 
             def mutate(
                 path: Path,
@@ -337,9 +328,7 @@ class FingerprintTests(unittest.TestCase):
                 changed: str = changed,
             ) -> BinaryIO:
                 if path == trigger:
-                    if changed == "absent_key":
-                        self.write(self.key, saved[1])
-                    elif changed == "database":
+                    if changed == "database":
                         before = self.db.stat()
                         self.db.write_bytes(b"changed" + saved[0][7:])
                         # Do not rely on two writes crossing a clock tick.
@@ -365,7 +354,7 @@ class FingerprintTests(unittest.TestCase):
 
     def test_missing_database_and_unreadable_metadata_refuse(self) -> None:
         actual_stat = Path.lstat
-        for denied in (self.db, self.key, Path(f"{self.db}-journal")):
+        for denied in (self.db, Path(f"{self.db}-journal")):
 
             def metadata(path: Path, denied: Path = denied) -> os.stat_result:
                 if path == denied:

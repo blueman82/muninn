@@ -16,7 +16,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TypedDict
 
-from muninn import ingest, platform_io, store, tombstone_key
+from muninn import ingest, platform_io, store
 from muninn.knowledge_read import read_snapshot
 from muninn.obs_log import ROTATE_BYTES, actor, log_call, log_poller
 from muninn.obs_stats import db_space, human_bytes, reread, review_stats, stats
@@ -353,12 +353,6 @@ def _release_leftovers(env: Mapping[str, str]) -> CheckResult:
     return _result("release_leftovers", not left, ",".join(left), level="warn")
 
 
-def _tombstone_key(home: Path) -> CheckResult:
-    """The key the keyed tombstones need is present and whole."""
-    problem = tombstone_key.key_problem(home)
-    return _result("tombstone_key", problem is None, problem or "")
-
-
 def _launchd_job() -> CheckResult:
     """Check whether launchd's positive PID is visible as a live process."""
     try:
@@ -446,7 +440,6 @@ def doctor(home: Path, env: Mapping[str, str]) -> DoctorReport:
         _unreadable_files(home),
         _aside_files(home),
         _upgrade_snapshots(home),
-        _tombstone_key(home),
         _release_leftovers(env),
         _launchd_job(),
         _roots_readable(env),

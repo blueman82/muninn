@@ -335,7 +335,7 @@ class ReviewRequestTests(RequestCase):
         self.assertEqual(received, [(self.need_source()["id"], 4, False)])
         self.conn.execute(
             "CREATE TEMP TRIGGER fail_insert BEFORE INSERT ON "
-            "event BEGIN SELECT RAISE(ABORT,'test'); END"
+            "event_row BEGIN SELECT RAISE(ABORT,'test'); END"
         )
         self.append(self.path, [reply(5, "rolled back")])
         stats = ingest.ingest(self.conn, self.roots, on_committed=committed)

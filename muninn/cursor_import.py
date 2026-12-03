@@ -8,9 +8,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from muninn import classify, scope, store, tombstones
+from muninn import classify, scope, store, store_text, tombstones
 from muninn.cursor_import_read import Conversation, read
-from muninn.tombstone_key import key_for
 
 __all__ = ["PreparedImport", "apply", "default_database", "prepare", "run"]
 
@@ -60,7 +59,6 @@ def _write_conversation(
     database: str,
     stat: tuple[int, int, int],
     cwd: str,
-    key: bytes,
     refresh_scope: bool,
 ) -> tuple[int, int, int]:
     """Store one conversation; return added, unchanged and skipped counts."""
@@ -96,27 +94,30 @@ def _write_conversation(
         if event.line_sha256 in _line_tombstones(conn, thread, event.line):
             skipped += 1
             continue
-        if tombstones.event_tag(key, event.role, event.text) in erased:
+        if tombstones.event_tag(event.role, event.text) in erased:
             skipped += 1
             continue
-        conn.execute(
-            "INSERT INTO event(source_id, line, part, byte_offset,"
-            " line_sha256, seq, ts, role, kind, scope_id, cwd, flags, text)"
-            " VALUES (?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                source_id,
-                event.line,
-                event.line_sha256,
-                event.line,
-                event.ts,
-                event.role,
-                event.kind,
-                sid,
-                cwd,
-                event.flags,
-                event.text,
-            ),
+        store_text.add_event(
+            conn,
+            {
+                "source_id": source_id,
+                "line": event.line,
+                "part": 1,
+                "byte_offset": 0,
+                "line_sha256": event.line_sha256,
+                "seq": event.line,
+                "ts": event.ts,
+                "role": event.role,
+                "kind": event.kind,
+                "tag": None,
+                "scope_id": sid,
+                "cwd": cwd,
+                "parent_event_id": None,
+                "flags": event.flags,
+            },
+            event.text,
         )
+        store_text.add_line(conn, source_id, event.line, event.raw)
         added += 1
     return added, 0, skipped
 
@@ -168,7 +169,7 @@ def _upsert_source(
                 conversation.digest,
             ),
         ).fetchone()[0]
-    conn.execute("DELETE FROM event WHERE source_id = ?", (source_id,))
+    store_text.clear_source(conn, source_id)
     conn.execute(
         "UPDATE source SET path=?, first_line_sha256=?, ino=?, size=?,"
         " mtime_ns=?, classifier_version=?, parse_state=?, status='active',"
@@ -312,7 +313,6 @@ def apply(
     if prepared.conversation_id is not None and not prepared.conversations:
         return counts
     tombstones.reapply_tombstones(conn, home)
-    key = key_for(conn)
     for conversation in prepared.conversations:
         conn.execute("BEGIN IMMEDIATE")
         try:
@@ -322,7 +322,6 @@ def apply(
                 prepared.database,
                 prepared.stat,
                 prepared.cwd,
-                key,
                 prepared.conversation_id is not None,
             )
             conn.execute("COMMIT")

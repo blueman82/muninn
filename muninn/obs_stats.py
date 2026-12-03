@@ -138,6 +138,11 @@ def _pairs(
     return {r[0]: r[1] for r in conn.execute(sql, args)}
 
 
+def _count(conn: sqlite3.Connection, table: str) -> int:
+    """Count the rows of one table."""
+    return conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+
 def _flag_counts(conn: sqlite3.Connection) -> dict[str, int]:
     """Count events carrying each flag bit."""
     flags = conn.execute(
@@ -165,6 +170,8 @@ def _table_counts(conn: sqlite3.Connection) -> dict[str, object]:
             " JOIN source s ON s.id = e.source_id GROUP BY 1",
         ),
         "flags": _flag_counts(conn),
+        "distinct_texts": _count(conn, "event_text"),
+        "raw_lines": _count(conn, "raw_line"),
         "skipped_lines": int(
             conn.execute("SELECT total(skipped_lines) FROM source").fetchone()[
                 0

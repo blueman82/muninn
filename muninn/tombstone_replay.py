@@ -74,14 +74,12 @@ def _ancestors(
     return frozenset(found), parent is None
 
 
-def _matching(
-    event: sqlite3.Row, rows: tuple[IntentRow, ...], key: bytes | None
-) -> bool:
+def _matching(event: sqlite3.Row, rows: tuple[IntentRow, ...]) -> bool:
     """Compare supplemental evidence only inside an already related family."""
     digests = {r.line_sha256 for r in rows}
-    return event["line_sha256"] in digests or (
-        key is not None
-        and event_tag(key, event["role"], event["text"]) in digests
+    return (
+        event["line_sha256"] in digests
+        or event_tag(event["role"], event["text"]) in digests
     )
 
 
@@ -102,18 +100,14 @@ def _family_lines(
     hashes = frozenset(r.line_sha256 for r in rows if r.line and r.line_sha256)
     prefix = {
         line
-        for line, _, _ in replayed_run(
-            conn, source, tags=tags, hashes=hashes, key=intent.content_key
-        )
+        for line, _, _ in replayed_run(conn, source, tags=tags, hashes=hashes)
     }
     cursor = conn.execute(
         "SELECT * FROM event WHERE source_id=?", (source["id"],)
     )
     cursor.row_factory = sqlite3.Row
     for event in cursor:
-        if event["id"] in plan.events or not _matching(
-            event, rows, intent.content_key
-        ):
+        if event["id"] in plan.events or not _matching(event, rows):
             continue
         # A different current hash at an explicitly recorded coordinate is a
         # replacement, not authority to erase new content by a matching tag.
@@ -150,13 +144,9 @@ def _validate_own_tags(
         ).fetchall()
         if not any(event[2] == row.line_sha256 for event in events):
             bound = False
-        if intent.content_key is not None:
-            # Changed coordinates explain surviving own content without
-            # becoming deletion targets.
-            covered.update(
-                event_tag(intent.content_key, event[0], event[1])
-                for event in events
-            )
+        # Changed coordinates explain surviving own content without
+        # becoming deletion targets.
+        covered.update(event_tag(event[0], event[1]) for event in events)
     # Scrubbed or replaced lines no longer bind old hashes to old tags.
     # A tag missing from the table cannot borrow that old erasure history.
     missing = {row.key for row in intent.missing}

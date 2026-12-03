@@ -29,6 +29,7 @@ DATA_FILES = frozenset(
         "poller.log",
         "poller.log.1",
         "tombstones.jsonl",
+        # An old key file stays in a data home. Muninn no longer reads it.
         "tombstone.key",
         "learning.json",
         RECALL_OFF,
