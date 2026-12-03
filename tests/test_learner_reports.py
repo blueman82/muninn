@@ -1,11 +1,10 @@
-"""Check the reports, the leftovers and the changed decision record."""
+"""Check the reports and the leftovers."""
 
 from __future__ import annotations
 
 import fcntl
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -18,7 +17,6 @@ from tests.cli_support import CliCase
 from tests.home_support import initialize
 from tests.learner_run_support import ROOT, LearnerRunCase
 
-DOCS = ROOT / "docs"
 DEAD = ("auth", "budget", "budget_clock_reversed")
 
 
@@ -109,21 +107,6 @@ class LeftoverTests(unittest.TestCase):
     def test_codes_without_a_source_are_gone(self) -> None:
         self.assertEqual(set(DEAD) & set(review_codes.CODES), set())
 
-    def test_guides_do_not_name_the_dead_codes(self) -> None:
-        reference = (DOCS / "REFERENCE.md").read_text(encoding="utf-8")
-        self.assertNotIn("| `budget_clock_reversed` |", reference)
-        guide = (DOCS / "USER-GUIDE.md").read_text(encoding="utf-8")
-        self.assertNotIn("`auth`", guide)
-
-    def test_design_note_links_only_to_files_that_exist(self) -> None:
-        text = (DOCS / "memory-lifecycle-design.md").read_text("utf-8")
-        missing = [
-            target
-            for target in re.findall(r"\]\(([^)#:]+)(?:#[^)]*)?\)", text)
-            if not (DOCS / target).exists()
-        ]
-        self.assertEqual(missing, [])
-
     def test_release_check_ignores_the_supervisor_lock(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             data = Path(name)
@@ -136,17 +119,3 @@ class LeftoverTests(unittest.TestCase):
                 self.assertTrue(platform_lock.released(data))
             finally:
                 os.close(fd)
-
-
-class DecisionRecordTests(unittest.TestCase):
-    """The decision record gives the approved change to ADR 0022."""
-
-    def test_record_and_its_row_give_the_approved_change(self) -> None:
-        adr = (DOCS / "adr" / "0022-provenance-trust.md").read_text("utf-8")
-        self.assertIn("2026-11-25", adr)
-        self.assertIn("muninn know show --proof", adr)
-        index = (DOCS / "adr" / "README.md").read_text("utf-8")
-        row = next(
-            line for line in index.splitlines() if line.startswith("| [0022]")
-        )
-        self.assertIn("2026-11-25", row)

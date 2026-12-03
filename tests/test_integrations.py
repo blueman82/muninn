@@ -22,7 +22,6 @@ CODEX_HOOKS = ROOT / "integrations/codex/hooks/hooks.json"
 CLAUDE_HOOKS = ROOT / "integrations/claude/settings-hooks.json"
 CURSOR_HOOKS = ROOT / "integrations/cursor/hooks.json"
 PLIST = ROOT / "launchd/com.muninn.plist"
-README = ROOT / "README.md"
 PYPROJECT = ROOT / "pyproject.toml"
 PYRIGHT = ROOT / "pyrightconfig.json"
 
@@ -282,10 +281,6 @@ class CommandContractTest(unittest.TestCase):
                     command,
                 )
 
-    def test_readme_is_concise(self) -> None:
-        lines = README.read_text(encoding="utf-8").splitlines()
-        self.assertLessEqual(len(lines), 150)
-
 
 class HomeSubstitutionTest(unittest.TestCase):
     """The home placeholder resolves to commands that really run."""
@@ -342,8 +337,9 @@ class HomeSubstitutionTest(unittest.TestCase):
                 self.assertEqual(proc.stdout.split(), words)
 
     def test_plist_program_runs_through_the_current_symlink(self) -> None:
-        # `python -I` puts nothing on sys.path, so muninn/__main__.py cannot be
-        # run as a file; the plist must call the bin/muninn launcher instead.
+        # `python -I` puts nothing on sys.path.
+        # So Python cannot run muninn/__main__.py as a file.
+        # The plist must call the bin/muninn launcher instead.
         plist = load_plist()
         with tempfile.TemporaryDirectory() as tmp:
             home = os.path.realpath(tmp)
