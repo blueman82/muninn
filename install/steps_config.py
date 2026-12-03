@@ -131,7 +131,7 @@ def set_recall_mode(ctx: Ctx, rec: Record) -> None:
         rec: The run record. It gets the mode files that were there.
 
     Raises:
-        OSError: If a mode file is not a private regular file.
+        OSError: If the step cannot make a mode file.
     """
     mode = ctx.recall_mode or recall_mode(ctx.data)
     if dry(ctx, f"would set the prompt mode {mode}"):
