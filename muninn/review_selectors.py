@@ -297,12 +297,13 @@ def indexed_kind(
         kind: ``prompt`` for owner text or ``reply`` for an assistant reply.
 
     Returns:
-        False for lines the indexer skipped, such as fork and replay copies.
+        False for lines the indexer did not keep as that kind, such as fork
+        and replay copies.
     """
     return (
         conn.execute(
             "SELECT 1 FROM event WHERE source_id=? AND line=? "
-            "AND line_sha256=? AND kind=? LIMIT 1",
+            "AND line_sha256=? AND kind=? AND flags & 8 = 0 LIMIT 1",
             (source_id, line, line_sha256, kind),
         ).fetchone()
         is not None

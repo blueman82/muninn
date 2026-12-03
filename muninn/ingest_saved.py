@@ -36,27 +36,56 @@ def _plain(part: str) -> bool:
     return bool(part) and "/" not in part and "\\" not in part and part != ".."
 
 
-def saved_path(w: Work, ev: EventRec) -> Path | None:
-    """Return the path of the saved file of a preview event.
+def saved_path(
+    provider: str,
+    transcript: Path,
+    session_root: str,
+    text: str,
+    call_id: str | None,
+) -> Path | None:
+    """Return the path of the saved file that a preview names.
 
     Args:
-        w: The source being read.
-        ev: A ``tool_output`` event.
+        provider: The provider of the transcript.
+        transcript: The transcript file.
+        session_root: The session id, which names the session folder.
+        text: The text of a ``tool_output`` event.
+        call_id: The call that the output answers.
 
     Returns:
-        The path under the session folder, or None when the event is no
+        The path under the session folder, or None when the text is no
         preview or names no usable file.
     """
-    if w.info.provider != "claude" or not ev.text.lstrip().startswith(PREVIEW):
+    if provider != "claude" or not text.lstrip().startswith(PREVIEW):
         return None
-    name = _name(ev.text, ev.call_id)
-    session = w.info.session_root
-    if name is None or not _plain(name) or not _plain(session):
+    name = _name(text, call_id)
+    if name is None or not _plain(name) or not _plain(session_root):
         return None
-    return w.path.parent / session / FOLDER / name
+    return transcript.parent / session_root / FOLDER / name
 
 
-def read_saved(w: Work, ev: EventRec, scrubs: scrub_spans.Spans) -> str | None:
+def read_file(path: Path, transcript: Path) -> tuple[str, bytes] | None:
+    """Read a saved file as text, with no link followed.
+
+    Args:
+        path: The saved file.
+        transcript: The transcript, whose folder bounds the read.
+
+    Returns:
+        The decoded text and the file bytes, or None when the file is not a
+        readable regular file under the transcript folder.
+    """
+    try:
+        with open_regular(path, root=transcript.parent) as handle:
+            data = handle.read()
+    except OSError:
+        return None
+    return data.decode("utf-8", "replace"), data
+
+
+def read_saved(
+    w: Work, ev: EventRec, scrubs: scrub_spans.Spans
+) -> str | None:
     """Read the whole text of the saved file of a preview event.
 
     Args:
@@ -67,15 +96,13 @@ def read_saved(w: Work, ev: EventRec, scrubs: scrub_spans.Spans) -> str | None:
     Returns:
         The file text, or None when the event keeps its preview.
     """
-    path = saved_path(w, ev)
-    if path is None:
+    path = saved_path(
+        w.info.provider, w.path, w.info.session_root, ev.text, ev.call_id
+    )
+    found = None if path is None else read_file(path, w.path)
+    if found is None:
         return None
-    try:
-        with open_regular(path, root=w.path.parent) as handle:
-            data = handle.read()
-    except OSError:
-        return None
-    text = data.decode("utf-8", "replace")
+    text, data = found
     key = (scrub_spans.FILE, hashlib.sha256(data).hexdigest())
     if key in scrubs:
         text = scrub_spans.apply_text(text, scrubs[key])
