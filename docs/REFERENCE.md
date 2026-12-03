@@ -725,6 +725,7 @@ Doctor never stops a service or changes data files.
 | `launchd_job` | Error | On macOS, launchctl reports one positive PID and a completed PID-only `process` query agrees. Unavailable inspection reports `null`, not success. | Checked PID or a constant observation code above. |
 | `roots_readable` | Error | Each provider root that exists is readable | Names of blocked roots |
 | `roots_present` | Info | Always. | Names of provider roots that are not on disk. |
+| `recall_mode` | Info | Always. | The prompt recall mode: `off`, `advisory` or `on`. The file `recall.off` gives `off`. If not, `recall.advisory` gives `advisory`. |
 
 
 
