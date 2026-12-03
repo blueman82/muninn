@@ -60,6 +60,8 @@ _HANDLERS: dict[str, Handler] = {
     "session": cli_read.session,
     "quote-check": cli_read.quote_check,
     "erase": cli_maint.erase_command,
+    "scrub": cli_maint.scrub_command,
+    "tool-output": cli_maint.tool_output_command,
     "ingest": cli_maint.ingest_command,
     "serve": cli_serve.serve,
     "stats": cli_read.stats,

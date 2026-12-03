@@ -1,0 +1,338 @@
+"""Scrub event texts, archived lines and saved files of the store.
+
+Each function counts the matches. With ``apply`` set it also changes the
+store inside the caller's transaction. Scrub records keep spans, hashes and
+offsets, never the scrubbed text.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import time
+import zlib
+from collections.abc import Iterator
+from pathlib import Path
+
+from muninn import classify, ingest_saved, scrub_spans, store_text
+
+type Forms = list[str]
+type Place = tuple[str, str, str, str, Path]  # provider, root, path, session
+
+
+def replace_forms(text: str, forms: Forms) -> str:
+    """Replace each form of the scrubbed text, longest form first."""
+    for form in forms:
+        text = text.replace(form, scrub_spans.SCRUBBED)
+    return text
+
+
+def _holds(text: str, forms: Forms) -> bool:
+    """Tell whether a text holds any form."""
+    return any(form in text for form in forms)
+
+
+def events(
+    conn: sqlite3.Connection, forms: Forms, apply: bool
+) -> tuple[int, int, set[int]]:
+    """Count and change the event texts that hold a form.
+
+    Args:
+        conn: Writer connection inside the caller's transaction.
+        forms: The forms of the text to scrub.
+        apply: True changes the store.
+
+    Returns:
+        The number of texts, the number of events and the source ids.
+    """
+    found = [
+        (ident, text)
+        for ident, text in conn.execute("SELECT id, text FROM event_text")
+        if _holds(text, forms)
+    ]
+    count = 0
+    sources: set[int] = set()
+    names = ", ".join(store_text.EVENT_COLUMNS)
+    for text_id, text in found:
+        rows = conn.execute(
+            f"SELECT id, {names} FROM event WHERE text_id = ?", (text_id,)
+        ).fetchall()
+        count += len(rows)
+        sources.update(row[1] for row in rows)
+        if not apply:
+            continue
+        new = replace_forms(text, forms)
+        for row in rows:
+            event = dict(zip(store_text.EVENT_COLUMNS, row[1:], strict=True))
+            conn.execute("DELETE FROM event WHERE id = ?", (row[0],))
+            store_text.add_event(conn, event, new, row[0])
+    return len(found), count, sources
+
+
+def _original_spans(
+    conn: sqlite3.Connection, key: str, body: bytes, forms: Forms
+) -> dict[str, list[scrub_spans.Span]]:
+    """Return the new spans of a line, in the coordinates of the original.
+
+    Args:
+        conn: Any connection to the store.
+        key: The key of the archived body.
+        body: The archived body.
+        forms: The forms of the text to scrub.
+
+    Returns:
+        New spans by the hash of the original line.
+    """
+    new = scrub_spans.find(scrub_spans.decode(body), forms)
+    earlier: dict[str, list[scrub_spans.Span]] = {}
+    for subject, start, end in conn.execute(
+        "SELECT subject, span_start, span_end FROM scrub_record"
+        " WHERE kind = 'line' AND digest = ?",
+        (key,),
+    ):
+        earlier.setdefault(subject, []).append((start, end))
+    if not earlier:
+        return {classify.record_hash(body): new}
+    return {
+        subject: [
+            (
+                scrub_spans.to_original(start, spans),
+                scrub_spans.to_original(end, spans),
+            )
+            for start, end in new
+        ]
+        for subject, spans in earlier.items()
+    }
+
+
+def _record(
+    conn: sqlite3.Connection,
+    kind: str,
+    subject: str,
+    span: scrub_spans.Span,
+    text: str,
+    digest: str | None = None,
+) -> None:
+    """Insert one scrub record unless the same span is there."""
+    if conn.execute(
+        "SELECT 1 FROM scrub_record WHERE kind = ? AND subject = ?"
+        " AND span_start = ? AND span_end = ?",
+        (kind, subject, *span),
+    ).fetchone():
+        return
+    conn.execute(
+        "INSERT INTO scrub_record(kind, subject, span_start, span_end,"
+        " digest, text_sha256, created_at) VALUES (?,?,?,?,?,?,?)",
+        (
+            kind,
+            subject,
+            *span,
+            digest,
+            scrub_spans.sha256_text(text),
+            time.time(),
+        ),
+    )
+
+
+def _store_line(
+    conn: sqlite3.Connection, ident: int, body: bytes, new: bytes
+) -> str:
+    """Give an archived line its scrubbed body and return the new key."""
+    key = store_text.line_key(new)
+    same = conn.execute(
+        "SELECT id FROM raw_line WHERE key = ?", (key,)
+    ).fetchone()
+    if same is None:
+        conn.execute(
+            "UPDATE raw_line SET key = ?, body = ? WHERE id = ?",
+            (key, zlib.compress(new), ident),
+        )
+        return key
+    conn.execute(
+        "UPDATE source_line SET raw_id = ? WHERE raw_id = ?",
+        (same[0], ident),
+    )
+    conn.execute("DELETE FROM raw_line WHERE id = ?", (ident,))
+    return key
+
+
+def raw_lines(
+    conn: sqlite3.Connection,
+    forms: Forms,
+    text: str,
+    apply: bool,
+) -> tuple[int, set[int]]:
+    """Count and change the archived lines that hold a form.
+
+    Args:
+        conn: Writer connection inside the caller's transaction.
+        forms: The forms of the text to scrub.
+        text: The text to scrub, for the hash in each scrub record.
+        apply: True changes the store.
+
+    Returns:
+        The number of lines and the ids of their raw line rows.
+    """
+    rows = conn.execute("SELECT id, key, body FROM raw_line").fetchall()
+    found: set[int] = set()
+    for ident, key, packed in rows:
+        body = zlib.decompress(packed)
+        decoded = scrub_spans.decode(body)
+        spans = scrub_spans.find(decoded, forms)
+        if not spans:
+            continue
+        found.add(ident)
+        if not apply:
+            continue
+        by_subject = _original_spans(conn, key, body, forms)
+        new_key = _store_line(
+            conn, ident, body, scrub_spans.apply_bytes(body, spans)
+        )
+        for subject, originals in by_subject.items():
+            for span in originals:
+                _record(conn, scrub_spans.LINE, subject, span, text, new_key)
+            conn.execute(
+                "UPDATE scrub_record SET digest = ? WHERE kind = 'line'"
+                " AND subject = ?",
+                (new_key, subject),
+            )
+    return len(found), found
+
+
+def places(
+    conn: sqlite3.Connection,
+    sources: set[int],
+    raw_ids: set[int],
+    roots: dict[str, Path],
+) -> list[Place]:
+    """Return the transcript of each source that holds the text.
+
+    Args:
+        conn: Any connection to the store.
+        sources: Sources with an event that holds the text.
+        raw_ids: Archived lines that hold the text.
+        roots: The provider roots.
+
+    Returns:
+        A provider, root, path, session id and file for each source.
+    """
+    ids = set(sources)
+    for raw_id in raw_ids:
+        ids.update(
+            row[0]
+            for row in conn.execute(
+                "SELECT source_id FROM source_line WHERE raw_id = ?",
+                (raw_id,),
+            )
+        )
+    found: list[Place] = []
+    for ident in sorted(ids):
+        row = conn.execute(
+            "SELECT provider, root, path, session_root FROM source"
+            " WHERE id = ?",
+            (ident,),
+        ).fetchone()
+        if row is None:
+            continue
+        provider, root, path, session = row
+        if root == "cursor-imports":
+            file = Path(path.rsplit("#", 1)[0])
+        elif root in roots:
+            file = roots[root] / path
+        else:
+            continue
+        found.append((provider, root, path, session, file))
+    return found
+
+
+def _previews(value: object) -> Iterator[str]:
+    """Yield each preview text of a decoded transcript record."""
+    if isinstance(value, str):
+        if value.lstrip().startswith(ingest_saved.PREVIEW):
+            yield value
+    elif isinstance(value, list):
+        for part in value:
+            yield from _previews(part)
+    elif isinstance(value, dict):
+        for part in value.values():
+            yield from _previews(part)
+
+
+def saved_files(
+    conn: sqlite3.Connection, found: list[Place]
+) -> dict[Path, tuple[str, bytes]]:
+    """Read each saved tool output file that a transcript line names.
+
+    Args:
+        conn: Any connection to the store.
+        found: The transcripts to look at.
+
+    Returns:
+        The text and the bytes of each readable saved file.
+    """
+    files: dict[Path, tuple[str, bytes]] = {}
+    for provider, _, path, session, transcript in found:
+        if provider != "claude":
+            continue
+        rows = conn.execute(
+            "SELECT r.body FROM source s"
+            " JOIN source_line l ON l.source_id = s.id"
+            " JOIN raw_line r ON r.id = l.raw_id"
+            " WHERE s.provider = ? AND s.path = ?",
+            (provider, path),
+        )
+        for (packed,) in rows:
+            try:
+                record = json.loads(zlib.decompress(packed))
+            except ValueError:
+                continue
+            for text in _previews(record):
+                saved = ingest_saved.saved_path(
+                    provider, transcript, session, text, _call_id(record)
+                )
+                data = saved and ingest_saved.read_file(saved, transcript)
+                if saved is not None and data:
+                    files[saved] = data
+    return files
+
+
+def _call_id(record: object) -> str | None:
+    """Return the id of the call that a tool result answers."""
+    if isinstance(record, dict):
+        for part in record.get("message", {}).get("content", []):
+            if isinstance(part, dict) and part.get("type") == "tool_result":
+                return part.get("tool_use_id")
+    return None
+
+
+def files(
+    conn: sqlite3.Connection,
+    saved: dict[Path, tuple[str, bytes]],
+    forms: Forms,
+    text: str,
+    apply: bool,
+) -> list[str]:
+    """Find the saved files that hold a form and record their spans.
+
+    Args:
+        conn: Writer connection inside the caller's transaction.
+        saved: The saved files, with text and bytes.
+        forms: The forms of the text to scrub.
+        text: The text to scrub, for the hash in each scrub record.
+        apply: True makes the scrub records.
+
+    Returns:
+        The paths of the files that hold the text.
+    """
+    held: list[str] = []
+    for path, (decoded, data) in saved.items():
+        spans = scrub_spans.find(decoded, forms)
+        if not spans:
+            continue
+        held.append(str(path))
+        if apply:
+            subject = hashlib.sha256(data).hexdigest()
+            for span in spans:
+                _record(conn, scrub_spans.FILE, subject, span, text)
+    return sorted(held)

@@ -83,9 +83,7 @@ def read_file(path: Path, transcript: Path) -> tuple[str, bytes] | None:
     return data.decode("utf-8", "replace"), data
 
 
-def read_saved(
-    w: Work, ev: EventRec, scrubs: scrub_spans.Spans
-) -> str | None:
+def read_saved(w: Work, ev: EventRec, scrubs: scrub_spans.Spans) -> str | None:
     """Read the whole text of the saved file of a preview event.
 
     Args:

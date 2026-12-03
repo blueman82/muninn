@@ -31,6 +31,7 @@ BASE_TABLES = (
     "usage",
     "source_issue",
     "tombstone",
+    "scrub_record",
 )
 # Stores before schema 3 keep each event with its own text.
 _OLD_BASE_TABLES = (
@@ -63,13 +64,9 @@ GOVERNED_TABLES = (
 )
 # The marked current format keeps an exact DDL identity.
 _SHAPES = {
-    # A fresh store, and stores migrated from each schema-2 layout.
-    3: frozenset(
-        {
-            "3990c73adde8a61a8d41d38bdceb5ba2166ccb44247bbf40b55ccb86174cc15b",
-            "5f04a16db8f9a795f4614b1fba15a87b3b02a0dbdba9f910fd9bf532f55aad97",
-            "61a3e4b9c6bcc7d8a3326237d0844d6e23757c874a810b183784a485017521b8",
-        }
+    # A fresh store, and stores migrated from an older layout.
+    4: frozenset(
+        {"d61cabea7dbfe5561140b0bf7d37a897ec79ea6f2cc94b0dba17996e7e5b5a07"}
     ),
     2: store_migrate.V2_SHAPES,
     1: frozenset(

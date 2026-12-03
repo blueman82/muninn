@@ -235,7 +235,19 @@ def stage_candidate(
     return candidate_view(conn, candidate.id)
 
 
-def _candidate(row: sqlite3.Row) -> Candidate | None:
+def _digest_ok(conn: sqlite3.Connection, candidate: Candidate) -> bool:
+    """Tell whether the payload digest is its own or a scrub record's."""
+    digest = candidate_digest(candidate.model_dump(mode="json"))
+    return digest == candidate.digest or bool(
+        conn.execute(
+            "SELECT 1 FROM scrub_record WHERE kind='candidate' "
+            "AND subject=? AND digest=?",
+            (candidate.id, digest),
+        ).fetchone()
+    )
+
+
+def _candidate(conn: sqlite3.Connection, row: sqlite3.Row) -> Candidate | None:
     """Reject malformed or mismatched durable fields before any display."""
     if row["payload_json"] is None:
         if row["state"] != "erased":
@@ -246,8 +258,7 @@ def _candidate(row: sqlite3.Row) -> Candidate | None:
         if (
             candidate.id != row["id"]
             or candidate.digest != row["digest"]
-            or candidate_digest(candidate.model_dump(mode="json"))
-            != candidate.digest
+            or not _digest_ok(conn, candidate)
             or candidate.normalization_version != row["normalization_version"]
             or candidate.enrichment_version != row["enrichment_version"]
             or (
@@ -274,7 +285,7 @@ def candidate_view(
         ).fetchone()
         if row is None:
             raise ValueError("decision_unknown")
-        candidate = _candidate(row)
+        candidate = _candidate(conn, row)
         receipt = (
             stored_receipt(conn, row["application_request_id"])
             if row["application_request_id"]

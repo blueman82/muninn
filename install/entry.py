@@ -94,6 +94,7 @@ def _run(ctx: Ctx, args: argparse.Namespace) -> int:
     try:
         ctx.cursor_hooks = installer.choose_cursor_hooks(ctx)
         ctx.recall_mode = installer.choose_recall_mode(ctx)
+        ctx.tool_output = installer.choose_tool_output(ctx)
         installer.install(ctx, args.repo.resolve(), args.sha)
     except (StepFailedError, ce.RefusedError, ce.RacedError, OSError) as exc:
         return fail(str(exc))
