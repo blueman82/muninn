@@ -667,6 +667,22 @@ Their log lines have `learning`.
 A denied log write lowers the other `ai_commands` counts, and it can raise `sessions_without_lookups`.
 An example is the Codex sandbox.
 
+`stats` always reports `start_ratings`, the ratings that AI sessions give to their start memories.
+A rating is a line `Memory K_<id>: useful`, `noise` or `uncertain` in a reply of the session that got the start block.
+It has `sessions_limit`, `sessions_read`, `sessions_unresolved`, `by_provider` and `by_memory`.
+`sessions_limit` is 50, because the count reads the 50 sessions with the newest start blocks.
+`sessions_read` is the number of sessions that the count read.
+
+`by_provider` has one entry for each provider, and `by_memory` has one entry for each memory ID.
+Each entry has the four counts `useful`, `noise`, `uncertain` and `unassessed`.
+A count is a number of start-block items, and one item is one memory ID in one session.
+`unassessed` means that no reply of the session has a rating line for the item.
+`sessions_unresolved` counts the read sessions with no single matching indexed session.
+Each item of such a session counts as `unassessed`.
+
+`start_ratings` has counts and memory IDs only.
+It has no reply text, no reason text and no session name.
+
 `stats` always reports `retrieval_outcomes` from the same call-log window.
 It has `window_lines`.
 `search` has `calls`, `zero`, `outside`, and `noterms`.
