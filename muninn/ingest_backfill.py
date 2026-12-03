@@ -62,9 +62,9 @@ def _replays_erased(conn: sqlite3.Connection, w: Work) -> bool:
 def backfill(conn: sqlite3.Connection, w: Work, row: sqlite3.Row) -> None:
     """Archive the old lines of one source, then clear its backfill mark.
 
-    A line with a line tombstone or a secret is not archived. A line with
-    events is archived only when its hash equals the hash of its events.
-    A line with no events is trusted only when no erase can have dropped
+    The archive skips a line with a line tombstone or a secret. It keeps a
+    line with events only when its hash equals the hash of its events.
+    It trusts a line with no events only when no erase can have dropped
     its events.
 
     Args:

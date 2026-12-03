@@ -167,7 +167,7 @@ def collect_match(
         conn: Read connection.
         target: Plan to fill.
         match: Literal text to find (no wildcards: ``instr`` is exact).
-            The archived raw lines are searched too.
+            The search also covers the archived raw lines.
     """
     hits = conn.execute(
         "SELECT DISTINCT source_id, line FROM event WHERE instr(text, ?) > 0",

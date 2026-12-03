@@ -115,7 +115,7 @@ def migrate(conn: sqlite3.Connection) -> None:
         " WHERE status = 'active' AND root != 'cursor-imports'"
         " AND cursor_line > 0"
     )
-    # The marker CHECK names the version, so the table is made again.
+    # The marker CHECK names the version, so make the table again.
     conn.execute("DROP TABLE store_meta")
     execute_script(conn, STORE_META_SQL)
     conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")

@@ -186,7 +186,7 @@ def initialize_store(conn: sqlite3.Connection) -> None:
 
 
 def connect_rw(path: Path, fullfsync: bool = True) -> sqlite3.Connection:
-    """Open the marked store for writing, initializing only an empty file.
+    """Open the store for writing: make an empty file, migrate schema 2.
 
     Autocommit connection (callers issue BEGIN IMMEDIATE); rows are
     sqlite3.Row.
@@ -202,6 +202,7 @@ def connect_rw(path: Path, fullfsync: bool = True) -> sqlite3.Connection:
     Raises:
         StoreUnavailableError: If the journal mode is not 'delete' or the
             file holds another schema version.
+        TombstoneKeyError: If a migration needs a missing or damaged key.
     """
     if sqlite3.sqlite_version_info < (3, 46, 1):
         raise StoreUnavailableError("SQLite 3.46.1 or newer is required")

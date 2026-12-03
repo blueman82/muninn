@@ -1,7 +1,7 @@
 """Keep each distinct event text and each distinct raw line one time.
 
 A key is an HMAC-SHA256 with ``tombstone.key``, never a plain hash, so a
-short erased text cannot be found again from its key. A label in the HMAC
+nobody can find a short erased text again from its key. A label in the HMAC
 input keeps text keys, raw line keys and ``ev2:`` content tags apart.
 """
 
@@ -124,7 +124,7 @@ def has_secret(body: bytes) -> bool:
         body: The line bytes.
 
     Returns:
-        True when the line must not be archived.
+        True when the archive must not keep the line.
     """
     return redaction.redact(body.decode("utf-8", "replace"))[1]
 
@@ -170,7 +170,7 @@ def archived(
         line: The 1-based line number.
 
     Returns:
-        The line bytes without CR or LF, or None when none are archived.
+        The line bytes without CR or LF, or None when the archive has none.
     """
     row = conn.execute(
         "SELECT r.body FROM source_line l JOIN raw_line r ON r.id = l.raw_id"

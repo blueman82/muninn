@@ -79,7 +79,7 @@ CREATE INDEX tombstone_session ON tombstone(provider, session_root);
 CREATE INDEX tombstone_thread ON tombstone(provider, thread_id);
 """
 
-# Each distinct event text and raw line is kept once. A key is a keyed
+# The store keeps each distinct event text and raw line once. A key is a keyed
 # HMAC, so nobody can find a short erased text again from its key.
 TEXT_TABLES_SQL = r"""
 CREATE TABLE event_text (id INTEGER PRIMARY KEY,

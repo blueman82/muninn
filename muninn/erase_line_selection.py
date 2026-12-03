@@ -42,7 +42,7 @@ def add_line(
     target.lines.add((source["id"], line))
     target.touched[source["id"]] = source
     target.events += [r[0] for r in rows]
-    # A line with no events is found only through its archived copy.
+    # Only its archived copy can find a line with no events.
     digest = (
         rows[0][1]
         if rows

@@ -114,7 +114,7 @@ def _prepare(
                 tombstone_key.load_key(home, create=False)
             sources = source.execute("SELECT 1 FROM source").fetchone()
         fingerprint.verify(home, before)
-        # Ingest into the copy keys each text, so a missing key is made now.
+        # Ingest into the copy keys each text, so make a missing key now.
         # A home with no source and no transcript needs no key.
         if sources or next(ingest_plan.discover(roots), None):
             tombstone_key.load_key(home)

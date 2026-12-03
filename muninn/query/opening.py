@@ -213,10 +213,10 @@ def open_event(
     The text is served in pages of at most OPEN_BYTES of UTF-8 from a
     character offset; ``next_offset`` continues it. ``hash_ok`` re-reads the
     line at byte_offset under ``roots`` while the source is active (None
-    when it cannot be checked). ``raw`` adds the archived line, else that
-    verified line, as ``raw``, unless the event is redacted
-    (``raw_redacted``), the line is over RAW_LIMIT (error
-    ``line_too_large``) or cannot be verified.
+    when it cannot be checked). ``raw`` adds the archived line as ``raw``.
+    With no archived line, it adds that verified line. It adds no line for
+    a redacted event (``raw_redacted``). A line over RAW_LIMIT gives the
+    error ``line_too_large``. A line that nobody can verify gives no line.
 
     Args:
         conn: Read-only store connection.

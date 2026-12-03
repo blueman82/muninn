@@ -156,7 +156,8 @@ def still_stored(conn: sqlite3.Connection, needle: bytes) -> bool:
 def archive_residue(conn: sqlite3.Connection, needles: list[bytes]) -> int:
     """Count the archived raw lines that still hold a needle.
 
-    The archive is compressed, so a scan of the file bytes cannot see it.
+    The archive holds compressed lines, so a scan of the file bytes cannot
+    see them.
 
     Args:
         conn: Connection used to read the archive.
