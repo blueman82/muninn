@@ -333,10 +333,10 @@ def check_tombstones(
         "WITH RECURSIVE family(thread,parent,known) AS (SELECT "
         "thread_id,forked_from_id,id FROM source WHERE id=? UNION SELECT "
         "f.parent,s.forked_from_id,s.id FROM family f LEFT JOIN source s "
-        "ON s.thread_id=f.parent AND s.provider=? "
+        "ON s.thread_id=f.parent AND s.provider=? AND s.origin=? "
         "WHERE f.parent IS NOT NULL) SELECT thread,known FROM family "
         "LIMIT 129",
-        (source["id"], locator.source.provider),
+        (source["id"], locator.source.provider, source["origin"]),
     ).fetchall()
     if len(family) > 128:
         raise ValueError("evidence_limit")
@@ -345,13 +345,14 @@ def check_tombstones(
             "SELECT 1 FROM tombstone WHERE provider=? AND ((level='session' "
             "AND session_root=?) OR (level='thread' AND thread_id=?) OR "
             "(level='line' AND thread_id=? AND (line_sha256=? OR line=0))) "
-            "LIMIT 1",
+            "AND origin=? LIMIT 1",
             (
                 locator.source.provider,
                 source["session_root"],
                 row[0],
                 row[0],
                 locator.line_sha256,
+                source["origin"],
             ),
         ).fetchone()
         # Content erasure may have removed the only materialized role/context

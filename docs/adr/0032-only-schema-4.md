@@ -24,3 +24,7 @@ By 4 December 2026 the owner has two stores. The store on this computer uses sch
 - ADR 0011 still holds for the snapshot archives that exist. No upgrade moves a schema now, so no new snapshot is made.
 - ADR 0028 no longer has a migration from schema 2. Its schema 4 layout stays the same.
 - The schema 4 SQL text and the layout fingerprint do not change.
+
+## Changed by ADR 0033
+
+ADR 0033 changes D2 and D5. A reader or writer now upgrades a schema 4 store to schema 5, and the upgrade first writes a copy.

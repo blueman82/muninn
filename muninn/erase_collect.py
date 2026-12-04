@@ -21,6 +21,7 @@ from muninn.erase_line_selection import (
 )
 from muninn.erase_target import Target
 from muninn.knowledge_erase import support_closure
+from muninn.origin import join, split
 from muninn.tombstone_intent import IntentRow, TombstoneRow, event_tag
 from muninn.tombstone_rows import tombstone_row
 
@@ -30,13 +31,16 @@ def _marks(count: int) -> str:
     return ",".join("?" * count)
 
 
-def _session_providers(conn: sqlite3.Connection, session: str) -> list[str]:
+def _session_providers(
+    conn: sqlite3.Connection, session: str, origin: str
+) -> list[str]:
     """Providers that hold the session, or all of them if none do."""
     found: list[str] = [
         r[0]
         for r in conn.execute(
-            "SELECT DISTINCT provider FROM source WHERE session_root = ?",
-            (session,),
+            "SELECT DISTINCT provider FROM source WHERE session_root = ?"
+            " AND origin = ?",
+            (session, origin),
         )
     ]
     return found or list(PROVIDERS)
@@ -51,16 +55,17 @@ def _next_frontier(
     found: set[tuple[str, str]] = set()
     for provider, root in frontier:
         rows = conn.execute(
-            "SELECT * FROM source WHERE provider = ? AND session_root = ?",
-            (provider, root),
+            "SELECT * FROM source WHERE provider = ? AND session_root = ?"
+            " AND origin = ?",
+            (provider, root, target.origin),
         ).fetchall()
         threads = {root} | {r["thread_id"] for r in rows}
         target.sources.update((r["id"], r) for r in rows)
         forks = conn.execute(
             "SELECT DISTINCT provider, session_root FROM source"
-            " WHERE provider = ? AND forked_from_id IN"
+            " WHERE provider = ? AND origin = ? AND forked_from_id IN"
             f" ({_marks(len(threads))})",
-            (provider, *threads),
+            (provider, target.origin, *threads),
         )
         found |= {(f[0], f[1]) for f in forks} - target.sessions
     return found
@@ -77,15 +82,20 @@ def collect_session(
     Args:
         conn: Read connection.
         target: Plan to fill.
-        session: Session root id.
+        session: Session root id; an ``@ORIGIN`` end names imported data.
     """
-    frontier = {(p, session) for p in _session_providers(conn, session)}
+    session, target.origin = split(session)
+    frontier = {
+        (p, session) for p in _session_providers(conn, session, target.origin)
+    }
     while frontier:  # terminates: next_frontier excludes known sessions
         target.sessions |= frontier
         frontier = _next_frontier(conn, target, frontier)
     target.touched.update(target.sources)
     target.tombstones = [
-        tombstone_row(provider, "session", session_root=root)
+        tombstone_row(
+            provider, "session", session_root=root, origin=target.origin
+        )
         for provider, root in sorted(target.sessions)
     ]
     for source_id in target.sources:
@@ -106,16 +116,18 @@ def collect_event(conn: sqlite3.Connection, target: Target, ref: str) -> None:
         conn: Read connection.
         target: Plan to fill.
         ref: ``provider:thread:line.part``; the thread may be a prefix.
+            An ``@ORIGIN`` end names imported data, no end names local data.
 
     Raises:
         LookupError: If the ref matches no thread, several threads, or no
             event.
     """
-    provider, thread, line, part = query.parse_ref(ref)
+    base, target.origin = split(ref)
+    provider, thread, line, part = query.parse_ref(base)
     sources = conn.execute(
         "SELECT * FROM source WHERE provider = ? AND substr(thread_id, 1, ?)"
-        " = ?",
-        (provider, len(thread), thread),
+        " = ? AND origin = ?",
+        (provider, len(thread), thread, target.origin),
     ).fetchall()
     if len(sources) != 1:
         raise LookupError(f"{len(sources)} threads match the ref")
@@ -262,15 +274,18 @@ def content_tombstones(
             thread_id=thread,
             line=0,
             line_sha256=event_tag(role, text),
+            origin=origin,
         )
-        for provider, thread, role, text in target.content
+        for provider, thread, role, text, origin in target.content
     ]
 
 
 def collect_knowledge(conn: sqlite3.Connection, target: Target) -> None:
     """Extend transcript selection to every governed support association."""
     plan = target.review
+    # Stub review rows of an imported origin carry the origin in their ids.
     for provider, root in target.sessions:
+        root = join(root, target.origin)
         plan.evidence.update(
             r[0]
             for r in conn.execute(
@@ -307,6 +322,7 @@ def collect_knowledge(conn: sqlite3.Connection, target: Target) -> None:
         _decision_lines(conn, target, plan)
         for source_id, line in tuple(target.lines):
             source = target.touched[source_id]
+            thread = join(source["thread_id"], source["origin"])
             plan.evidence.update(
                 r[0]
                 for r in conn.execute(
@@ -316,7 +332,7 @@ def collect_knowledge(conn: sqlite3.Connection, target: Target) -> None:
                     "event WHERE source_id=? AND line=?))",
                     (
                         source["provider"],
-                        source["thread_id"],
+                        thread,
                         line,
                         source_id,
                         line,
@@ -329,7 +345,7 @@ def collect_knowledge(conn: sqlite3.Connection, target: Target) -> None:
                     "SELECT id FROM review_request WHERE provider=? AND "
                     "thread_id=? "
                     "AND from_line<=? AND through_line>=?",
-                    (source["provider"], source["thread_id"], line, line),
+                    (source["provider"], thread, line, line),
                 )
             )
         _evidence_lines(conn, target, plan.evidence - seen)

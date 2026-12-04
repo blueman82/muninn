@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from muninn import origin as oid
 from muninn.ingest_lines import read_line
 from muninn.platform_io import open_regular
 from muninn.query.answers import (
@@ -29,14 +30,27 @@ CONTEXT_MAX = 20
 
 _EVENT_SQL = (
     "SELECT e.*, s.provider, s.thread_id, s.session_root, s.thread_class,"
-    " s.root, s.path, s.status, sc.label FROM event e"
-    " JOIN source s ON s.id = e.source_id JOIN scope sc ON sc.id = e.scope_id"
+    " s.root, s.path, s.status, sc.label, s.origin,"
+    " COALESCE(o.label, s.origin) AS origin_label FROM event e"
+    " JOIN source s ON s.id = e.source_id"
+    " LEFT JOIN origin o ON o.id = s.origin"
+    " JOIN scope sc ON sc.id = e.scope_id"
     " WHERE "
 )
 
 
 def _by_ref(conn: sqlite3.Connection, text: str) -> list[sqlite3.Row] | None:
-    """Look an event up by REF; None when the text is not a REF."""
+    """Look an event up by REF; None when the text is not a REF.
+
+    Args:
+        conn: Read-only store connection.
+        text: A REF. An ``@ORIGIN`` end names imported data; with no end only
+            local data matches.
+
+    Returns:
+        The matching rows (at most 2), or None when the text is not a REF.
+    """
+    text, origin = oid.split(text.strip())
     try:
         provider, thread, line, part = parse_ref(text)
     except ValueError:
@@ -49,9 +63,9 @@ def _by_ref(conn: sqlite3.Connection, text: str) -> list[sqlite3.Row] | None:
         ("substr(s.thread_id, 1, ?) = ?", (len(thread), thread)),
     ):
         rows = conn.execute(
-            _EVENT_SQL + f"s.provider = ? AND {match} AND e.line = ?"
-            " AND e.part = ? LIMIT 2",
-            (provider, *args, line, part),
+            _EVENT_SQL + f"s.provider = ? AND s.origin = ? AND {match}"
+            " AND e.line = ? AND e.part = ? LIMIT 2",
+            (provider, origin, *args, line, part),
         ).fetchall()
         if rows:
             break
@@ -152,7 +166,7 @@ def _provenance(row: sqlite3.Row) -> dict[str, Any]:
     provenance: dict[str, Any] = {
         "provider": row["provider"],
         "thread": row["thread_id"],
-        "session": row["session_root"],
+        "session": oid.join(row["session_root"], row["origin"]),
         "ts": row["ts"],
         "role": row["role"],
         "kind": row["kind"],
@@ -235,6 +249,8 @@ def open_event(
         "preview_notice": PREVIEW_NOTICE,
         "id": row["id"],
         "ref": event_ref(row),
+        "origin": row["origin"],
+        "origin_label": row["origin_label"],
         "provenance": _provenance(row),
         "answer_citable": answer_citable(row),
         "flagged": bool(row["flags"] & 1),

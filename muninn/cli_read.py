@@ -64,6 +64,7 @@ def search(a: Namespace, env: Env, home: Path, record: Record) -> Result:
             scope=a.scope,
             include_subagents=a.include_subagents,
             current_session=a.current_session,
+            origin=a.origin,
             status=status,
         )
 

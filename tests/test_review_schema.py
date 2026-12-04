@@ -10,6 +10,7 @@ from muninn import store
 from tests.store_support import StoreCase
 
 # Frozen transcript column shapes guard data copied during the cutover.
+# A later schema may add columns only after these.
 TRANSCRIPT_SHAPES = {
     "scope": [
         (0, "id", "INTEGER", 0, None, 1),
@@ -148,17 +149,20 @@ class ReviewSchemaTests(StoreCase):
 
     def test_marker_and_user_version_required(self) -> None:
         conn = self.rw()
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 4)
+        current = store.SCHEMA_VERSION
+        self.assertEqual(
+            conn.execute("PRAGMA user_version").fetchone()[0], current
+        )
         self.assertEqual(
             tuple(conn.execute("SELECT * FROM store_meta").fetchone()),
-            (1, "muninn-knowledge", 4),
+            (1, "muninn-knowledge", current),
         )
         self.assertEqual(
             tuple(conn.execute("SELECT * FROM review_control").fetchone()),
             (1, 0, 0, None, None, None),
         )
         store.assert_store_format(conn)
-        conn.execute("PRAGMA user_version=5")
+        conn.execute(f"PRAGMA user_version={current + 1}")
         for opener in (store.connect_ro, store.connect_rw):
             with (
                 self.assertRaisesRegex(
@@ -167,7 +171,7 @@ class ReviewSchemaTests(StoreCase):
                 contextlib.closing(opener(self.db)),
             ):
                 pass
-        conn.execute("PRAGMA user_version=4")
+        conn.execute(f"PRAGMA user_version={current}")
         conn.execute("DELETE FROM store_meta")
         for opener in (store.connect_ro, store.connect_rw):
             with (
@@ -239,7 +243,7 @@ class ReviewSchemaTests(StoreCase):
                     tuple(row)
                     for row in conn.execute(f"PRAGMA table_info({table})")
                 ]
-                self.assertEqual(actual, expected)
+                self.assertEqual(actual[: len(expected)], expected)
 
     def test_request_policy_snapshot_is_immutable(self) -> None:
         self.request()

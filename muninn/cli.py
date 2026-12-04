@@ -30,6 +30,7 @@ from muninn import (
     cli_learn,
     cli_maint,
     cli_move,
+    cli_origins,
     cli_read,
     cli_rebuild,
     cli_serve,
@@ -73,6 +74,7 @@ _HANDLERS: dict[str, Handler] = {
     "rebuild": cli_rebuild.rebuild,
     "know": cli_know.know,
     "learn": cli_learn.learn,
+    "origins": cli_origins.origins,
 }
 
 

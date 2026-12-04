@@ -36,3 +36,4 @@ Each `exception` or deferred decision has an explicit status.
 | [0030](0030-keep-everything-no-redaction-and-scrub.md) | Keep all text, no redaction, no cut. Add `tool_output`, `reasoning` and `muninn scrub`. Accepted 2026-12-03. It changes ADR 0028 and ADR 0029. |
 | [0031](0031-portable-store-bundle.md) | Move the store with `muninn export` and `muninn import` through one bundle folder. Accepted 2026-12-04. |
 | [0032](0032-only-schema-4.md) | Remove the schema 2 and schema 3 migration. The code knows only schema 4. Accepted 2026-12-04. It changes ADR 0011 and ADR 0028. |
+| [0033](0033-merge-origins-schema-5.md) | Merge the store of a different person with `import --merge`. Schema 5 adds the origin. Accepted 2026-12-04. It changes ADR 0031 and ADR 0032. |

@@ -105,6 +105,8 @@ class SearchCoreTests(QueryCase):
                 "snippet": "the «zebra» crossed",
                 "answer_citable": False,
                 "repeats": 0,
+                "origin": "local",
+                "origin_label": "local",
             },
         )
 

@@ -31,7 +31,11 @@ BASE_TABLES = (
     "source_issue",
     "tombstone",
     "scrub_record",
+    "origin",
 )
+# The new store starts with its own row for the local origin; the copy
+# replaces it with the rows of the old store, which keeps its store id.
+_BOOTSTRAPPED = ("store_meta", "review_control", "origin")
 # Stores before schema 3 keep each event with its own text.
 _OLD_BASE_TABLES = (
     "scope",
@@ -66,6 +70,9 @@ _SHAPES = {
     # A fresh store, and stores that an earlier release moved to schema 4.
     4: frozenset(
         {"d61cabea7dbfe5561140b0bf7d37a897ec79ea6f2cc94b0dba17996e7e5b5a07"}
+    ),
+    5: frozenset(
+        {"ff073c6748bd90ee39c708fe445b003c0d958d68bec621e1727d474a280e7bcb"}
     ),
     1: frozenset(
         {
@@ -201,7 +208,7 @@ def _empty(conn: sqlite3.Connection) -> None:
         else ()
     )
     for table in BASE_TABLES + GOVERNED_TABLES + optional:
-        if table in ("store_meta", "review_control"):
+        if table in _BOOTSTRAPPED:
             continue
         if conn.execute(f'SELECT 1 FROM "{table}" LIMIT 1').fetchone():
             raise ValueError("cutover_target_not_empty")
@@ -226,10 +233,11 @@ def _copy(
             continue
         columns = _columns(source, table)
         projected = source_version == 1 and table == "review_request"
-        if columns != _columns(target, table) and not (
-            projected
-            and _columns(target, table)
-            == columns + ',"candidate_id","decision_revision"'
+        wanted = _columns(target, table)
+        # An older store has no origin column; its rows get the default.
+        if wanted != columns and wanted not in (
+            columns + ',"origin"',
+            columns + ',"candidate_id","decision_revision"' * projected,
         ):
             raise ValueError("cutover_source_mismatch")
         if source_version != store.SCHEMA_VERSION and table == "store_meta":
@@ -241,7 +249,7 @@ def _copy(
                 raise ValueError("cutover_checksum_mismatch")
             result[table] = 1
             continue
-        if table in ("store_meta", "review_control"):
+        if table in _BOOTSTRAPPED:
             target.execute(f'DELETE FROM "{table}"')
         marks = ",".join("?" for _ in columns.split(","))
         waiting = source_version >= 2 and table == "review_request"

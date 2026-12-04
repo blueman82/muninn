@@ -1,4 +1,4 @@
-"""Compose preserved transcript DDL and the marked knowledge schema."""
+"""Compose the schema 4 DDL and the schema 5 upgrade script."""
 
 from __future__ import annotations
 
@@ -7,7 +7,9 @@ import sqlite3
 from muninn.store_decision_schema import DECISION_SQL, DECISION_V4_SQL
 from muninn.store_knowledge_schema import KNOWLEDGE_SQL, STORE_META_SQL
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
+# The schema that the upgrade starts from.
+PRIOR_VERSION = 4
 
 SCOPE_SQL = r"""
 CREATE TABLE scope (id INTEGER PRIMARY KEY,
@@ -171,7 +173,7 @@ CREATE TABLE scrub_record (id INTEGER PRIMARY KEY,
 CREATE INDEX scrub_record_subject ON scrub_record(kind, subject);
 """
 
-SCHEMA_SQL = (
+SCHEMA_V4_SQL = (
     SCOPE_SQL
     + _SOURCES_SQL
     + TEXT_TABLES_SQL
@@ -202,3 +204,66 @@ def execute_script(conn: sqlite3.Connection, sql: str) -> None:
         if sqlite3.complete_statement(statement):
             conn.execute(statement)
             statement = ""
+
+
+# Schema 5 adds the origin of each item. The columns come after the schema 4
+# columns, and each has the default ``local``. The ``source`` table is built
+# again because its two unique keys now start with the origin.
+UPGRADE_V5_SQL = r"""
+CREATE TABLE source_v5 (id INTEGER PRIMARY KEY,
+  provider TEXT NOT NULL CHECK (provider IN ('codex','claude','cursor')),
+  thread_id TEXT NOT NULL,
+  session_root TEXT NOT NULL,
+  parent_thread_id TEXT, forked_from_id TEXT,
+  thread_class TEXT NOT NULL
+    CHECK (thread_class IN ('primary','subagent','reviewer','other')),
+  class_reason TEXT NOT NULL,
+  replay_mode TEXT NOT NULL CHECK (replay_mode IN
+    ('none','ordinal','history_base','content_prefix','unverified')),
+  replay_before INTEGER,
+  root TEXT NOT NULL
+    CHECK (root IN ('codex-sessions','codex-archived','claude-projects',
+                    'cursor-imports')),
+  path TEXT NOT NULL,
+  first_line_sha256 TEXT NOT NULL, ino INTEGER NOT NULL,
+  size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL,
+  cursor_bytes INTEGER NOT NULL DEFAULT 0,
+  cursor_line INTEGER NOT NULL DEFAULT 0,
+  anchor_offset INTEGER, anchor_sha256 TEXT,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','missing')),
+  skipped_lines INTEGER NOT NULL DEFAULT 0,
+  classifier_version INTEGER NOT NULL,
+  first_seen REAL NOT NULL, last_seen REAL NOT NULL,
+  parse_state TEXT,
+  origin TEXT NOT NULL DEFAULT 'local',
+  UNIQUE (origin, provider, thread_id), UNIQUE (origin, root, path));
+INSERT INTO source_v5 (id, provider, thread_id, session_root,
+  parent_thread_id, forked_from_id, thread_class, class_reason, replay_mode,
+  replay_before, root, path, first_line_sha256, ino, size, mtime_ns,
+  cursor_bytes, cursor_line, anchor_offset, anchor_sha256, status,
+  skipped_lines, classifier_version, first_seen, last_seen, parse_state)
+  SELECT id, provider, thread_id, session_root, parent_thread_id,
+  forked_from_id, thread_class, class_reason, replay_mode, replay_before,
+  root, path, first_line_sha256, ino, size, mtime_ns, cursor_bytes,
+  cursor_line, anchor_offset, anchor_sha256, status, skipped_lines,
+  classifier_version, first_seen, last_seen, parse_state FROM source;
+DROP TABLE source;
+ALTER TABLE source_v5 RENAME TO source;
+CREATE INDEX source_session ON source(origin, provider, session_root);
+ALTER TABLE tombstone ADD COLUMN origin TEXT NOT NULL DEFAULT 'local';
+ALTER TABLE scrub_record ADD COLUMN origin TEXT NOT NULL DEFAULT 'local';
+-- The row 'local' holds the id of this store. A knowledge id of imported
+-- data ends with @ORIGIN, so knowledge needs no origin column.
+CREATE TABLE origin (id TEXT PRIMARY KEY NOT NULL, label TEXT NOT NULL,
+  store_id TEXT);
+INSERT INTO origin VALUES ('local', 'local', lower(hex(randomblob(16))));
+DROP TABLE store_meta;
+CREATE TABLE store_meta (
+  singleton INTEGER PRIMARY KEY NOT NULL CHECK(singleton=1),
+  format TEXT NOT NULL CHECK(format='muninn-knowledge'),
+  version INTEGER NOT NULL CHECK(version=5));
+INSERT INTO store_meta VALUES (1,'muninn-knowledge',5);
+"""
+
+# A new store gets the schema 4 DDL and then the same upgrade as an old store.
+SCHEMA_SQL = SCHEMA_V4_SQL + UPGRADE_V5_SQL

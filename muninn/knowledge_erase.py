@@ -253,7 +253,7 @@ def replay_support(conn: sqlite3.Connection, now: float) -> SupportClosure:
         IntentRow(*r)
         for r in conn.execute(
             "SELECT provider,level,session_root,thread_id,line,line_sha256,"
-            "created_at FROM tombstone"
+            "created_at,origin FROM tombstone"
         )
     )
     plan = plan_replay_support(conn, rows)

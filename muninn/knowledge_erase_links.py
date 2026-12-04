@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from muninn import origin as origin_names
 from muninn.knowledge_erase_state import SupportClosure
 from muninn.tombstone_intent import IntentRow
 
@@ -131,6 +132,11 @@ def _request_links(conn: sqlite3.Connection, plan: SupportClosure) -> None:
         )
 
 
+def _tagged(value: str | None, origin: str) -> str | None:
+    """Return the id as the stub review rows of an imported origin hold it."""
+    return None if value is None else origin_names.join(value, origin)
+
+
 def intent_plan(
     conn: sqlite3.Connection, rows: tuple[IntentRow, ...]
 ) -> SupportClosure:
@@ -141,8 +147,8 @@ def intent_plan(
         values = (
             row.provider,
             row.level,
-            row.session_root,
-            row.thread_id,
+            _tagged(row.session_root, row.origin),
+            _tagged(row.thread_id, row.origin),
             row.line,
             row.line_sha256,
         )

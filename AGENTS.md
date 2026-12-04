@@ -143,7 +143,7 @@ These are in `docs/adr/`:
 
 - Codex ChatGPT-handoff sessions are primary (0010).
 
-- The schema migration goes in one direction. An upgrade first makes a snapshot of the store (0011). ADR 0032 records that no migration exists now.
+- The schema migration goes in one direction. An upgrade first makes a snapshot of the store (0011). ADR 0033 adds the upgrade from schema 4 to schema 5, with a copy first.
 
 - Content tombstones are plain SHA-256 tags of role and text. Muninn has no secret key (0029).
 

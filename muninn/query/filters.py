@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from datetime import date, timedelta
 from typing import Any
 
+from muninn import origin as oid
 from muninn.cli_hook_contract import PROVIDERS
 from muninn.query.answers import BadArgumentError
 from muninn.query.constants import (
@@ -27,10 +28,23 @@ _DATE = re.compile(r"\d{4}-\d{2}-\d{2}(?:T[\w:.+-]*)?")
 AGENT_REPORT = "(e.kind = 'harness' AND COALESCE(e.tag, '') = 'agent_message')"
 
 
-def root_of(conn: sqlite3.Connection, ident: str) -> str:
-    """Return the session root of a thread id; an unknown id is a root."""
+def root_of(
+    conn: sqlite3.Connection, ident: str, origin: str = oid.LOCAL
+) -> str:
+    """Return the session root of a thread id; an unknown id is a root.
+
+    Args:
+        conn: Read-only store connection.
+        ident: A thread id.
+        origin: The origin of the thread (local by default).
+
+    Returns:
+        The session root of the thread, or ``ident`` when it is unknown.
+    """
     row = conn.execute(
-        "SELECT session_root FROM source WHERE thread_id = ? LIMIT 1", (ident,)
+        "SELECT session_root FROM source WHERE thread_id = ? AND origin = ?"
+        " LIMIT 1",
+        (ident, origin),
     ).fetchone()
     return str(row[0]) if row else ident
 
@@ -58,39 +72,41 @@ def caller_root(
     return root_of(conn, thread) if thread else None
 
 
-def resolve_session(conn: sqlite3.Connection, given: str) -> str:
-    """Return a session root from a root or an unambiguous prefix of one.
+def resolve_session(conn: sqlite3.Connection, given: str) -> tuple[str, str]:
+    """Return a session root and origin from a session id or a prefix of it.
 
     Args:
         conn: Read-only store connection.
-        given: A session root or a prefix of one.
+        given: A session root or a prefix of one. An ``@ORIGIN`` end names
+            imported data; with no end only local data matches.
 
     Returns:
-        The matching session root.
+        The matching session root and its origin.
 
     Raises:
         BadArgumentError: ``unknown_session`` when nothing matches or
             ``given`` is empty, ``ambiguous_session`` when a prefix matches
             several roots.
     """
+    given, origin = oid.split(given)
     if not given:
         raise BadArgumentError("unknown_session")
     # No ORDER BY, so LIMIT 3 could cut an exact root that has 3+ longer
     # prefix matches. Session roots are all UUIDs of equal length, so an
     # exact match is also the only possible prefix match.
     found = conn.execute(
-        "SELECT DISTINCT session_root FROM source WHERE session_root = ?"
-        " OR substr(session_root, 1, ?) = ? LIMIT 3",
-        (given, len(given), given),
+        "SELECT DISTINCT session_root FROM source WHERE origin = ? AND"
+        " (session_root = ? OR substr(session_root, 1, ?) = ?) LIMIT 3",
+        (origin, given, len(given), given),
     ).fetchall()
     exact = [row[0] for row in found if row[0] == given]
     if exact:
-        return str(exact[0])
+        return str(exact[0]), origin
     if len(found) > 1:
         raise BadArgumentError("ambiguous_session")
     if not found:
         raise BadArgumentError("unknown_session")
-    return str(found[0][0])
+    return str(found[0][0]), origin
 
 
 def _iso(value: str) -> str:
@@ -175,8 +191,9 @@ def eligible(
     provider: str | None,
     when: Where,
     subagents: bool,
-    session_root: str | None,
+    session: tuple[str, str] | None,
     me: str | None = None,
+    origin: str | None = None,
 ) -> Where:
     """Return WHERE fragments over e (event) and s (source), except scope.
 
@@ -185,9 +202,11 @@ def eligible(
         provider: Restrict to one provider, or None for both.
         when: Clauses from ``times``.
         subagents: Include subagent threads and the reports they leave.
-        session_root: Restrict to exactly this session, or None.
-        me: The caller's own session, which is left out unless it is the
-            session explicitly asked for.
+        session: Restrict to exactly this session (root and origin), or
+            None.
+        me: The caller's own local session, which is left out unless it is
+            the session explicitly asked for.
+        origin: Restrict to the data of this origin, or None for all.
 
     Returns:
         The clauses and their parameters in matching order.
@@ -215,12 +234,15 @@ def eligible(
         params.append(provider)
     clauses += when[0]
     params += when[1]
-    if me and me != session_root:
-        clauses.append("s.session_root != ?")
+    if me and session != (me, oid.LOCAL):
+        clauses.append("NOT (s.origin = 'local' AND s.session_root = ?)")
         params.append(me)
-    if session_root:
-        clauses.append("s.session_root = ?")
-        params.append(session_root)
+    if session:
+        clauses.append("s.session_root = ? AND s.origin = ?")
+        params += list(session)
+    if origin is not None:
+        clauses.append("s.origin = ?")
+        params.append(origin)
     return clauses, params
 
 

@@ -73,8 +73,9 @@ def expand_decision_intent(
                 thread_id=thread,
                 line=0,
                 line_sha256=event_tag(role, text),
+                origin=origin,
             )
-            for provider, thread, role, text in target.content
+            for provider, thread, role, text, origin in target.content
         )
     output: list[TombstoneRow] = []
     for row in target.tombstones:

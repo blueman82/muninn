@@ -369,6 +369,7 @@ def _review_gap_checks(
             "ON p.provider=s.provider AND p.thread_id=s.thread_id "
             "JOIN review_control c WHERE s.id=e.source_id "
             "AND c.activated_at IS NOT NULL AND s.status='active' "
+            "AND s.origin='local' "
             "AND s.thread_class='primary' "
             "AND e.line>coalesce(p.eligible_line, "
             "CASE WHEN s.first_seen>c.activated_at THEN 0 "

@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from typing import Literal
 
+from muninn.origin import LOCAL
 from muninn.tombstone_intent import TombstoneRow
 
 
@@ -16,6 +17,7 @@ def tombstone_row(
     thread_id: str | None = None,
     line: int | None = None,
     line_sha256: str | None = None,
+    origin: str = LOCAL,
 ) -> TombstoneRow:
     """Build a tombstone from ids and hashes.
 
@@ -28,11 +30,13 @@ def tombstone_row(
         thread_id: Thread id, for a thread or line tombstone.
         line: 1-based transcript line, for a line tombstone.
         line_sha256: Hash of that line, for a line tombstone.
+        origin: Origin of the erased data; only an imported one is stored
+            in the row, so a local row keeps its shape.
 
     Returns:
         The row, stamped with the current time.
     """
-    return TombstoneRow(
+    row = TombstoneRow(
         provider=provider,
         level=level,
         session_root=session_root,
@@ -41,3 +45,6 @@ def tombstone_row(
         line_sha256=line_sha256,
         created_at=time.time(),
     )
+    if origin != LOCAL:
+        row["origin"] = origin
+    return row

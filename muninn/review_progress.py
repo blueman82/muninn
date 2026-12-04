@@ -48,7 +48,8 @@ from muninn.review_windows import resume_line
 def source_row(conn: sqlite3.Connection, source: SourceRef) -> sqlite3.Row:
     """Require an active primary source with verified indexed provenance."""
     row = conn.execute(
-        "SELECT * FROM source WHERE provider=? AND thread_id=?",
+        "SELECT * FROM source WHERE provider=? AND thread_id=? "
+        "AND origin='local'",
         (source.provider, source.thread_id),
     ).fetchone()
     if (
@@ -113,7 +114,8 @@ def _check_interval(
     check_tombstones(conn, source, locator)
     erased = conn.execute(
         "SELECT 1 FROM tombstone WHERE provider=? AND thread_id=? "
-        "AND level='line' AND line BETWEEN ? AND ? LIMIT 1",
+        "AND origin='local' AND level='line' "
+        "AND line BETWEEN ? AND ? LIMIT 1",
         (
             source["provider"],
             source["thread_id"],

@@ -19,9 +19,13 @@ from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-from muninn import file_sync, platform_io
+from muninn import file_sync, platform_io, store_upgrade
 from muninn.platform_lock import try_lock
-from muninn.store_schema import SCHEMA_SQL, SCHEMA_VERSION, execute_script
+from muninn.store_schema import (
+    SCHEMA_SQL,
+    SCHEMA_VERSION,
+    execute_script,
+)
 
 
 class StoreUnavailableError(Exception):
@@ -65,9 +69,10 @@ RECOVERY_PREFIX = "muninn.sqlite.recovery-"
 
 # The refusal text of a marked schema 2 or schema 3 store. A period joins the
 # code and the step, because the call log allows no colon in a detail.
+OLD_RELEASE = "cfd04b4"
 OLD_STORE_TEXT = (
-    "cutover_required. Install release cfd04b4 first, then install this"
-    " release."
+    f"cutover_required. Install release {OLD_RELEASE} first, then install"
+    " this release."
 )
 # The schema versions that the refusal text covers.
 OLD_VERSIONS = (2, 3)
@@ -179,15 +184,16 @@ def assert_store_format(conn: sqlite3.Connection) -> None:
 
 
 def initialize_store(conn: sqlite3.Connection) -> None:
-    """Initialize an empty database or check the format of a store.
+    """Initialize an empty database, upgrade schema 4 or check the format.
 
-    An existing store must already have the current format.
+    The caller holds the writer lock.
 
     Args:
         conn: Autocommit writer connection with its pragmas applied.
 
     Raises:
-        StoreUnavailableError: If the existing store needs explicit cutover.
+        StoreUnavailableError: If the store needs an explicit cutover, or if
+            the copy before an upgrade fails.
     """
     # Serialize the emptiness check with creation, including competing opens.
     conn.execute("BEGIN IMMEDIATE")
@@ -195,17 +201,39 @@ def initialize_store(conn: sqlite3.Connection) -> None:
         empty = conn.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone()
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         if empty is not None or version != 0:
-            assert_store_format(conn)
+            prior = store_upgrade.is_prior_store(conn)
+            if not prior:
+                assert_store_format(conn)
             # Read-only validation need not exclude readers.
             conn.execute("ROLLBACK")
+            if prior:
+                upgrade_prior(conn)
             return
         execute_script(conn, SCHEMA_SQL)
         conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         assert_store_format(conn)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
         raise
+
+
+def upgrade_prior(conn: sqlite3.Connection) -> None:
+    """Upgrade a schema 4 store after a verified copy of it.
+
+    Args:
+        conn: Autocommit writer connection under the writer lock.
+
+    Raises:
+        StoreUnavailableError: If the copy fails. The store stays at schema 4.
+    """
+    # The file name of the main database is the third column.
+    path = Path(conn.execute("PRAGMA database_list").fetchone()[2])
+    try:
+        store_upgrade.upgrade_in_place(conn, path)
+    except store_upgrade.UpgradeError as exc:
+        raise StoreUnavailableError(str(exc)) from exc
 
 
 def connect_rw(path: Path, fullfsync: bool = True) -> sqlite3.Connection:
@@ -301,6 +329,32 @@ def _uri(path: Path, mode: str) -> str:
     return path.absolute().as_uri() + f"?mode={mode}"
 
 
+def _open_ro(path: Path) -> sqlite3.Connection:
+    """Open a read-only connection with the reader pragmas."""
+    conn = sqlite3.connect(_uri(path, "ro"), uri=True, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute("PRAGMA query_only=ON")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def _reader_upgrade(path: Path) -> None:
+    """Upgrade a schema 4 store for a reader that gets the lock at once.
+
+    Raises:
+        StoreUnavailableError: If the lock is busy, the home is read-only or
+            the copy before the upgrade fails.
+    """
+    try:
+        with writer_lock(path.parent, wait_s=0):
+            connect_rw(path).close()
+    except BusyError as exc:
+        raise StoreUnavailableError("upgrade_busy") from exc
+    except (OSError, sqlite3.Error) as exc:
+        raise StoreUnavailableError("upgrade_unavailable") from exc
+
+
 def connect_ro(path: Path) -> sqlite3.Connection:
     """Open the store read-only.
 
@@ -318,13 +372,11 @@ def connect_ro(path: Path) -> sqlite3.Connection:
     """
     conn = None
     try:
-        conn = sqlite3.connect(
-            _uri(path, "ro"), uri=True, isolation_level=None
-        )
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA busy_timeout=5000")
-        conn.execute("PRAGMA query_only=ON")
-        conn.execute("PRAGMA foreign_keys=ON")
+        conn = _open_ro(path)
+        if store_upgrade.is_prior_store(conn):
+            conn.close()
+            _reader_upgrade(path)
+            conn = _open_ro(path)
         assert_store_format(conn)
     except sqlite3.Error as exc:
         if conn is not None:

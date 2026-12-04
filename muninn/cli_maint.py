@@ -14,6 +14,7 @@ from muninn import (
     cli_core,
     cursor_import,
     erase,
+    erase_origin,
     ingest,
     obs,
     scrub,
@@ -109,6 +110,8 @@ def erase_command(
 ) -> Result:
     """Run ``muninn erase``; without ``--yes`` it is always a dry run."""
     dry = a.dry_run or not a.yes
+    if a.origin is not None:
+        return _erase_origin(a, home, record)
     out: Out = erase.run_erase_request(
         home,
         erase.EraseRequest(a.session, a.event, a.match, dry),
@@ -116,6 +119,23 @@ def erase_command(
         wait_s=cli_core.WRITER_WAIT_S,
     )
     if dry and not a.dry_run:
+        out["note"] = "dry run: add --yes to erase"
+    record["counts"] = counts(out)
+    return 0, out
+
+
+def _erase_origin(a: Namespace, home: Path, record: Record) -> Result:
+    """Run ``muninn erase --origin``; without ``--yes`` it only reports."""
+    try:
+        out: Out = erase_origin.run_erase_origin(
+            home,
+            a.origin,
+            yes=a.yes and not a.dry_run,
+            wait_s=cli_core.WRITER_WAIT_S,
+        )
+    except erase_origin.OriginError as refused:
+        return 2, {"error": str(refused)}
+    if out["dry_run"]:
         out["note"] = "dry run: add --yes to erase"
     record["counts"] = counts(out)
     return 0, out

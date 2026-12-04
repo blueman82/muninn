@@ -54,7 +54,7 @@ def boundary(
 def activate_sources(conn: sqlite3.Connection, now: float) -> None:
     """Snapshot indexed history once when the caller enables review."""
     require_transaction(conn, now)
-    for source in conn.execute("SELECT * FROM source"):
+    for source in conn.execute("SELECT * FROM source WHERE origin='local'"):
         last, last_hash = boundary(conn, source)
         conn.execute(
             "INSERT OR IGNORE INTO review_source VALUES(?,?,?,?,?,?,?,?)",

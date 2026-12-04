@@ -39,12 +39,13 @@ Muninn runs only on macOS (ADR 0026).
 | Command | What it does | Primary fields in the answer |
 |---|---|---|
 | `muninn search QUERY` | Ranked knowledge and `events` for this repo. Worktrees use the primary repo scope. A person at a terminal gets plain text: numbered hits with date, provider, kind, ref and snippet. An error stays JSON. | `hits[]`, `tool_output_hits[]`, `knowledge[]` (current typed previews), `has_more`, `page`, `limit`, `stages`, `scope`, `other_scopes` |
-| `muninn open REF` | One `event` in full with neighbors. REF is an `event` id or `provider:thread_id:line.part` | `text`, `neighbours[]`, `provenance`, `hash_ok`, `next_offset`. With `--raw` it adds `raw`, the full archived line, when the archive has it. |
-| `muninn sessions` | Sessions in scope, newest first | `sessions[]` (`session`, `provider`, `events`, `threads`, `forks`, `first_ts`, `last_ts`, `kinds`, `preview`) |
+| `muninn open REF` | One `event` in full with neighbors. REF is an `event` id or `provider:thread_id:line.part` | `text`, `origin`, `origin_label`, `neighbours[]`, `provenance`, `hash_ok`, `next_offset`. `open` and `open --raw` accept a REF that ends with `@ORIGIN`. With `--raw` it adds `raw`, the full archived line, when the archive has it. |
+| `muninn sessions` | Sessions in scope, newest first. The `session` value of an imported session ends with `@ORIGIN`, and `muninn session` accepts it. | `sessions[]` (`session`, `origin`, `provider`, `events`, `threads`, `forks`, `first_ts`, `last_ts`, `kinds`, `preview`) |
 | `muninn session ROOT` | One session's `events` across its threads, in sequence. ROOT is the `session` value from `sessions`. | `events[]` includes `id`, `ref`, `kind`, `role`, `ts`, `preview`, `answer_citable`, and `tag`. The answer also has `total`, `provider`, and `next_from`. Use `next_from` as `--from` for the next page. |
 | `muninn quote-check REF QUOTE` | Checks if QUOTE appears verbatim in that `event`. | The equality-check result. |
 
 **`search` flags:** `--all-projects` includes other repos.
+`--origin ID` gives only the data of one origin (see "Origins").
 `--include-subagents`.
 `--include-current` also examines the caller's own session.
 `--current-session ID` name it.
@@ -78,7 +79,8 @@ If that pass misses, widen the types and open the adjacent conversation.
 An assistant's report alone does not prove an owner instruction.
 Check authorship after opening: prompt `events` can contain copied text or local command output.
 
-**Hit fields:** `ref` stable source locator.
+**Hit fields:** `origin` and `origin_label` tell whose data the hit is. `ref` stable source locator.
+A ref of imported data ends with `@ORIGIN`.
 `id`.
 `kind`.
 `role` user|assistant.
@@ -158,9 +160,9 @@ A single typed view keeps its fields at this JSON object's root, with the same n
 
 | Command | Meaning/output |
 |---|---|
-| `muninn know list [--all-projects] [--task TASK]` | Current eligible `KnowledgeView` objects, newest first, and `proofs`: full owner proofs by knowledge ID. |
-| `muninn know search QUERY [--all-projects] [--task TASK]` | SQLite FTS5 search of current permitted knowledge. No embeddings. |
-| `muninn know show K_ID [--revision N]` | `KnowledgeView` fields plus `evidence_sources` and `proof` (the full owner proofs). This maps each `E_` ID to the transcript `ref` and `line_sha256` for that revision. Unavailable sources have null locators. Historical revisions need `--revision`. Explicit show can keep withdrawn content. |
+| `muninn know list [--all-projects] [--task TASK] [--origin ID]` | Current eligible `KnowledgeView` objects (each has `origin`, and imported ids end with `@ORIGIN`), newest first, and `proofs`: full owner proofs by knowledge ID. |
+| `muninn know search QUERY [--all-projects] [--task TASK]` | SQLite FTS5 search of current permitted knowledge. No embeddings. Each item has `origin`. |
+| `muninn know show K_ID [--revision N]` | `KnowledgeView` fields (with `origin`) plus `evidence_sources` and `proof` (the full owner proofs). This maps each `E_` ID to the transcript `ref` and `line_sha256` for that revision. Unavailable sources have null locators. Historical revisions need `--revision`. Explicit show can keep withdrawn content. |
 | `muninn know show --proof K_ID [--revision N]` | Only `id`, `revision` and `proof` (the full owner messages), with no stored text. Agents use it when they need the owner's own words. |
 | `muninn know context [--task TASK]` | `KnowledgeContext`: `schema_version`, complete note views in `notes`, compact `guides` (`id`, `revision`, `title`, `scope`), `unresolved_ids`, `truncated`. Bound by installed policy's `context_bytes`. |
 | `muninn know context --page N [--provider claude\|codex\|cursor]` | Plain text, not JSON: page N of the session-start memories in the same untrusted-data frame and layout as the start block, with control characters replaced. The header says `page N · X of Y`, and `page N of N · X of Y` on the last page. Page 1 is the start block's list. Each page continues where the last one stopped, so each memory appears once. `--provider` (default `claude`) sets the page size: Claude and Cursor 4,000 bytes, Codex 2,800. `--page` with `--task` reports `page_task_unsupported`; `--provider` without `--page` reports `provider_needs_page`; page 0 or a missing page reports `page_unavailable`. |
@@ -403,7 +405,14 @@ Hook database errors keep `error: store_unavailable` and use finite `detail` cod
 Known `detail` codes are `cutover_required` (also for the old store text below), `store_access_refused`, `store_open_failed`, `store_corrupt`, and `store_read_failed`.
 An unknown `detail` code is `store_detail_unknown`.
 
-The code knows only schema 4. A schema 2 or schema 3 store must first install release `cfd04b4`, and only then a release with this change.
+The code knows schema 4 and schema 5. A schema 2 or schema 3 store must first install release `cfd04b4`, and only then a release with this change.
+A schema 4 store upgrades to schema 5 with no manual step. The first writer does it in one transaction.
+A reader takes the writer lock with no wait and does the same upgrade. A busy lock or a read-only sandbox gives exit 4 and the store stays at schema 4.
+A hook on a schema 4 store with a held writer lock exits 0 and prints a JSON object. It does not upgrade the store.
+Before each upgrade, Muninn copies the store to `muninn.sqlite.pre-upgrade-schema4` (mode 0600) with the SQLite backup API.
+Muninn checks that the copy has `user_version` 4 and passes `integrity_check`. If the copy fails, the store does not change and the command exits 4.
+Muninn never replaces a file or folder that has the name of the copy. Then the copy fails.
+The upgrade gives all existing data the origin `local`.
 Such a store gets the refusal `cutover_required. Install release cfd04b4 first, then install this release.` from each command, from `doctor` and from the installer. The store file stays unchanged.
 Any other store that is not schema 4 gets the bare text `cutover_required`.
 Raw `exception` text is not kept.
@@ -534,8 +543,10 @@ Muninn does not redact. A note sentence can hold any text that a run read.
 | `muninn doctor` | Health checks, see below. Exit 1 if an error-level check is `false`. |
 | `muninn compact` | VACUUM the database with the writer lock held. Answer `compact.bytes_before`/`bytes_after`, `db_space`. Refuses without about one database of free disk |
 | `muninn rebuild` | Rebuilds the store from the transcripts and keeps the old file as `muninn.sqlite.recovery-<id>`. It copies each governed table, keeps Cursor and missing-source history, re-ingests all transcripts and replays erase intent. |
-| `muninn export --to DIR` | Writes a bundle of the store to DIR. DIR must not exist or must be an empty folder. Export takes the writer lock and copies the store with the SQLite backup API. The bundle holds `manifest.json`, `muninn.sqlite`, `tombstones.jsonl` and each setting file that exists (`learning.json`, `recall.off`, `recall.advisory`, `tool-output.off`). It holds no log, `status.json`, `writer.lock` or kept store copy. The manifest has `format` (`muninn-export`), `home` (the resolved home folder) and `files` (file name to SHA-256). DIR has mode 0700 and each file 0600. Answer: `to`, `files`, `counts` (`events`, `tool_output`, `knowledge`, `tombstones`, `raw_lines`, `scrub_records`) and `raw_backfill` (sources with lines not yet in the raw line archive). Errors: `export_target_exists` (exit 2), `busy` (3), `store_unavailable` (4). |
-| `muninn import DIR` | Reads a bundle into the data home. It does not merge. It replaces a store with no owner data, so run `bin/muninn-install` first. A store holds owner data if `event_row`, `knowledge`, `tombstone`, `scrub_record`, `memory_candidate` or `review_request` has a row, or if `tombstones.jsonl` is not empty. Import checks the manifest, the file names and the SHA-256 of each file, then copies the store with the backup API. Setting files of the bundle replace those of the data home, and a setting file that the bundle lacks is removed. If the home folder differs from the manifest `home`, import adds `scope_path` rows with method `alias`, so project folders under the new home use the old scopes. Answer: `files`, `counts` as for export, and `aliases` (rows added). Errors: `bundle_invalid` (exit 2: missing folder, bad manifest, unknown name, wrong hash or unusable store), `store_exists` (2), `busy` (3), `store_unavailable` (4). Nothing changes after an error. |
+| `muninn export --to DIR [--label TEXT]` | Writes a bundle of the store to DIR. DIR must not exist or must be an empty folder. Export takes the writer lock and copies the store with the SQLite backup API. The bundle holds `manifest.json`, `muninn.sqlite`, `tombstones.jsonl` and each setting file that exists (`learning.json`, `recall.off`, `recall.advisory`, `tool-output.off`). It holds no log, `status.json`, `writer.lock` or kept store copy. The manifest has `format` (`muninn-export`), `home` (the resolved home folder), `store_id`, `label` and `files` (file name to SHA-256). `--label TEXT` sets the label. The default label is the name of the home folder. The manifest also holds the URL of the remote `origin` of each git scope. DIR has mode 0700 and each file 0600. Answer: `to`, `files`, `counts` (`events`, `tool_output`, `knowledge`, `tombstones`, `raw_lines`, `scrub_records`) and `raw_backfill` (sources with lines not yet in the raw line archive). Errors: `export_target_exists` (exit 2), `busy` (3), `store_unavailable` (4). **Privacy:** an export holds full tool output with no redaction, also secrets. It also holds the tombstone hashes of erased items. Before an export to a different person, run `muninn scrub` and `muninn erase`. |
+| `muninn import DIR [--merge [--label TEXT]]` | Without `--merge`, it reads a bundle into the data home and does not merge. It replaces a store with no owner data, so run `bin/muninn-install` first. A store holds owner data if `event_row`, `knowledge`, `tombstone`, `scrub_record`, `memory_candidate` or `review_request` has a row, or if `tombstones.jsonl` is not empty. Import checks the manifest, the file names and the SHA-256 of each file, then copies the store with the backup API. Setting files of the bundle replace those of the data home, and a setting file that the bundle lacks is removed. If the home folder differs from the manifest `home`, import adds `scope_path` rows with method `alias`, so project folders under the new home use the old scopes. Answer: `files`, `counts` as for export, and `aliases` (rows added). Errors: `bundle_invalid` (exit 2: missing folder, bad manifest, unknown name, wrong hash, a newer schema or unusable store), `store_exists` (2), `busy` (3), `store_unavailable` (4). Nothing changes after an error. A schema 4 bundle is accepted. Muninn upgrades a private copy of its store and leaves the bundle files unchanged. A marked schema 2 or schema 3 bundle gives `bundle_invalid` with the field `release` (`cfd04b4`), the release to install first. See "Merging a bundle". |
+| `muninn origins` | Lists each origin with `origin`, `label`, `events` and `knowledge`. The local origin is `local`. | `origins[]` |
+| `muninn erase --origin ID [--yes]` | Removes all data of one origin. See "Origins". |
 | `muninn erase` | Forgets selected events and the knowledge, evidence, requests and questions that rest on them. Without `--yes` it is a dry run. See below. |
 | `muninn scrub TEXT [--yes]` | Changes TEXT to `[scrubbed]`. Without `--yes` it is a dry run. See below. |
 | `muninn tool-output on\|off\|status` | Turns new tool output events on or off. Answer `tool_output`: `on` or `off`. |
@@ -572,7 +583,11 @@ Other arguments go to `install.installer`: `--repo`, `--sha`, `--fresh`, `--upgr
 A new install finishes transcript indexing (and Cursor history when available) before it activates the release.
 Each install shows the prompt mode and asks for it (see "Switch behavior"). Learning starts off.
 `--upgrade` keeps `learning.json`.
-An upgrade makes no copy of the store. An upgrade over a schema 2 or schema 3 store stops with the refusal text above. The earlier release stays installed.
+An upgrade over a schema 4 store upgrades it to schema 5 under the writer lock that the installer already holds. It first writes the copy `muninn.sqlite.pre-upgrade-schema4`. If the copy fails, the store stays at schema 4 and the step fails.
+An upgrade over a schema 2 or schema 3 store stops with the refusal text above. The earlier release stays installed.
+**Rollback after a failed install.** A step after the store step can fail. The rollback keeps the upgraded store, as for any changed store. It stops the service, sets `recovery_required` and links no release again.
+The problem list names the file of the copy. The rollback never restores, changes or removes that copy.
+For a return to schema 4, stop Muninn and put the copy in the place of `muninn.sqlite` by hand.
 Each `FAILED: <code>` line is followed by `What happened:`, `Why:` and `What to do:`, taken from a fixed table that prints no path, file content or exception text.
 After an upgrade the previous release is erased, and there is no way back to it (ADR 0001).
 
@@ -583,6 +598,52 @@ It moves the data directory to `~/.local/share/muninn-removed-<ts>/muninn`; `--p
 `--dry-run` writes nothing.
 It prints one line per step and ends with `uninstall done`, `dry run only: nothing was removed`, or `muninn is not installed here` (exit 0).
 A configuration it cannot safely edit prints `FAILED: <why>` (exit 1).
+
+## Merging a bundle
+
+`muninn import DIR --merge` adds the data of a bundle to the store. It keeps all local data and exits 0.
+Run `muninn export --to DIR` first as a copy of your own store. The merge makes no copy. It is one SQLite transaction, so an error changes nothing.
+`--label TEXT` replaces the label of that origin. The merge also works on a fresh or missing store.
+The merge takes the writer lock. A held lock gives exit 3 with `busy`.
+It checks the manifest, the file names and the SHA-256 of each file before a change.
+A bad bundle gives exit 2 with `bundle_invalid`. A bundle of the local store gives exit 2 with `bundle_is_local`.
+A bundle with a newer schema gives `bundle_invalid`. A marked schema 2 or schema 3 bundle gives `bundle_invalid` with `release`.
+A schema 4 bundle is upgraded on a private temp copy in the data home. Muninn removes the copy at the end, also after an error.
+The merge reads and changes no settings file. The tool output switch does not filter it.
+
+Answer fields: `origin`, `label`, `files`, `added`, `removed`, `scopes` and `counts`.
+`added` has the counts `sources`, `events`, `raw_lines`, `knowledge`, `tombstones` and `scrub_records`.
+`removed` has the count `events`. `scopes` has the counts `mapped` and `new`. `counts` is as for the plain import.
+The answer and the call log hold no transcript text. The call log holds no label.
+
+A second merge of the same bundle adds nothing. A newer export of the same origin adds only the new data.
+The key of a source is origin, provider and thread id, so the same thread id on both sides gives two sources.
+Other origins in a bundle keep their ids and labels. The merge skips rows whose origin is the local store.
+A tombstone of the bundle removes the matching events of its origin and counts them in `removed.events`.
+A tombstone of one origin never blocks or removes events of another origin. This also holds for `ingest --full`.
+The merge keeps scrub records. A scrubbed text stays scrubbed, also in `open --raw`. The merge never replaces a line that the store has.
+The merge maps each scope in this order. A local git scope with the same remote URL of `origin` comes first.
+Then it takes a local scope at the same path under the local home folder, and then a local scope with the same key.
+Otherwise the scope keeps its key, and the merge adds an alias row. Two URLs match after Muninn trims spaces, a last `/` and a last `.git`, and lowercases them.
+
+## Origins
+
+Each source, event, knowledge entry, tombstone and scrub record has an origin. The local store has the origin and label `local`.
+The origin of a bundle is the first 12 characters of its store id.
+A bundle from an older release has no store id. Its origin is the first 12 hex characters of the SHA-256 of the manifest `home`.
+A ref, a session or a knowledge id of imported data ends with `@ORIGIN`. A ref with no `@` names only local data.
+`origin` and `origin_label` appear on search hits, tool output hits and knowledge entries. `origin` appears on `sessions` items and on `know list`, `know search` and `know show`.
+`search --origin ID` and `know list --origin ID` give only the data of that origin. The plain text of `search` names the label of each imported hit.
+`muninn origins` lists the origins.
+SessionStart and `know context` show no imported knowledge. UserPromptSubmit adds no memory text.
+Learning never uses imported events. `learn request --session` of an imported session gives exit 2 with `source_not_local`.
+An imported source has the status `missing`. `ingest`, `ingest --full` and `rebuild` keep all imported data.
+
+`muninn erase --origin ID` is a dry run and changes nothing. With `--yes`, it removes all data of that origin.
+This includes its tombstones, its journal entries and its scrub records. A later merge of that origin adds the data again.
+`erase --origin local` gives exit 2 with `origin_local`. An unknown origin gives exit 2 with `origin_unknown`.
+`erase --event` and `erase --session` accept a ref or a session that ends with `@ORIGIN`. A local erase of imported data writes tombstones with the origin of that data. A later merge does not bring it back.
+A local `muninn scrub` acts on all origins.
 
 ## `muninn erase`
 
@@ -777,7 +838,7 @@ Doctor never stops a service or changes data files.
 | `poller_error` | `warn` | The last poller pass did not end in an `exception`. The poller's next good pass clears it, a manual `ingest` does not | The `exception` class name only |
 | `unreadable_files` | `warn` | No transcript open `attempt` had an error during the last completed invocation. | Unsuccessful open `attempts` because of permissions, with sources that could succeed subsequently. A vanished file does not count. The SessionStart block also reports these `attempts`. |
 | `aside_files` | `warn` | No historical unreadable stores or kept recovery copies stay | Names of kept store artifacts. Examine the actual reported paths |
-| `upgrade_snapshot` | `warn` | No kept pre-upgrade recovery archive exists. | Names of kept `muninn.sqlite.pre-upgrade-*` files. Upgrades without an error keep them. Keep them until the owner checks recovery and retention needs. They can contain transcript text that `erase` cannot scrub. Do not replace newer data with them. |
+| `upgrade_snapshot` | `warn` | No kept pre-upgrade recovery archive exists. | Names of kept `muninn.sqlite.pre-upgrade-*` files, with `muninn.sqlite.pre-upgrade-schema4`. Upgrades without an error keep them. Keep them until the owner checks recovery and retention needs. They can contain transcript text that `erase` cannot scrub. Do not replace newer data with them. |
 | `release_leftovers` | `warn` | No `.pruning-*` release directory is left in `~/.local/lib/muninn` | Their names |
 | `launchd_job` | Error | On macOS, launchctl reports one positive PID and a completed PID-only `process` query agrees. Unavailable inspection reports `null`, not success. | Checked PID or a constant observation code above. |
 | `roots_readable` | Error | Each provider root that exists is readable | Names of blocked roots |
@@ -928,7 +989,9 @@ Learning can continue when its checks pass.
 - `tombstones.jsonl` has erase records.
 - `learning.json` holds the four learning settings (see Learning settings).
 - `muninn.sqlite.unreadable-*` and `muninn.sqlite.recovery-*` are kept unreadable and rebuild copies.
-- `muninn.sqlite.pre-upgrade-<sha>` is a private copy (mode 0600) that an older release made before an upgrade. No release makes new ones.
+- `muninn.sqlite.pre-upgrade-schema4` is a private copy (mode 0600) that Muninn writes before the upgrade from schema 4 to schema 5. It never changes after that.
+  To roll back, stop Muninn and put the copy in the place of `muninn.sqlite`. Muninn never removes it.
+- `muninn.sqlite.pre-upgrade-<sha>` is a private copy that an older release made before an upgrade.
   The copies can hold erased text that `erase` cannot scrub; `erase` lists them in `aside_files`, and `doctor` warns while they exist.
   Muninn removes none of them. Remove one yourself after you have checked that you no longer need it.
 - `muninn.sqlite-journal` is SQLite's rollback journal. A remaining journal fails `unowned_journal`.

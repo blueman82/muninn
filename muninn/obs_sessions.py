@@ -69,7 +69,7 @@ def indexed_sessions(
     found: dict[tuple[str, str], set[str]] = {}
     for provider, thread, root in conn.execute(
         "SELECT provider, thread_id, session_root FROM source"
-        " WHERE thread_class IN ('primary', 'subagent')"
+        " WHERE origin = 'local' AND thread_class IN ('primary', 'subagent')"
     ):
         for ident in (thread, root):
             found.setdefault((provider, session_tag(ident)), set()).add(root)
@@ -93,7 +93,8 @@ def _sessions_without_lookups(
     """
     rows = conn.execute(
         "SELECT provider, session_root FROM source"
-        " WHERE thread_class = 'primary' AND provider IN ('claude', 'codex')"
+        " WHERE origin = 'local' AND thread_class = 'primary'"
+        " AND provider IN ('claude', 'codex')"
         " GROUP BY provider, session_root"
         " HAVING sum(replay_mode = 'none') > 0 AND max(mtime_ns) >= ?",
         (start * _NS,),

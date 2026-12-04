@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
+from muninn import origin as oid
 from muninn.knowledge_models import GuideBody, KnowledgeView, NoteBody, Scope
 from muninn.query.constants import (
     CITABLE_KINDS,
@@ -29,8 +30,21 @@ def error(code: str) -> Answer:
 
 
 def event_ref(row: sqlite3.Row) -> str:
-    """Return the provider:thread_id:line.part REF of an event row."""
-    return f"{row['provider']}:{row['thread_id']}:{row['line']}.{row['part']}"
+    """Return the REF of an event row, with ``@ORIGIN`` for imported data.
+
+    Args:
+        row: A row with provider, thread_id, line, part and (for imported
+            data) origin.
+
+    Returns:
+        ``provider:thread_id:line.part``, and ``@ORIGIN`` after it when the
+        row names an origin other than local.
+    """
+    base = f"{row['provider']}:{row['thread_id']}:{row['line']}.{row['part']}"
+    names = row.keys()
+    if "origin" not in names:
+        return base
+    return oid.join(base, row["origin"])
 
 
 def answer_citable(row: sqlite3.Row) -> bool:

@@ -1,6 +1,6 @@
 """A schema 2 or schema 3 store gets one fixed step and stays unchanged.
 
-The code knows only schema 4. Each store here is a small stand-in with
+The code knows schema 4 and 5. Each store here is a small stand-in with
 the old format marker. Temp MUNINN_HOME only.
 """
 
@@ -23,8 +23,12 @@ DETAIL = (
     "cutover_required."
     " Install release cfd04b4 first, then install this release."
 )
-# The layout of a fresh schema-4 store. Stores from older layouts that a
-# release before this change moved to schema 4 have the same layout.
+# The layout of a fresh store. A store that the upgrade moved from schema 4
+# has the same layout.
+SCHEMA_5_SHAPE = (
+    "ff073c6748bd90ee39c708fe445b003c0d958d68bec621e1727d474a280e7bcb"
+)
+# The layout of a schema 4 store. Only the upgrade accepts it.
 SCHEMA_4_SHAPE = (
     "d61cabea7dbfe5561140b0bf7d37a897ec79ea6f2cc94b0dba17996e7e5b5a07"
 )
@@ -153,12 +157,12 @@ class OldSchemaTests(OldSchemaCase):
         self.assertIs(checks["store_readable"]["ok"], False)
         self.assertEqual(checks["store_readable"]["detail"], DETAIL)
 
-    def test_fresh_store_keeps_the_schema_4_layout(self) -> None:
+    def test_fresh_store_has_the_schema_5_layout(self) -> None:
         with contextlib.closing(store.connect_rw(self.db)) as conn:
-            self.assertEqual(shape(conn), SCHEMA_4_SHAPE)
+            self.assertEqual(shape(conn), SCHEMA_5_SHAPE)
             version = conn.execute("PRAGMA user_version").fetchone()[0]
         self.assertEqual(version, store.SCHEMA_VERSION)
-        self.assertEqual(version, 4)
+        self.assertEqual(version, 5)
 
     def test_migration_code_and_old_fixtures_are_gone(self) -> None:
         self.assertIsNotNone(importlib.util.find_spec("muninn.store"))

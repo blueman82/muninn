@@ -27,3 +27,7 @@ Muninn had no command for this. Knowledge needed a live transcript, and `open --
 - Export and import copy the store with the SQLite backup API under the writer lock.
 - Answers and call logs hold counts and codes only.
 - A copy of an erased transcript cannot bring erased lines back, because the tombstones move with the store.
+
+## Changed by ADR 0033
+
+Import no longer only refuses to merge. `muninn import DIR --merge` adds the data of a bundle. D2 holds for import with no `--merge`.

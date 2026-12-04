@@ -220,6 +220,10 @@ LEGACY_EVENT_COLUMNS = (
 )
 
 
+# Tables that schema 5 gave an origin column.
+ORIGIN_TABLES = ("source", "tombstone", "scrub_record")
+
+
 def legacy_rows(conn: sqlite3.Connection, table: str) -> list[sqlite3.Row]:
     """Read a current table in the column order of a legacy store.
 
@@ -231,6 +235,10 @@ def legacy_rows(conn: sqlite3.Connection, table: str) -> list[sqlite3.Row]:
         The rows.
     """
     columns = LEGACY_EVENT_COLUMNS if table == "event" else "*"
+    if table in ORIGIN_TABLES:
+        # The origin column comes after the columns of schema 4.
+        info = conn.execute(f"PRAGMA table_info({table})").fetchall()
+        columns = ", ".join(row[1] for row in info if row[1] != "origin")
     return conn.execute(f"SELECT {columns} FROM {table}").fetchall()
 
 

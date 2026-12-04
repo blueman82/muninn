@@ -86,6 +86,7 @@ def store_reason(message: str) -> str:
     known = {
         "cutover_required": "cutover_required",
         store.OLD_STORE_TEXT: "cutover_required",
+        "upgrade_busy": "upgrade_busy",
         "store access control is unsafe or absent": "store_access_refused",
         "cannot read the store (SQLITE_CANTOPEN)": "store_open_failed",
         "cannot read the store (SQLITE_NOTADB)": "store_corrupt",

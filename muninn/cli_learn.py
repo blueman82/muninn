@@ -12,6 +12,9 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from muninn import (
+    origin as oid,
+)
+from muninn import (
     query,
     review_requests,
     review_settings,
@@ -53,17 +56,22 @@ def _require_enabled(home: Path) -> None:
 
 def _source(conn: sqlite3.Connection, ref: str) -> sqlite3.Row:
     """Resolve one indexed primary thread, rejecting ambiguous sessions."""
+    ref, origin = oid.split(ref)
+    # Learning never uses an imported source.
+    if origin != oid.LOCAL:
+        raise ValueError("source_not_local")
     provider, separator, thread = ref.partition(":")
     if separator:
         rows = conn.execute(
-            "SELECT * FROM source WHERE provider=? AND thread_id=?",
+            "SELECT * FROM source WHERE provider=? AND thread_id=? "
+            "AND origin='local'",
             (provider, thread),
         ).fetchall()
     else:
-        root = resolve_session(conn, ref)
+        root = resolve_session(conn, ref)[0]
         rows = conn.execute(
             "SELECT * FROM source WHERE session_root=? AND "
-            "thread_class='primary'",
+            "thread_class='primary' AND origin='local'",
             (root,),
         ).fetchall()
     if len(rows) != 1:

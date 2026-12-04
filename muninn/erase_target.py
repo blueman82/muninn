@@ -6,6 +6,7 @@ import sqlite3
 from dataclasses import dataclass, field
 
 from muninn.knowledge_erase_state import SupportClosure
+from muninn.origin import LOCAL
 from muninn.tombstone_intent import TombstoneRow
 
 
@@ -26,11 +27,13 @@ class Target:
     lines: set[tuple[int, int]] = field(default_factory=set[tuple[int, int]])
     events: list[int] = field(default_factory=list[int])
     tombstones: list[TombstoneRow] = field(default_factory=list[TombstoneRow])
-    # (provider, thread, role, text) of each content tombstone to write.
-    # Kept as text, not tags, so planning (and a dry run) needs no key.
-    content: list[tuple[str, str, str, str]] = field(
-        default_factory=list[tuple[str, str, str, str]]
+    # (provider, thread, role, text, origin) of each content tombstone to
+    # write. Kept as text, not tags, so planning (and a dry run) needs no key.
+    content: list[tuple[str, str, str, str, str]] = field(
+        default_factory=list[tuple[str, str, str, str, str]]
     )
+    # Origin of the session or event that was named; --match spans origins.
+    origin: str = LOCAL
     knowledge: set[str] = field(default_factory=set[str])
     review: SupportClosure = field(
         default_factory=lambda: SupportClosure(

@@ -112,6 +112,7 @@ def _add_search(cmd: _Commands) -> None:
     p.add_argument("--until")
     p.add_argument("--session")
     p.add_argument("--recent", action="store_true")
+    p.add_argument("--origin", help="only the data of this origin id")
     p.add_argument(
         "--limit",
         type=int,
@@ -163,6 +164,7 @@ def _add_maintenance(cmd: _Commands) -> None:
     what.add_argument("--session")
     what.add_argument("--event")
     what.add_argument("--match")
+    what.add_argument("--origin", help="remove all data of one origin")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--yes", action="store_true", help="really erase")
     p = cmd.add("scrub", "change a string to [scrubbed] everywhere")
@@ -176,13 +178,21 @@ def _add_maintenance(cmd: _Commands) -> None:
     p.add_argument("--interval", type=float, default=60.0)
     p = cmd.add("stats", "counts")
     p.add_argument("--usage", action="store_true")
+    cmd.add("origins", "list the origins of the data in the store")
     cmd.add("compact", "VACUUM the store to return free space")
     cmd.add("doctor", "health checks (exit 1 when unhealthy)")
     cmd.add("rebuild", "rebuild the store from the transcripts")
     p = cmd.add("export", "write the store to a bundle folder")
     p.add_argument("--to", required=True, metavar="DIR")
-    p = cmd.add("import", "read a bundle folder into an empty store")
+    p.add_argument("--label", metavar="TEXT", help="short name of this store")
+    p = cmd.add("import", "read a bundle folder into a store")
     p.add_argument("dir", metavar="DIR")
+    p.add_argument(
+        "--merge", action="store_true", help="add the bundle to this store"
+    )
+    p.add_argument(
+        "--label", metavar="TEXT", help="label of the merged origin"
+    )
 
 
 def _add_knowledge(cmd: _Commands) -> None:
@@ -198,6 +208,7 @@ def _add_knowledge(cmd: _Commands) -> None:
             p.add_argument("query")
         p.add_argument("--all-projects", action="store_true")
         p.add_argument("--task")
+        p.add_argument("--origin", help="only the data of this origin id")
     p = know.add("show")
     p.add_argument("kid", type=knowledge_argument)
     p.add_argument("--revision", type=int)

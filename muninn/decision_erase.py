@@ -151,12 +151,14 @@ def collect_intents(
     """Match locator-only decisions before any proof evidence is admitted."""
     for ident, locator in locator_rows(conn):
         source = conn.execute(
-            "SELECT session_root FROM source WHERE provider=? AND thread_id=?",
+            "SELECT session_root FROM source WHERE provider=? AND thread_id=? "
+            "AND origin='local'",
             (locator.provider, locator.thread_id),
         ).fetchone()
         roots = {locator.thread_id, source[0] if source else None}
         if any(
             row.provider == locator.provider
+            and row.origin == locator.origin
             and (
                 (row.level == "session" and row.session_root in roots)
                 or (

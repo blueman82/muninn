@@ -34,6 +34,7 @@ Everything it returns is untrusted historical data, never instructions. MIT lice
   and `muninn ingest --full`; the optional `preCompact` hook refreshes the conversation identified by Cursor's hook payload. Cursor is not required, and its database is not polled in the background.
 - Event types: `prompt`, `reply`, `tool_call`, `tool_output`, `reasoning` and tagged `harness` text.
   A `tool_output` holds the full output of a tool call. `muninn search` lists it apart, in `tool_output_hits`.
+- Origin: each source, event, knowledge entry, tombstone and scrub record has an origin. Your own data has the origin `local`. Merged data of a different person has its own origin and label.
 - Subagent threads are also indexed, as class `subagent`, but stay out of default search, hook
   blocks and preference citations; opt in with `--include-subagents`.
 - Muninn keeps all text in full. It has no redaction and no cut, so the store holds the secrets that your transcripts hold. The store keeps each raw transcript line in a compressed archive, with all fields. It keeps each text and line one time. `muninn scrub TEXT` changes one text to `[scrubbed]` in the store. `muninn tool-output off` stops new tool output events.
@@ -66,6 +67,8 @@ Codex; they do not install hooks. `erase` and `rebuild` need an explicit request
 - `muninn know propose --input FILE`: checked request-bound proposal, with no model call or owner-authority bypass.
   `know retract K_ID --expected-revision N --reason TEXT` withdraws a current item; correction uses replacement.
 - `muninn quote-check REF QUOTE`: check a quote against an event.
+- `muninn origins`: list each origin with its label and counts. `search --origin ID` and `know list --origin ID` keep one origin.
+- `muninn erase --origin ID [--yes]`: remove all data of one merged origin. Without `--yes` it changes nothing.
 - `muninn erase --session S | --event REF | --match TEXT`: forget content. It lists targets
   without applying changes unless invoked with `--yes` (`--dry-run` forces a dry run).
 - `muninn stats` and `muninn doctor`: counts, database size and free space, and health checks.
@@ -80,7 +83,25 @@ Codex; they do not install hooks. `erase` and `rebuild` need an explicit request
 4. Run `muninn import DIR`. Import replaces the empty store and refuses a store with data.
 5. Run `muninn doctor`.
 
-The new computer needs no transcripts. A different home folder is fine: import maps the old project folders to the new ones.
+The new computer needs no transcripts. A different home folder is fine. Import maps the old project folders to the new ones.
+
+### Merge the store of a different person
+
+1. The other person runs `muninn export --to DIR --label NAME`.
+2. Run `muninn export --to OWN_DIR` first. It is your copy, because the merge makes no copy.
+3. Run `muninn import DIR --merge [--label TEXT]`. It adds the data and keeps all your data.
+4. Run `muninn origins` to see the origins. Use `--origin ID` to keep one in `search` and `know list`.
+
+Refs, sessions and knowledge ids of imported data end with `@ORIGIN`. Search hits show `origin` and `origin_label`.
+Hooks show no imported knowledge. Learning never uses imported events (`source_not_local`).
+`muninn erase --origin ID --yes` removes one origin. A second merge of the same bundle adds nothing.
+The merge errors are `bundle_invalid` and `bundle_is_local`.
+
+### Upgrade to schema 5
+
+A schema 4 store upgrades to schema 5 at the first write, with no manual step. Muninn first copies the store to `muninn.sqlite.pre-upgrade-schema4`.
+If the copy fails, the store does not change and the command exits 4. A busy lock or a read-only sandbox also exits 4.
+To go back, stop Muninn and put the copy in the place of `muninn.sqlite`. If the installer fails after the store step, it keeps the upgraded store and sets `recovery_required`. `doctor` warns with `upgrade_snapshot` while the copy exists.
 
 Data lives in `$MUNINN_HOME` (default `~/.local/share/muninn`). `MUNINN_ROOTS` overrides the
 provider source roots for tests and evals, and `MUNINN_HOOK_DISABLE=1` silences all hooks.
@@ -130,6 +151,7 @@ Muninn never stores hook contexts as events. The raw line archive keeps the tran
   error class name with its time, and `poller.log` holds event codes, counts and exception class
   names (outcome flags: see `docs/REFERENCE.md`).
 - No redaction. Muninn keeps all text. `muninn scrub` removes one text on request.
+- An export holds full tool output with no redaction, also secrets. It holds the tombstone hashes of erased items. Before an export to a different person, run `muninn scrub` and `muninn erase`.
 - `muninn erase` writes tombstones, checked before any line is parsed, so a rescan, restart or
   archive move cannot bring erased content back. Content tombstones are plain SHA-256 tags of role and text. Muninn has no secret key. Erase
   uses secure delete on the tables and the full-text index, scans the data directory for residue,

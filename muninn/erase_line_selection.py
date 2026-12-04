@@ -8,6 +8,7 @@ from muninn import classify, decision_erase, store_text
 from muninn.erase_family import copies_of
 from muninn.erase_target import Target
 from muninn.knowledge_erase_state import SupportClosure
+from muninn.origin import split
 from muninn.tombstone_intent import IntentRow
 from muninn.tombstone_rows import tombstone_row
 
@@ -57,11 +58,12 @@ def add_line(
             thread_id=source["thread_id"],
             line=line,
             line_sha256=digest,
+            origin=source["origin"],
         )
     )
     pairs = {(r[2], r[3]) for r in rows}
     target.content += [
-        (source["provider"], source["thread_id"], role, text)
+        (source["provider"], source["thread_id"], role, text, source["origin"])
         for role, text in sorted(pairs)
     ]
     if not copies:
@@ -78,18 +80,21 @@ def evidence_lines(
         row = conn.execute(
             "SELECT * FROM review_evidence WHERE id=?", (ident,)
         ).fetchone()
+        thread, origin = split(row["thread_id"])
         target.tombstones.append(
             tombstone_row(
                 row["provider"],
                 "line",
-                thread_id=row["thread_id"],
+                thread_id=thread,
                 line=row["line"],
                 line_sha256=row["line_sha256"],
+                origin=origin,
             )
         )
         source = conn.execute(
-            "SELECT * FROM source WHERE provider=? AND thread_id=?",
-            (row["provider"], row["thread_id"]),
+            "SELECT * FROM source WHERE provider=? AND thread_id=? "
+            "AND origin=?",
+            (row["provider"], thread, origin),
         ).fetchone()
         if source is None or source["id"] in target.sources:
             continue
@@ -123,8 +128,9 @@ def decision_lines(
             )
         )
         source = conn.execute(
-            "SELECT * FROM source WHERE provider=? AND thread_id=?",
-            (row.provider, row.thread_id),
+            "SELECT * FROM source WHERE provider=? AND thread_id=? "
+            "AND origin=?",
+            (row.provider, row.thread_id, row.origin),
         ).fetchone()
         if (
             source is not None

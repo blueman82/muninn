@@ -13,9 +13,10 @@ from collections.abc import Generator, Mapping
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, NamedTuple, TypedDict, cast
+from typing import Literal, NamedTuple, NotRequired, TypedDict, cast
 
 from muninn import platform_io
+from muninn.origin import LOCAL
 from muninn.tombstone_names import CONTENT_PREFIX, TOMBSTONE_FILE
 
 KEY_FIELDS = (
@@ -25,9 +26,10 @@ KEY_FIELDS = (
     "thread_id",
     "line",
     "line_sha256",
+    "origin",
 )
 type IntentKey = tuple[
-    str, str, str | None, str | None, int | None, str | None
+    str, str, str | None, str | None, int | None, str | None, str
 ]
 
 
@@ -41,6 +43,8 @@ class TombstoneRow(TypedDict):
     line: int | None
     line_sha256: str | None
     created_at: float
+    # Only an imported origin is written, so a local line stays as before.
+    origin: NotRequired[str]
 
 
 class IntentRow(NamedTuple):
@@ -53,11 +57,12 @@ class IntentRow(NamedTuple):
     line: int | None
     line_sha256: str | None
     created_at: float
+    origin: str = LOCAL
 
     @property
     def key(self) -> IntentKey:
-        """The existing six-field semantic identity."""
-        return self[:6]
+        """The semantic identity: the six fields and the origin."""
+        return (*self[:6], self.origin)
 
 
 @dataclass(frozen=True)
@@ -112,6 +117,9 @@ def canonical_record(row: Mapping[str, object]) -> IntentRow:
     """Validate one existing record shape without rewriting its encoding."""
     if set(row) - {*KEY_FIELDS, "created_at"}:
         raise ValueError("erasure_intent_invalid")
+    origin = row.get("origin", LOCAL)
+    if not isinstance(origin, str) or not origin.strip():
+        raise ValueError("erasure_intent_invalid")
     provider, level = row.get("provider"), row.get("level")
     if provider not in ("codex", "claude", "cursor") or level not in (
         "session",
@@ -149,6 +157,7 @@ def canonical_record(row: Mapping[str, object]) -> IntentRow:
         line,
         digest,
         _timestamp(row.get("created_at")),
+        origin,
     )
 
 
@@ -206,7 +215,12 @@ def read_intent(conn: sqlite3.Connection, home: Path) -> TombstoneIntent:
     Returns:
         Deduplicated immutable intent and its not-yet-inserted records.
     """
-    fields = (*KEY_FIELDS, "created_at")
+    fields = (*KEY_FIELDS[:6], "created_at", "origin")
+    try:
+        conn.execute("SELECT origin FROM tombstone LIMIT 0")
+    except sqlite3.OperationalError:
+        # A checked schema 4 source has no origin column; its rows are local.
+        fields = fields[:-1]
     rows = {
         record.key: record
         for values in conn.execute(

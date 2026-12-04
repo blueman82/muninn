@@ -223,7 +223,8 @@ def _mark_missing(
     """
     marks = ",".join("?" * len(roots))
     rows = conn.execute(
-        f"SELECT id FROM source WHERE status = 'active' AND root IN ({marks})",
+        "SELECT id FROM source WHERE status = 'active' AND origin = 'local'"
+        f" AND root IN ({marks})",
         tuple(roots),
     )
     gone = [(r[0],) for r in rows if r[0] not in seen]

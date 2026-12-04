@@ -189,7 +189,7 @@ def _jsonl_source(
         if path.is_relative_to(root):
             rows.extend(
                 conn.execute(
-                    "SELECT * FROM source WHERE provider=? "
+                    "SELECT * FROM source WHERE provider=? AND origin='local' "
                     "AND root=? AND path=?",
                     (provider, name, path.relative_to(root).as_posix()),
                 ).fetchall()

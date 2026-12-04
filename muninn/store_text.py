@@ -191,6 +191,7 @@ def drop_tombstoned_lines(conn: sqlite3.Connection) -> None:
     conn.execute(
         "DELETE FROM source_line WHERE EXISTS (SELECT 1 FROM tombstone t"
         " JOIN source s ON s.provider = t.provider"
-        " AND s.thread_id = t.thread_id WHERE t.level = 'line'"
+        " AND s.thread_id = t.thread_id AND s.origin = t.origin"
+        " WHERE t.level = 'line'"
         " AND s.id = source_line.source_id AND t.line = source_line.line)"
     )
