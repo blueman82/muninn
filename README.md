@@ -68,7 +68,8 @@ Codex; they do not install hooks. `erase` and `rebuild` need an explicit request
   `know retract K_ID --expected-revision N --reason TEXT` withdraws a current item; correction uses replacement.
 - `muninn quote-check REF QUOTE`: check a quote against an event.
 - `muninn origins`: list each origin with its label and counts. `search --origin ID` and `know list --origin ID` keep one origin.
-- `muninn erase --origin ID [--yes]`: remove all data of one merged origin. Without `--yes` it changes nothing.
+- `muninn erase --origin ID_OR_LABEL [--yes]`: remove all data of one merged origin. Without `--yes` it changes nothing.
+- `muninn erase --bundle DIR --keep-scope PATH [--yes]`: erase in an export bundle and keep only the sessions of one subject. `--keep-session ID` and `--keep-match TEXT` also keep sessions. The live store does not change.
 - `muninn erase --session S | --event REF | --match TEXT`: forget content. It lists targets
   without applying changes unless invoked with `--yes` (`--dry-run` forces a dry run).
 - `muninn stats` and `muninn doctor`: counts, database size and free space, and health checks.
@@ -85,6 +86,15 @@ Codex; they do not install hooks. `erase` and `rebuild` need an explicit request
 
 The new computer needs no transcripts. A different home folder is fine. Import maps the old project folders to the new ones.
 
+### Give a colleague one subject
+
+1. Run `muninn export --to DIR`. The default label is your git name.
+2. Run `muninn erase --bundle DIR --keep-scope PATH --dry-run` to see the counts.
+3. Run the same command with `--yes`. The bundle then holds only the sessions of that scope, and `manifest.json` has the new SHA-256 values.
+4. Give DIR to your colleague.
+
+The erase in a bundle writes no tombstone. A bundle after an erase holds no tombstones of removed sessions, so the receiver gets no list of removed content. The live store does not change.
+
 ### Merge the store of a different person
 
 1. The other person runs `muninn export --to DIR --label NAME`.
@@ -93,7 +103,9 @@ The new computer needs no transcripts. A different home folder is fine. Import m
 4. Run `muninn origins` to see the origins. Use `--origin ID` to keep one in `search` and `know list`.
 
 Refs, sessions and knowledge ids of imported data end with `@ORIGIN`. Search hits show `origin` and `origin_label`.
-Hooks show no imported knowledge. Learning never uses imported events (`source_not_local`).
+SessionStart shows the imported knowledge of a matching project, in its own part after the local knowledge. Each item shows its label, for example `from Ana Example`, and the frame says that it is guidance of a different person. `know context` lists it in `imported_notes` and `imported_guides`.
+To remove it, run `muninn erase --origin LABEL --yes`.
+Learning never uses imported events (`source_not_local`).
 `muninn erase --origin ID --yes` removes one origin. A second merge of the same bundle adds nothing.
 The merge errors are `bundle_invalid` and `bundle_is_local`.
 
@@ -118,6 +130,7 @@ is flagged in the hook block; every CLI answer carries the poller's state.
   and a guide index, with UUIDs, revisions, scope and complete note conditions/support/expiry. Whole items that
   cannot fit are omitted truthfully. UTF-8 caps: 4,000 bytes (Codex 2,800), also bounded by installed policy.
   Knowledge is untrusted evidence; guide titles are navigation only. Open current revisions and cited originals.
+  Imported knowledge of a matching project follows the local items, with its label on each item.
 - UserPromptSubmit (`muninn hook prompt --provider claude|codex`): matching current knowledge previews first,
   then at most 3 earlier prompt/reply events from this repo, excluding the caller's session. UTF-8 caps:
   1,500 bytes (Codex 900). Prompts with fewer than 3 query terms or starting `/` are skipped.
@@ -151,7 +164,7 @@ Muninn never stores hook contexts as events. The raw line archive keeps the tran
   error class name with its time, and `poller.log` holds event codes, counts and exception class
   names (outcome flags: see `docs/REFERENCE.md`).
 - No redaction. Muninn keeps all text. `muninn scrub` removes one text on request.
-- An export holds full tool output with no redaction, also secrets. It holds the tombstone hashes of erased items. Before an export to a different person, run `muninn scrub` and `muninn erase`.
+- An export holds full tool output with no redaction, also secrets. It holds the tombstone hashes of erased items. Before an export to a different person, run `muninn scrub`. To give only one subject, run `muninn erase --bundle DIR --keep-scope PATH --yes` on the bundle after the export. A bundle after that erase holds no tombstones of removed sessions.
 - `muninn erase` writes tombstones, checked before any line is parsed, so a rescan, restart or
   archive move cannot bring erased content back. Content tombstones are plain SHA-256 tags of role and text. Muninn has no secret key. Erase
   uses secure delete on the tables and the full-text index, scans the data directory for residue,

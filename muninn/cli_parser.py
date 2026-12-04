@@ -160,11 +160,37 @@ def _add_reading(cmd: _Commands) -> None:
 def _add_maintenance(cmd: _Commands) -> None:
     """Register the commands that maintain or inspect the store."""
     p = cmd.add("erase", "forget a session, an event or a string")
-    what = p.add_mutually_exclusive_group(required=True)
+    what = p.add_mutually_exclusive_group()
     what.add_argument("--session")
     what.add_argument("--event")
     what.add_argument("--match")
-    what.add_argument("--origin", help="remove all data of one origin")
+    p.add_argument(
+        "--origin",
+        metavar="ID_OR_LABEL",
+        help="remove all data of one origin, or limit the other selectors",
+    )
+    p.add_argument(
+        "--bundle", metavar="DIR", help="erase in an export bundle folder"
+    )
+    p.add_argument(
+        "--keep-scope",
+        action="append",
+        default=[],
+        metavar="SCOPE",
+        help="keep the sessions of this scope; remove the others",
+    )
+    p.add_argument(
+        "--keep-session",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="keep this session; remove the others",
+    )
+    p.add_argument(
+        "--keep-match",
+        metavar="TEXT",
+        help="keep each session with this text; remove the others",
+    )
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--yes", action="store_true", help="really erase")
     p = cmd.add("scrub", "change a string to [scrubbed] everywhere")

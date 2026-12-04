@@ -14,11 +14,14 @@ from muninn import (
     cli_core,
     cursor_import,
     erase,
+    erase_bundle,
     erase_origin,
+    erase_select,
     ingest,
     obs,
     scrub,
     store,
+    store_bundle,
     tool_output_switch,
 )
 from muninn.cli_core import Env, Out, Record, Result, counts
@@ -102,6 +105,33 @@ def ingest_command(
     return 0, out
 
 
+def _selectors(a: Namespace) -> erase_select.Keep:
+    """Check the selector rules of ``muninn erase``.
+
+    Args:
+        a: The parsed arguments.
+
+    Returns:
+        The keep selectors.
+
+    Raises:
+        SelectError: ``selector_missing``, ``selector_conflict`` or
+            ``keep_needs_bundle_or_origin``. No file has changed then.
+    """
+    keep = erase_select.Keep(
+        tuple(a.keep_scope), tuple(a.keep_session), a.keep_match
+    )
+    remove = a.session is not None or a.event is not None
+    remove = remove or a.match is not None
+    if not (remove or keep or a.origin is not None):
+        raise erase_select.SelectError("selector_missing")
+    if remove and keep:
+        raise erase_select.SelectError("selector_conflict")
+    if keep and a.bundle is None and a.origin is None:
+        raise erase_select.SelectError("keep_needs_bundle_or_origin")
+    return keep
+
+
 def erase_command(
     a: Namespace,
     env: Env,
@@ -110,31 +140,57 @@ def erase_command(
 ) -> Result:
     """Run ``muninn erase``; without ``--yes`` it is always a dry run."""
     dry = a.dry_run or not a.yes
-    if a.origin is not None:
-        return _erase_origin(a, home, record)
-    out: Out = erase.run_erase_request(
-        home,
-        erase.EraseRequest(a.session, a.event, a.match, dry),
-        env=env,
-        wait_s=cli_core.WRITER_WAIT_S,
-    )
+    try:
+        keep = _selectors(a)
+        if a.bundle is not None:
+            return _erase_bundle(a, keep, dry, record)
+        if a.origin is not None and not (
+            keep or a.session or a.event or a.match
+        ):
+            return _erase_origin(a, home, record)
+        out: Out = erase.run_erase_request(
+            home,
+            erase.EraseRequest(
+                a.session, a.event, a.match, dry, a.origin, keep
+            ),
+            env=env,
+            wait_s=cli_core.WRITER_WAIT_S,
+        )
+    except erase_select.SelectError as refused:
+        return 2, {"error": str(refused)}
     if dry and not a.dry_run:
         out["note"] = "dry run: add --yes to erase"
     record["counts"] = counts(out)
     return 0, out
 
 
+def _erase_bundle(
+    a: Namespace, keep: erase_select.Keep, dry: bool, record: Record
+) -> Result:
+    """Run ``muninn erase --bundle``; the live store stays shut."""
+    request = erase_bundle.BundleRequest(
+        a.session, a.event, a.match, a.origin, keep
+    )
+    try:
+        out: Out = erase_bundle.run_bundle_erase(
+            Path(a.bundle).expanduser(), request, dry_run=dry
+        )
+    except store_bundle.BundleInvalidError:
+        return 2, {"error": "bundle_invalid"}
+    if dry and not a.dry_run:
+        out["note"] = "dry run: add --yes to erase"
+    record["counts"] = counts(out["removed"])
+    return 0, out
+
+
 def _erase_origin(a: Namespace, home: Path, record: Record) -> Result:
     """Run ``muninn erase --origin``; without ``--yes`` it only reports."""
-    try:
-        out: Out = erase_origin.run_erase_origin(
-            home,
-            a.origin,
-            yes=a.yes and not a.dry_run,
-            wait_s=cli_core.WRITER_WAIT_S,
-        )
-    except erase_origin.OriginError as refused:
-        return 2, {"error": str(refused)}
+    out: Out = erase_origin.run_erase_origin(
+        home,
+        a.origin,
+        yes=a.yes and not a.dry_run,
+        wait_s=cli_core.WRITER_WAIT_S,
+    )
     if out["dry_run"]:
         out["note"] = "dry run: add --yes to erase"
     record["counts"] = counts(out)

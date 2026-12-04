@@ -164,7 +164,7 @@ A single typed view keeps its fields at this JSON object's root, with the same n
 | `muninn know search QUERY [--all-projects] [--task TASK]` | SQLite FTS5 search of current permitted knowledge. No embeddings. Each item has `origin`. |
 | `muninn know show K_ID [--revision N]` | `KnowledgeView` fields (with `origin`) plus `evidence_sources` and `proof` (the full owner proofs). This maps each `E_` ID to the transcript `ref` and `line_sha256` for that revision. Unavailable sources have null locators. Historical revisions need `--revision`. Explicit show can keep withdrawn content. |
 | `muninn know show --proof K_ID [--revision N]` | Only `id`, `revision` and `proof` (the full owner messages), with no stored text. Agents use it when they need the owner's own words. |
-| `muninn know context [--task TASK]` | `KnowledgeContext`: `schema_version`, complete note views in `notes`, compact `guides` (`id`, `revision`, `title`, `scope`), `unresolved_ids`, `truncated`. Bound by installed policy's `context_bytes`. |
+| `muninn know context [--task TASK]` | `KnowledgeContext`: `schema_version`, complete note views in `notes`, compact `guides` (`id`, `revision`, `title`, `scope`), `unresolved_ids`, `truncated`. Bound by installed policy's `context_bytes`. It also has `imported_notes`, `imported_guides` and `imported_truncated`: the knowledge of other people for the current project. Each entry has the fields of a local entry, plus `origin` and `origin_label`. The imported lists have their own byte cap, equal to `context_bytes`. With no imported item, each list is empty. |
 | `muninn know context --page N [--provider claude\|codex\|cursor]` | Plain text, not JSON: page N of the session-start memories in the same untrusted-data frame and layout as the start block, with control characters replaced. The header says `page N · X of Y`, and `page N of N · X of Y` on the last page. Page 1 is the start block's list. Each page continues where the last one stopped, so each memory appears once. `--provider` (default `claude`) sets the page size: Claude and Cursor 4,000 bytes, Codex 2,800. `--page` with `--task` reports `page_task_unsupported`; `--provider` without `--page` reports `provider_needs_page`; page 0 or a missing page reports `page_unavailable`. |
 | `muninn know propose --input FILE` | Strict `ProposalInput`, then a checked current local `attempt` and `Receipt`. No model invocation. |
 | `muninn know retract K_ID --expected-revision N --reason TEXT` | Checked withdrawal of that current revision. Reports `KnowledgeView`. |
@@ -543,17 +543,21 @@ Muninn does not redact. A note sentence can hold any text that a run read.
 | `muninn doctor` | Health checks, see below. Exit 1 if an error-level check is `false`. |
 | `muninn compact` | VACUUM the database with the writer lock held. Answer `compact.bytes_before`/`bytes_after`, `db_space`. Refuses without about one database of free disk |
 | `muninn rebuild` | Rebuilds the store from the transcripts and keeps the old file as `muninn.sqlite.recovery-<id>`. It copies each governed table, keeps Cursor and missing-source history, re-ingests all transcripts and replays erase intent. |
-| `muninn export --to DIR [--label TEXT]` | Writes a bundle of the store to DIR. DIR must not exist or must be an empty folder. Export takes the writer lock and copies the store with the SQLite backup API. The bundle holds `manifest.json`, `muninn.sqlite`, `tombstones.jsonl` and each setting file that exists (`learning.json`, `recall.off`, `recall.advisory`, `tool-output.off`). It holds no log, `status.json`, `writer.lock` or kept store copy. The manifest has `format` (`muninn-export`), `home` (the resolved home folder), `store_id`, `label` and `files` (file name to SHA-256). `--label TEXT` sets the label. The default label is the name of the home folder. The manifest also holds the URL of the remote `origin` of each git scope. DIR has mode 0700 and each file 0600. Answer: `to`, `files`, `counts` (`events`, `tool_output`, `knowledge`, `tombstones`, `raw_lines`, `scrub_records`) and `raw_backfill` (sources with lines not yet in the raw line archive). Errors: `export_target_exists` (exit 2), `busy` (3), `store_unavailable` (4). **Privacy:** an export holds full tool output with no redaction, also secrets. It also holds the tombstone hashes of erased items. Before an export to a different person, run `muninn scrub` and `muninn erase`. |
+| `muninn export --to DIR [--label TEXT]` | Writes a bundle of the store to DIR. DIR must not exist or must be an empty folder. Export takes the writer lock and copies the store with the SQLite backup API. The bundle holds `manifest.json`, `muninn.sqlite`, `tombstones.jsonl` and each setting file that exists (`learning.json`, `recall.off`, `recall.advisory`, `tool-output.off`). It holds no log, `status.json`, `writer.lock` or kept store copy. The manifest has `format` (`muninn-export`), `home` (the resolved home folder), `store_id`, `label` and `files` (file name to SHA-256). `--label TEXT` sets the label. The default label is the global git name (`git config --global --get user.name`). If that is empty, it is the first comma field of the full name of the user account. Then it is the name of the home folder. The manifest also holds the URL of the remote `origin` of each git scope. DIR has mode 0700 and each file 0600. Answer: `to`, `files`, `counts` (`events`, `tool_output`, `knowledge`, `tombstones`, `raw_lines`, `scrub_records`) and `raw_backfill` (sources with lines not yet in the raw line archive). Errors: `export_target_exists` (exit 2), `busy` (3), `store_unavailable` (4). **Privacy:** an export holds full tool output with no redaction, also secrets. It also holds the tombstone hashes of erased items. Before an export to a different person, run `muninn scrub` and `muninn erase`. |
 | `muninn import DIR [--merge [--label TEXT]]` | Without `--merge`, it reads a bundle into the data home and does not merge. It replaces a store with no owner data, so run `bin/muninn-install` first. A store holds owner data if `event_row`, `knowledge`, `tombstone`, `scrub_record`, `memory_candidate` or `review_request` has a row, or if `tombstones.jsonl` is not empty. Import checks the manifest, the file names and the SHA-256 of each file, then copies the store with the backup API. Setting files of the bundle replace those of the data home, and a setting file that the bundle lacks is removed. If the home folder differs from the manifest `home`, import adds `scope_path` rows with method `alias`, so project folders under the new home use the old scopes. Answer: `files`, `counts` as for export, and `aliases` (rows added). Errors: `bundle_invalid` (exit 2: missing folder, bad manifest, unknown name, wrong hash, a newer schema or unusable store), `store_exists` (2), `busy` (3), `store_unavailable` (4). Nothing changes after an error. A schema 4 bundle is accepted. Muninn upgrades a private copy of its store and leaves the bundle files unchanged. A marked schema 2 or schema 3 bundle gives `bundle_invalid` with the field `release` (`cfd04b4`), the release to install first. See "Merging a bundle". |
 | `muninn origins` | Lists each origin with `origin`, `label`, `events` and `knowledge`. The local origin is `local`. | `origins[]` |
-| `muninn erase --origin ID [--yes]` | Removes all data of one origin. See "Origins". |
+| `muninn erase --origin ID_OR_LABEL [--yes]` | Removes all data of one origin. See "Origins". |
+| `muninn erase --bundle DIR ...` | Erases in an export bundle. See "Erase in a bundle". |
 | `muninn erase` | Forgets selected events and the knowledge, evidence, requests and questions that rest on them. Without `--yes` it is a dry run. See below. |
 | `muninn scrub TEXT [--yes]` | Changes TEXT to `[scrubbed]`. Without `--yes` it is a dry run. See below. |
 | `muninn tool-output on\|off\|status` | Turns new tool output events on or off. Answer `tool_output`: `on` or `off`. |
 | `muninn hook ...` | Provider hooks: payload on stdin, compact JSON on stdout, exit 0 always. |
 
 ```text
-muninn erase --session S | --event REF | --match TEXT [--dry-run] [--yes]
+muninn erase [--bundle DIR] [--origin ID_OR_LABEL]
+             [--session S | --event REF | --match TEXT]
+             [--keep-scope SCOPE ...] [--keep-session ID ...]
+             [--keep-match TEXT] [--dry-run] [--yes]
 muninn hook session-start|prompt|session-end|pre-compact --provider claude|codex|cursor
 ```
 
@@ -635,15 +639,54 @@ A ref, a session or a knowledge id of imported data ends with `@ORIGIN`. A ref w
 `origin` and `origin_label` appear on search hits, tool output hits and knowledge entries. `origin` appears on `sessions` items and on `know list`, `know search` and `know show`.
 `search --origin ID` and `know list --origin ID` give only the data of that origin. The plain text of `search` names the label of each imported hit.
 `muninn origins` lists the origins.
-SessionStart and `know context` show no imported knowledge. UserPromptSubmit adds no memory text.
+SessionStart and `know context` show the imported knowledge of a matching project, with no new command and no setting. UserPromptSubmit adds no memory text.
+The imported part comes after all lines of the local block, before the closing frame line. One frame line says that these items are guidance of a different person. It is not guidance of the local user.
+Each imported item shows its full id with the `@ORIGIN` end and the text `from LABEL`. The label passes through the same cleaning as other stored text, so it stays on one line.
+Imported knowledge matches when an event of its evidence has the scope of the current project. It passes the same eligibility checks as local knowledge, with the stored scope of the item.
+The imported part uses only the bytes left under the block limit. An item that does not fit is left out whole. With no matching item, the block is the same as before.
+To remove it, run `muninn erase --origin LABEL --yes`.
 Learning never uses imported events. `learn request --session` of an imported session gives exit 2 with `source_not_local`.
 An imported source has the status `missing`. `ingest`, `ingest --full` and `rebuild` keep all imported data.
 
+`--origin TEXT` takes an origin id or a label. The id comes first. A label of two origins gives exit 2 with `origin_ambiguous`. An `@ORIGIN` end that differs from `--origin` gives exit 2 with `origin_mismatch`.
+`--origin` also limits the other selectors. With `--match` it limits the match to the data and the knowledge of that origin. With `--session` or `--event` it names data of that origin. With keep selectors it removes each session of that origin that no keep selector names.
 `muninn erase --origin ID` is a dry run and changes nothing. With `--yes`, it removes all data of that origin.
 This includes its tombstones, its journal entries and its scrub records. A later merge of that origin adds the data again.
 `erase --origin local` gives exit 2 with `origin_local`. An unknown origin gives exit 2 with `origin_unknown`.
 `erase --event` and `erase --session` accept a ref or a session that ends with `@ORIGIN`. A local erase of imported data writes tombstones with the origin of that data. A later merge does not bring it back.
 A local `muninn scrub` acts on all origins.
+
+## Erase in a bundle
+
+`muninn erase --bundle DIR` works on the store of an export bundle. It never opens or creates the live store and takes no writer lock.
+The procedure to give a colleague one subject is: export, erase in the bundle, then give the bundle.
+
+```sh
+muninn export --to DIR
+muninn erase --bundle DIR --keep-scope /path/to/project --dry-run
+muninn erase --bundle DIR --keep-scope /path/to/project --yes
+```
+
+The remove selectors `--session`, `--event` and `--match` work in a bundle with the same meaning as on the live store.
+`--origin` reads the origins and labels of the bundle store.
+The keep selectors keep full sessions and remove each other session. They do not follow fork families. The keep selectors together keep the union of their sessions.
+`--keep-scope SCOPE` names the sessions with an event in the scope whose key or path equals SCOPE or its real path.
+`--keep-session ID` names one session. `--keep-match TEXT` names each session with an event whose text holds TEXT, at least four characters.
+Keep selectors need `--bundle` or `--origin`. They do not mix with `--session`, `--event` or `--match`.
+
+The erase removes the sources, events, texts, raw lines and full-text rows of removed data. It removes the learning rows of each removed thread and the decision rows of removed requests.
+A knowledge entry goes with all its rows when it has evidence in removed data and none in kept data. In keep mode it goes when it has no evidence in a kept session. With `--match`, it also goes when its text holds the match.
+A knowledge entry with evidence in kept data stays, and the evidence rows of removed data lose their excerpt.
+The erase writes no tombstone into the bundle, so the receiver gets no list of removed content. It removes each tombstone row and journal line of a removed session or thread. In keep mode it removes each one that names no kept session and no thread of a kept session.
+A bundle store of schema 4 becomes a schema 5 store. The new store file has mode 0600. A journal with no line left goes from the bundle and from the `files` of the manifest.
+The erase writes the new SHA-256 of each changed file into `manifest.json`, and `muninn import DIR` accepts the bundle. An error before the files are replaced leaves each bundle file as it was.
+
+Without `--yes`, or with `--dry-run`, nothing changes and the answer has `dry_run: true`. Without `--yes` and `--dry-run`, the answer also has `note`.
+The answer has `dry_run`, `mode` (`keep`, `session`, `event`, `match` or `origin`), `bundle` (the absolute path), `removed` and `kept_sessions`. A real erase also gives `residue`: 0, or the list of bundle files that hold removed text.
+`removed` has the counts `sessions`, `sources`, `events`, `raw_lines`, `knowledge`, `tombstones` and `journal_lines`. A dry run gives the same counts as the run with `--yes`.
+The answers and the call log hold counts, codes, ids and paths only.
+
+Errors, all with exit 2 and no changed file: `selector_missing`, `selector_conflict`, `keep_needs_bundle_or_origin`, `keep_scope_unknown`, `keep_session_unknown`, `keep_match_short`, `keep_nothing` and `bundle_invalid`. `bundle_invalid` means that the manifest, a SHA-256 value or the store fails its check.
 
 ## `muninn erase`
 

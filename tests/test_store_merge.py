@@ -22,6 +22,7 @@ from tests.store_merge_support import (
     store_id,
 )
 from tests.store_move_support import (
+    GIT_NAME,
     KEEP,
     LATER,
     LATER_WORD,
@@ -191,7 +192,7 @@ class MergeTests(MergeCase):
         self.export()
         manifest = json.loads((self.bundle / "manifest.json").read_text())
         self.assertRegex(manifest["store_id"], "^[0-9a-f]{32}$")
-        self.assertEqual(manifest["label"], "homeA")
+        self.assertEqual(manifest["label"], GIT_NAME)
         again = self.tmp / "again"
         self.ok("export", "--to", str(again))
         self.assertEqual(store_id(again), store_id(self.bundle))

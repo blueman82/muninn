@@ -18,7 +18,7 @@ import sqlite3
 import time
 from collections.abc import Mapping
 from contextlib import ExitStack, suppress
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from muninn import ingest, query, store, store_text
@@ -30,6 +30,7 @@ from muninn.erase_collect import (
     collect_session,
     content_tombstones,
 )
+from muninn.erase_keep import collect_keep
 from muninn.erase_residue import (
     archive_residue,
     aside_files,
@@ -39,12 +40,19 @@ from muninn.erase_residue import (
     still_stored,
     vocab_left,
 )
+from muninn.erase_select import (
+    NO_KEEP,
+    Keep,
+    SelectError,
+    resolve_origin,
+    tail_origin,
+)
 from muninn.knowledge_erase import (
     ErasureSummary,
     erase_attempt_material,
     erase_support_closure,
 )
-from muninn.origin import LOCAL, split
+from muninn.origin import LOCAL, join, split
 from muninn.store_maint import maintenance_connection
 from muninn.tombstone_names import TOMBSTONE_FILE
 from muninn.tombstones import append_tombstones, reapply_tombstones
@@ -82,12 +90,19 @@ class EraseRequest:
     event_ref: str | None = None
     match: str | None = None
     dry_run: bool = False
+    origin: str | None = None
+    keep: Keep = field(default_factory=Keep)
 
 
 def _pick_mode(
-    session: str | None, event_ref: str | None, match: str | None
+    session: str | None,
+    event_ref: str | None,
+    match: str | None,
+    keep: Keep = NO_KEEP,
 ) -> str:
     """Return which selector was given, or raise if not exactly one."""
+    if keep and not (session or event_ref or match):
+        return "keep"
     picked = [
         mode
         for mode, value in (
@@ -273,6 +288,31 @@ def erase(
     )
 
 
+def _collect(
+    conn: sqlite3.Connection, request: EraseRequest, mode: str
+) -> Target:
+    """Fill the plan for the selector of the request."""
+    target = Target()
+    origin = (
+        None
+        if request.origin is None
+        else resolve_origin(conn, request.origin)
+    )
+    if mode == "keep":
+        if origin is None:
+            raise SelectError("keep_needs_bundle_or_origin")
+        collect_keep(conn, target, request.keep, origin)
+    elif request.session is not None:
+        root, owner = tail_origin(request.session, origin)
+        collect_session(conn, target, join(root, owner))
+    elif request.event_ref is not None:
+        base, owner = tail_origin(request.event_ref, origin)
+        collect_event(conn, target, join(base, owner))
+    elif request.match is not None:
+        collect_match(conn, target, request.match, origin)
+    return target
+
+
 def _erase(
     conn: sqlite3.Connection,
     home: Path,
@@ -280,20 +320,11 @@ def _erase(
     env: Mapping[str, str],
 ) -> dict[str, object]:
     """Collect and erase once under the caller's established barriers."""
-    session, event_ref, match = (
-        request.session,
-        request.event_ref,
-        request.match,
-    )
     dry_run = request.dry_run
-    mode = _pick_mode(session, event_ref, match)
-    target = Target()
-    if session is not None:
-        collect_session(conn, target, session)
-    elif event_ref is not None:
-        collect_event(conn, target, event_ref)
-    elif match is not None:
-        collect_match(conn, target, match)
+    mode = _pick_mode(
+        request.session, request.event_ref, request.match, request.keep
+    )
+    target = _collect(conn, request, mode)
     collect_knowledge(conn, target)
     out: dict[str, object] = {
         "dry_run": dry_run,
@@ -311,7 +342,7 @@ def _erase(
     } | aside_report(home)
     if dry_run:
         return out
-    return out | _erase_and_verify(conn, home, target, match)
+    return out | _erase_and_verify(conn, home, target, request.match)
 
 
 def run_erase(
@@ -355,7 +386,7 @@ def run_erase_request(
     Returns:
         Counts and paths only; never erased text or the match string.
     """
-    _pick_mode(request.session, request.event_ref, request.match)
+    _pick_mode(request.session, request.event_ref, request.match, request.keep)
     if request.event_ref is not None:
         query.parse_ref(split(request.event_ref)[0])
     with ExitStack() as resources:

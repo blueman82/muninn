@@ -26,6 +26,7 @@ from muninn.store_bundle import (
     read_manifest,
     sha,
 )
+from muninn.store_label import default_label
 from muninn.tombstone_names import TOMBSTONE_FILE
 
 __all__ = [
@@ -137,7 +138,7 @@ def export_bundle(
         target: Folder that does not exist or is empty.
         wait_s: How long to wait for the writer lock.
         label: The short name of this store in the manifest. The default is
-            the name of the home folder.
+            the git name, the account name, then the home folder name.
 
     Returns:
         The export answer: ``to``, ``files``, ``counts`` and ``raw_backfill``.
@@ -163,7 +164,7 @@ def export_bundle(
                 "format": FORMAT,
                 "home": str(user),
                 "store_id": out.pop("store_id"),
-                "label": label or user.name,
+                "label": label or default_label(user),
                 "remotes": out.pop("remotes"),
                 "files": files,
             }

@@ -14,17 +14,14 @@ from contextlib import ExitStack, closing, suppress
 from pathlib import Path
 
 from muninn import erase_origin_journal, store, store_text
+from muninn.erase_select import SelectError, resolve_origin
 from muninn.origin import LOCAL, SEPARATOR
 from muninn.store_maint import maintenance_connection
 
-__all__ = ["OriginError", "run_erase_origin"]
+__all__ = ["run_erase_origin"]
 
 _STUBS = ("review_request", "review_evidence")
 _VERSIONED = ("knowledge_support", "knowledge_claim")
-
-
-class OriginError(ValueError):
-    """The origin cannot be erased; the message is the error code."""
 
 
 def _tail(origin: str) -> str:
@@ -67,19 +64,6 @@ def _counts(
             ).fetchone()[0]
         ),
     }
-
-
-def _known(conn: sqlite3.Connection, origin: str) -> bool:
-    """Tell whether the store has an origin row or data of the origin."""
-    if conn.execute("SELECT 1 FROM origin WHERE id = ?", (origin,)).fetchone():
-        return True
-    return any(
-        conn.execute(
-            f"SELECT 1 FROM {table} WHERE origin = ?", (origin,)
-        ).fetchone()
-        is not None
-        for table in ("source", "tombstone", "scrub_record")
-    )
 
 
 def _delete_knowledge(conn: sqlite3.Connection, origin: str) -> None:
@@ -153,7 +137,7 @@ def run_erase_origin(
 
     Args:
         home: Data directory.
-        origin: The origin id.
+        origin: The origin id or label.
         yes: Remove the data; without it nothing changes.
         wait_s: Budget for the writer lock.
 
@@ -162,11 +146,12 @@ def run_erase_origin(
         tombstones, journal lines, scrub records and knowledge entries.
 
     Raises:
-        OriginError: ``origin_local`` for the local origin, ``origin_unknown``
-            for an origin with no row and no data.
+        SelectError: ``origin_local`` for the local origin,
+            ``origin_unknown`` for an origin with no row and no data,
+            ``origin_ambiguous`` for a label of two origins.
     """
     if origin == LOCAL:
-        raise OriginError("origin_local")
+        raise SelectError("origin_local")
     with ExitStack() as resources:
         if yes:
             conn = resources.enter_context(
@@ -174,13 +159,14 @@ def run_erase_origin(
             )
         else:
             if not store.db_path(home).is_file():
-                raise OriginError("origin_unknown")
+                raise SelectError("origin_unknown")
             conn = resources.enter_context(
                 closing(store.connect_ro(store.db_path(home)))
             )
-        if not _known(conn, origin):
-            raise OriginError("origin_unknown")
+        found = resolve_origin(conn, origin)
+        if found == LOCAL:
+            raise SelectError("origin_local")
         counts = (
-            _apply(conn, home, origin) if yes else _counts(conn, home, origin)
+            _apply(conn, home, found) if yes else _counts(conn, home, found)
         )
     return {"mode": "origin", "dry_run": not yes, **counts}

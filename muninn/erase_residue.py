@@ -102,8 +102,20 @@ def pick_needles(conn: sqlite3.Connection, target: Target) -> list[bytes]:
     Returns:
         The first 48 bytes of up to 50 distinct texts, longest text first.
     """
+    return needles_of(_texts(conn, target))
+
+
+def needles_of(texts: list[str]) -> list[bytes]:
+    """Pick byte needles from texts about to be erased.
+
+    Args:
+        texts: The texts, which live in memory only.
+
+    Returns:
+        The first 48 bytes of up to 50 distinct texts, longest text first.
+    """
     found: list[bytes] = []
-    for text in sorted(_texts(conn, target), key=len, reverse=True):
+    for text in sorted(texts, key=len, reverse=True):
         # surrogatepass: stored text may hold lone surrogates from a
         # transcript, which strict UTF-8 refuses to encode.
         head = text.encode("utf-8", "surrogatepass")[:NEEDLE_BYTES]

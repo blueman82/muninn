@@ -32,6 +32,7 @@ from muninn.hook_status import (
     store_reason,
 )
 from muninn.hook_status import scope_label as _label
+from muninn.knowledge_imported import imported_entries
 from muninn.platform_io import open_regular
 from muninn.query.answers import knowledge_scopes
 from muninn.review_settings import is_enabled
@@ -319,6 +320,7 @@ def _start_block(
             notes=index_notes(home),
             limit=limit,
             flag=flag,
+            imported=imported_entries(conn, ids, time.time()),
         )
     start_trace(shown, context, trace)
     return text

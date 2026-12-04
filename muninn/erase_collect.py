@@ -21,7 +21,7 @@ from muninn.erase_line_selection import (
 )
 from muninn.erase_target import Target
 from muninn.knowledge_erase import support_closure
-from muninn.origin import join, split
+from muninn.origin import LOCAL, join, of_id, split
 from muninn.tombstone_intent import IntentRow, TombstoneRow, event_tag
 from muninn.tombstone_rows import tombstone_row
 
@@ -170,7 +170,10 @@ def _archive_hits(
 
 
 def collect_match(
-    conn: sqlite3.Connection, target: Target, match: str
+    conn: sqlite3.Connection,
+    target: Target,
+    match: str,
+    origin: str | None = None,
 ) -> None:
     """Collect literal matches across transcript and governed review content.
 
@@ -179,6 +182,7 @@ def collect_match(
         target: Plan to fill.
         match: Literal text to find (no wildcards: ``instr`` is exact).
             The search also covers the archived raw lines.
+        origin: Limit the match to the data of this origin, or None for all.
     """
     hits = conn.execute(
         "SELECT DISTINCT source_id, line FROM event WHERE instr(text, ?) > 0",
@@ -188,14 +192,23 @@ def collect_match(
         source = conn.execute(
             "SELECT * FROM source WHERE id = ?", (source_id,)
         ).fetchone()
-        _add_line(conn, target, source, line)
+        if origin is None or source["origin"] == origin:
+            _add_line(conn, target, source, line)
     plan = target.review
-    decision_erase.collect_match(conn, plan, match)
+    # Review rows of an imported origin are stubs with the origin in their
+    # ids. The decision rows are local only.
+    if origin in (None, LOCAL):
+        decision_erase.collect_match(conn, plan, match)
+
+    def mine(ident: str) -> bool:
+        return origin is None or of_id(ident) == origin
+
     plan.evidence.update(
         r[0]
         for r in conn.execute(
             "SELECT id FROM review_evidence WHERE instr(excerpt,?)>0", (match,)
         )
+        if mine(r[0])
     )
     plan.versions.update(
         (r[0], r[1])
@@ -214,6 +227,7 @@ def collect_match(
             "AND instr(c.text,?)>0)",
             (match, match, match, match, match),
         )
+        if mine(r[0])
     )
     plan.requests.update(
         r[0]
@@ -222,16 +236,18 @@ def collect_match(
             "instr(no_change_reason,?)>0",
             (match,),
         )
+        if mine(r[0])
     )
-    plan.unresolved.update(
-        r[0]
-        for r in conn.execute(
-            "SELECT id FROM unresolved u WHERE EXISTS(SELECT 1 FROM "
-            "json_tree(u.item_json) j WHERE j.type='text' "
-            "AND instr(j.atom,?)>0)",
-            (match,),
+    if origin in (None, LOCAL):
+        plan.unresolved.update(
+            r[0]
+            for r in conn.execute(
+                "SELECT id FROM unresolved u WHERE EXISTS(SELECT 1 FROM "
+                "json_tree(u.item_json) j WHERE j.type='text' "
+                "AND instr(j.atom,?)>0)",
+                (match,),
+            )
         )
-    )
     plan = support_closure(
         conn,
         tuple(plan.evidence),
