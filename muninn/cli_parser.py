@@ -179,6 +179,10 @@ def _add_maintenance(cmd: _Commands) -> None:
     cmd.add("compact", "VACUUM the store to return free space")
     cmd.add("doctor", "health checks (exit 1 when unhealthy)")
     cmd.add("rebuild", "rebuild the store from the transcripts")
+    p = cmd.add("export", "write the store to a bundle folder")
+    p.add_argument("--to", required=True, metavar="DIR")
+    p = cmd.add("import", "read a bundle folder into an empty store")
+    p.add_argument("dir", metavar="DIR")
 
 
 def _add_knowledge(cmd: _Commands) -> None:

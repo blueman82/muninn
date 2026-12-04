@@ -1,0 +1,18 @@
+---
+name: muninn-export
+description: Write the muninn store to a bundle folder with `muninn export`. Use when the user asks to move or copy muninn memory to another computer.
+allow_implicit_invocation: false
+---
+
+# muninn export
+
+    muninn export --to DIR --pretty
+
+DIR must not exist or must be an empty folder. Otherwise the answer is `export_target_exists`.
+
+- The bundle holds `manifest.json`, `muninn.sqlite`, `tombstones.jsonl` and the setting files that exist. It holds no logs.
+- The answer has `to`, `files`, `counts` and `raw_backfill`.
+- Export takes the writer lock. Exit code 3 means it is held. Wait and retry.
+- Exit code 4 means there is no usable store.
+- The bundle holds all stored text. Keep the folder private, and delete it after the move.
+- Next steps: copy DIR to the new computer, run `bin/muninn-install` there, then `muninn import DIR`.

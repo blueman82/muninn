@@ -72,6 +72,16 @@ Codex; they do not install hooks. `erase` and `rebuild` need an explicit request
   `muninn compact` vacuums the database; `muninn rebuild` builds a new store from the transcripts, keeping ledger and tombstones. `--pretty` (or `MUNINN_PRETTY=1`) indents any JSON.
 - `muninn ingest`, `muninn serve`, `muninn hook ...`: catch-up ingest, poller loop, and provider hooks below.
 
+### Move the store to another computer
+
+1. On the old computer run `muninn export --to DIR`.
+2. Copy the folder DIR to the new computer.
+3. On the new computer run `bin/muninn-install` for a fresh install.
+4. Run `muninn import DIR`. Import replaces the empty store and refuses a store with data.
+5. Run `muninn doctor`.
+
+The new computer needs no transcripts. A different home folder is fine: import maps the old project folders to the new ones.
+
 Data lives in `$MUNINN_HOME` (default `~/.local/share/muninn`). `MUNINN_ROOTS` overrides the
 provider source roots for tests and evals, and `MUNINN_HOOK_DISABLE=1` silences all hooks.
 
