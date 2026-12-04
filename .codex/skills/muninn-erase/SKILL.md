@@ -18,17 +18,34 @@ Apply the specified erasure:
 muninn erase --session S | --event REF | --match TEXT --yes
 ```
 
-Erase one origin with `--origin`. It removes all data that a merge added from one bundle:
+Erase one origin with `--origin`. It removes all data that a merge added from one bundle. `--origin` takes an origin id or a label:
 
 ```sh
-muninn erase --origin ID
-muninn erase --origin ID --yes
+muninn erase --origin ID_OR_LABEL
+muninn erase --origin ID_OR_LABEL --yes
 ```
 
 Without `--yes` it changes nothing. With `--yes` it removes the events, texts, raw lines, sources, knowledge, tombstones, scrub records and journal entries of that origin.
 A later merge of that origin adds the data again. `muninn origins` lists the origins.
-`--origin local` gives exit 2 with `origin_local`. An unknown origin gives exit 2 with `origin_unknown`.
-`--event` and `--session` accept a ref or session that ends with `@ORIGIN`.
+`--origin local` gives exit 2 with `origin_local`. An unknown origin gives exit 2 with `origin_unknown`. A label of two origins gives `origin_ambiguous`.
+`--event` and `--session` accept a ref or session that ends with `@ORIGIN`. `--origin` also limits `--match`, `--session`, `--event` and the keep selectors to that origin.
+SessionStart shows imported knowledge with its label. A user who does not want it runs `muninn erase --origin LABEL --yes`.
+Follow the same procedure: dry run, approval, then `--yes`.
+
+Erase in an export bundle with `--bundle DIR`. The live store does not change:
+
+```sh
+muninn export --to DIR
+muninn erase --bundle DIR --keep-scope PATH --dry-run
+muninn erase --bundle DIR --keep-scope PATH --yes
+```
+
+The procedure to give a colleague one subject is: export, erase in the bundle, then give the bundle.
+`--keep-scope SCOPE`, `--keep-session ID` (both can occur more than once) and `--keep-match TEXT` keep full sessions and remove each other session.
+Keep selectors need `--bundle` or `--origin`. They do not mix with `--session`, `--event` or `--match`.
+The erase in a bundle writes no tombstone and removes the tombstones of removed sessions. It writes the new SHA-256 values into `manifest.json`.
+The answer has `dry_run`, `mode`, `bundle`, `removed` (counts only), `kept_sessions` and `residue`.
+Errors (exit 2, no changed file): `selector_missing`, `selector_conflict`, `keep_needs_bundle_or_origin`, `keep_scope_unknown`, `keep_session_unknown`, `keep_nothing` and `bundle_invalid`.
 Follow the same procedure: dry run, approval, then `--yes`.
 
 Erasure is permanent.

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from muninn.hook_banner import BAR, Item, banner, more_line, paginate
 from muninn.hook_frame import (
     BLOCK_LIMIT,
@@ -12,6 +14,8 @@ from muninn.hook_frame import (
     clean,
     frame,
 )
+from muninn.hook_imported import imported_lines
+from muninn.knowledge_imported import Imported
 from muninn.knowledge_models import (
     GuideIndex,
     KnowledgeContext,
@@ -126,6 +130,7 @@ def render_block(
     notes: tuple[str, ...] = (),
     limit: int = BLOCK_LIMIT,
     flag: str = "",
+    imported: Sequence[Imported] = (),
 ) -> tuple[str, list[Item]]:
     """Render the first page of memories as the session-start block.
 
@@ -135,6 +140,8 @@ def render_block(
         notes: Extra diagnostic lines, kept only when they fit.
         limit: Maximum UTF-8 bytes, including the complete frame.
         flag: Extra ``know context`` option the footer must repeat.
+        imported: Memories of other people. They come after the local
+            lines and use only the bytes left under ``limit``.
 
     Returns:
         Bounded untrusted evidence with whole memories only, or an empty
@@ -163,7 +170,8 @@ def render_block(
         ):
             block = frame("", [*lines, *tail])
             if len(block.encode()) <= limit:
-                return block, page
+                more = imported_lines([*lines, *tail], imported, limit)
+                return frame("", [*lines, *tail, *more]), page
     block = frame("", [USAGE])
     return (block if len(block.encode()) <= limit else ""), []
 

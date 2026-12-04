@@ -9,7 +9,13 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from muninn import knowledge_push, knowledge_read, knowledge_write, query
+from muninn import (
+    knowledge_imported,
+    knowledge_push,
+    knowledge_read,
+    knowledge_write,
+    query,
+)
 from muninn import origin as oid
 from muninn.cli_core import (
     Env,
@@ -136,9 +142,16 @@ def _read(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
     )
     if project is None:
         raise ValueError("scope_unavailable")
-    return knowledge_push.knowledge_context(
-        conn, project, POLICY.context_bytes, time.time()
-    ).model_dump(mode="json")
+    now = time.time()
+    context = knowledge_push.knowledge_context(
+        conn, project, POLICY.context_bytes, now
+    )
+    imported = knowledge_imported.imported_entries(
+        conn, scope_ids_for_read(conn, current_dir(env)), now
+    )
+    return context.model_dump(mode="json") | knowledge_imported.imported_lists(
+        imported, POLICY.context_bytes
+    )
 
 
 def _page(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
