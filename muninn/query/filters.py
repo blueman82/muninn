@@ -198,8 +198,8 @@ def eligible(
     if subagents:
         clauses = ["s.thread_class IN ('primary', 'subagent')"]
     else:
-        # Subagent threads add only their tool output, which no thread class
-        # changes: the kind clause below drops it unless it was asked for.
+        # Subagent threads add only their tool output.
+        # The kind clause below drops it unless the caller asked for it.
         clauses = [
             f"((s.thread_class = 'primary' AND NOT {AGENT_REPORT})"
             f" OR (s.thread_class = 'subagent' AND e.kind = '{TOOL_OUTPUT}'))"
