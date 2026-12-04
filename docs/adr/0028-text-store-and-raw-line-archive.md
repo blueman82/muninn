@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted 2026-12-03 by the owner.
+Accepted 2026-12-03.
 It is the first of three steps that make Muninn keep all transcript content.
 
 ## Context

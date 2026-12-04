@@ -49,7 +49,7 @@ To stop learning, run `muninn learn off`. Your memories stay. The file `learning
 
 ## Upgrade Muninn
 
-Upgrade when you want the newest version of Muninn. The upgrade keeps your memories and your settings.
+An upgrade installs the newest version of Muninn. It keeps your memories and your settings.
 
 To upgrade, do these steps:
 

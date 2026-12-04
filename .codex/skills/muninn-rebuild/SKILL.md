@@ -19,7 +19,7 @@ run rebuild, then compare counts and current knowledge with the baseline. Work
 scales with transcript volume. Ingest counters include repeated committed work
 and failed/open attempts across preparation passes, not a final-state census.
 
-One owner spans sequential writer regions. Fixed nonmaterial Git preparation runs
+One lock holder spans sequential writer regions. Fixed nonmaterial Git preparation runs
 outside the writer with SQLite handles closed. Changed source/key/intent/sidecar
 state refuses as `source_changed`; failed or unreadable ingest refuses as
 `rebuild_ingest_incomplete`. Exit 2 is refusal, 3 busy, and 4 unavailable or failed
@@ -33,5 +33,5 @@ failure; an orphan candidate also preserves prior uncertainty. There is no
 
 After failure preserve current live data, candidate, every archive
 and latest `tombstones.jsonl`. Never restore, promote an orphan or retry blindly. A fresh invocation refuses an existing
-`muninn.sqlite.rebuild`. Archive deletion is a separate owner decision; archives
+`muninn.sqlite.rebuild`. Archive deletion is a separate user decision; archives
 can retain erased content and prevent verified erasure.

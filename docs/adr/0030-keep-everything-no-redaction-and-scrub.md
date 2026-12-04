@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted 2026-12-03 by the owner.
+Accepted 2026-12-03.
 It changes ADR 0028 and ADR 0029 where they skip lines with a secret.
 ADR 0004 holds. Logs hold no transcript text.
 
@@ -44,7 +44,7 @@ Redaction missed some secrets.
 - `erase` removes events. `scrub` keeps the events and changes only TEXT.
 - The `scrub` answer lists the older copies in `aside_files`. It cannot change them.
 - The store grows approximately 1.7 times. This is a cost of keeping everything.
-  The numbers below come from a copy of the owner store, measured on 4 December 2026.
+  The numbers below come from a copy of the store on this computer, measured on 4 December 2026.
   The copy was a schema 3 store of 4,505,509,888 bytes with 300,851 events.
 
 ## Measured cost

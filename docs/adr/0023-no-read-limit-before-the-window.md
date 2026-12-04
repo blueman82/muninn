@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted by the owner, 2026-11-16.
+Accepted 2026-11-16.
 Changed by [ADR 0026](0026-simple-learning.md): the identity read and the boundary read of live capture and catch-up charge no bytes and no records.
 
 ## Context
@@ -12,7 +12,7 @@ Index offsets cannot prove current line numbers after a provider rewrites the st
 Each line before the window counted against three limits:
 the task read budget (policy `max_input_bytes`, 1 MiB), 4,096 records, and 32 MiB of scanned bytes.
 
-Measurements on the owner's live store (read-only):
+Measurements on the live store (read-only):
 
 - The call log has 2,859 admission refusals with `evidence_limit`.
 - No learning task covers a line after approximately line 413.

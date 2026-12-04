@@ -79,7 +79,7 @@ Do not claim that all possible provenance strings are content-free.
 
 7. Report that Muninn does not erase provider transcripts, Time Machine recovery copies, or free disk blocks.
 
-8. If the user wants provider transcript files removed, give their paths.
+8. If the provider transcript files must also go, give their paths.
 
 9. Do not remove provider transcripts.
 

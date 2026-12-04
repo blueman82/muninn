@@ -38,7 +38,7 @@ found in one place), which runs `install/uninstall.py`:
 
 ## Consequences
 
-- The owner runs `bin/muninn-uninstall`; agents run only `--dry-run`, as with `--check`
+- The user runs `bin/muninn-uninstall`; agents run only `--dry-run`, as with `--check`
   in ADR 0008.
 - A new place that stores muninn state must be added to `install/uninstall.py` and to
   `tests/test_uninstall.py` together.

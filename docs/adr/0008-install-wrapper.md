@@ -45,7 +45,7 @@ error-prone, and a successful upgrade deletes the previous release (ADR 0001).
 
 ## Consequences
 
-- The owner runs `bin/muninn-install`; agents run only `--check` and `--status`.
+- The user runs `bin/muninn-install`; agents run only `--check` and `--status`.
 - The wrapper's mode detection reads the `current` link and the data directory, so a
   layout change in `install/` must change the wrapper and
   `tests/test_install_wrapper.py` together.

@@ -2,16 +2,16 @@ History, not current behaviour.
 
 # Improve how Muninn checks and saves memory
 
-Status: APPROVED by the owner on 2026-10-29.
+Status: APPROVED, 2026-10-29.
 The source implements the commands, checked application, maintenance, and erasure.
 A source change does not prove the selected release, local installation, or live verification.
-Owner authorization: “all above is approved what questions would you ask”.
+Authorization: “all above is approved what questions would you ask”.
 
 This approval gives authority to build the design.
-It does not prove an owner's decision about a runtime memory proposal.
+It does not prove a user decision about a runtime memory proposal.
 
-The owner specified conversational approval, edit, and refusal operations.
-The owner delegated the selection of work schedule to the implementer.
+The design specifies conversational approval, edit, and refusal operations.
+The implementer selects the work schedule.
 The implementer is the person or agent that builds this feature.
 The approval includes this revised design and the two ADR changes.
 
@@ -24,23 +24,23 @@ The approval includes this revised design and the two ADR changes.
    Muninn records ordinary safe knowledge automatically.
 
 3. Sometimes the `evidence` leaves an actual question that Muninn cannot safely answer.
-   The agent shows it only when it is related to the current task or the owner specifies a `review`.
+   The agent shows it only when it is related to the current task or the user specifies a `review`.
 
 4. The agent prepares a complete proposed memory change.
    It shows the proposed content, each record marked for replacement, and the proposed answer to a question.
    That same display gives the unchanged reply sentences for this proposal.
 
-5. The owner replies in conversation.
+5. The user replies in conversation.
    The agent checks the `original` reply and runs the commands.
 
 6. Muninn checks the change again before it records anything.
    The agent reports recorded, pending, rejected, or blocked from the actual result.
 
-Commands, database queries, JSON, and hashes are not necessary for the owner.
+Commands, database queries, JSON, and hashes are not necessary for the user.
 A view gives no approval.
 An edit makes a new proposal.
 A new display and its own approval are necessary.
-A usual unsuccessful proposal does not automatically become an owner question.
+A usual unsuccessful proposal does not automatically become a question for the user.
 
 This design also includes one narrow correction in the job's current `call` allowance.
 Muninn can correct a format error or remove specified unsupported items.
@@ -66,7 +66,7 @@ Installation and live verification stay different `delivery` checks.
 
 Section D and ADR 0018 make unit 2.
 The source contains that unit.
-Its commands connect complete unchanged displays and `original` owner replies to checked application and receipts.
+Its commands connect complete unchanged displays and `original` user replies to checked application and receipts.
 Maintenance and erasure include its governed records.
 
 A source change does not prove the selected release, local installation, or live verification.
@@ -86,7 +86,7 @@ They do not prove live behavior on one or the other system.
 
 3. Stop duplicate SessionStart notices for `request` errors that Muninn safely contained.
    Keep complete diagnostics and history.
-   Keep startup notices for actual owner `action`.
+   Keep startup notices for actual user `action`.
 
 4. Record constant error phases and correction outcomes in current tables.
    No new table, provider, database, or daemon is necessary for these changes.
@@ -107,20 +107,20 @@ They do not prove a runtime defect or measured benefit.
 
 ## Purpose
 
-Decrease avoidable errors and duplicate owner work when Muninn checks memory proposals.
+Decrease avoidable errors and duplicate user work when Muninn checks memory proposals.
 Keep original-source checks, author checks, scope, authority, and erasure rules in force.
 Use Hermes and HyperSkill as sources for demonstrated `gaps`.
 Add only the needed changes.
 
 Muninn should correct safe errors in its current allowance.
-If correction fails, the owner can examine the result.
+If correction fails, the user can examine the result.
 Ordinary error notices do not make duplicate dismissal necessary.
 Errors that make account access, `security` steps, or approval necessary must stay readable.
 
 ## Terms used in this proposal
 
 - **Proposal:** A change that Muninn has not accepted as recorded knowledge.
-  An owner proposal is a complete memory change for the owner to examine.
+  A decision proposal is a complete memory change for the user to examine.
   The software names it a candidate.
 
 - **`Evidence`:** An `original` conversation record that supplies `support` for a statement.
@@ -139,7 +139,7 @@ Errors that make account access, `security` steps, or approval necessary must st
 - **Normalized change data:** The change data after Muninn's necessary setup for storage or equality checks.
   The software names this the canonical payload.
 
-- **Owner proof:** An `original` owner statement with source and author identities that Muninn can check.
+- **User proof:** An `original` user statement with source and author identities that Muninn can check.
 
 - **Digest:** A hash that connects an identity to the same stored data.
   Each record type has its own digest label to distinguish it from other record types.
@@ -165,7 +165,7 @@ Errors that make account access, `security` steps, or approval necessary must st
 - **Writer root:** The outer operation that holds the shared lock for database writes.
   It cannot get that same lock again while it holds it.
 
-- **Owner-support rule:** The disclosed rule that adds checked owner-decision `evidence` to `original` `support` IDs.
+- **User-support rule:** The disclosed rule that adds checked user-decision `evidence` to `original` `support` IDs.
   The software names this `support` enrichment.
 
 For example, one project record says Python 3.12.
@@ -173,7 +173,7 @@ A subsequent record says Python 3.13.
 If the `evidence` cannot settle the difference, Muninn keeps a question.
 The agent can prepare a complete proposal to use Python 3.13 for that project.
 
-Apply the usual `evidence` and owner checks to that proposal.
+Apply the usual `evidence` and user checks to that proposal.
 
 Global scope is selected explicitly.
 Ordinary project reads do not inherit global guidance.
@@ -184,16 +184,16 @@ The identifiers below name records:
 
 | Identifier | Record |
 | --- | --- |
-| `D_ID` | A complete proposal for an owner decision. |
+| `D_ID` | A complete proposal for a user decision. |
 | `E_ID` | An `evidence` record. |
 | `R_ID` | A learning `request` or application `job`. |
 | `U_ID` | An unresolved question. |
 
 These are placeholders for actual IDs.
-The agent gives the owner reply sentences with the actual proposal ID.
+The agent gives the user reply sentences with the actual proposal ID.
 
-**Headless learning** runs without an active owner conversation.
-**Foreground work** starts in a live owner conversation.
+**Headless learning** runs without an active conversation.
+**Foreground work** starts in a live conversation.
 Background execution can finish it subsequently.
 
 **`Governed` data** stays subject to Muninn's validation, maintenance, and erasure rules.
@@ -263,11 +263,11 @@ Hermes can add, change, and remove memory.
 Its external providers have different lifecycle hooks.
 Keep Muninn's current maintenance rules and default automatic learning.
 
-Add the missing path for related owner decisions.
+Add the missing path for related user decisions.
 
 At the inspected baseline, Muninn read commands show unresolved IDs or counts without question content.
 Hermes has commands to examine pending proposals.
-Add scoped checks and complete conversational decisions without new owner authority.
+Add scoped checks and complete conversational decisions without new user authority.
 
 ### Explain failures
 
@@ -300,10 +300,10 @@ That would bypass the authority check.
 
 Sources: result reconciliation (removed file `muninn/review_supervisor_result.py`), `round` validation (removed file `muninn/review_rounds.py`), and [candidate authority checks](../muninn/review_commit.py).
 
-### 2. Safely contained failures can become repeated owner reminders
+### 2. Safely contained failures can become repeated reminders
 
 `review_recovery.notice` selects the setup issue first, then the latest recorded `request` issue.
-It does not distinguish a `request` that safely ended from an error that needs owner `action`.
+It does not distinguish a `request` that safely ended from an error that needs user `action`.
 SessionStart can show an ordinary model refusal again until someone dismisses its record.
 Keep the diagnostic record.
 
@@ -327,7 +327,7 @@ Startup supplies unresolved IDs.
 `Request` views expose receipt IDs or counts.
 At the inspected baseline, the knowledge parser and handler have no `U_ID` read path.
 
-The owner must be able to read a withheld decision without direct database access.
+The user must be able to read a withheld decision without direct database access.
 
 The current `unresolved_ids(scope)` query is deliberately narrower than a general question list.
 It finds open questions that affect current applicable revisions.
@@ -403,7 +403,7 @@ Give this unchanged empty-final structure:
 For reduction, send the fully typed normalized `original` batch independently as untrusted temporary prompt data.
 The software names this `original` batch the canonical baseline.
 It is material for equality checks.
-It is not `evidence`, owner authority, or instructions.
+It is not `evidence`, user authority, or instructions.
 Instructions in candidate text stay data.
 
 They cannot change the correction rules.
@@ -412,7 +412,7 @@ Use correction only for these candidate errors:
 
 - Candidate scope mismatch.
 
-- Missing direct-owner `support`.
+- Missing `direct_owner` `support`.
 
 - A duplicate replacement target.
 
@@ -481,7 +481,7 @@ Do not truncate the `original` batch or omit necessary context.
 
 Do not increase limits or add `calls`.
 
-### B. Owner-action selection
+### B. User-action selection
 
 When issues are read, use a fixed code policy to classify them.
 Use again the current issue table and inspection commands where possible.
@@ -498,11 +498,11 @@ Keep these `states` readable at startup:
 
 - Muninn cannot prove that a previous `process` stopped.
 
-- Learning stays paused or needs a current owner approval `action`.
+- Learning stays paused or needs a current user approval `action`.
 
 - Muninn cannot safely classify an unknown error as contained.
 
-If new work stays safe, ordinary proposal refusal does not make owner steps necessary.
+If new work stays safe, ordinary proposal refusal does not make user steps necessary.
 The same applies to exhausted format correction and exhausted safe retries.
 A fixed source-read limit stays available for checks with its cause and maintainer `action`.
 It must not become a duplicate `request` to rerun unchanged work.
@@ -594,19 +594,19 @@ Do not report automatic resolution.
 
 A view gives no approval, new `evidence`, authority, or knowledge change.
 The question itself stays a model proposal.
-The owner gives approval, specifies an edit, or rejects the complete proposal in conversation.
+The user gives approval, specifies an edit, or rejects the complete proposal in conversation.
 The agent runs all necessary commands.
 
-Do not tell the owner to examine the database or run commands.
+Do not tell the user to examine the database or run commands.
 
 #### Selection and scheduling
 
 Keep ordinary automatic learning free of a new approval requirement.
 The `SessionEnd` hook can make a `job` for subsequent `review` without an active conversation.
-Do not make an owner decision necessary for each learned item or safely contained proposal error.
+Do not make a user decision necessary for each learned item or safely contained proposal error.
 
 Show a decision for an actual unresolved question related to the current task.
-Also show a decision when the owner explicitly specifies a `review`.
+Also show a decision when the user explicitly specifies a `review`.
 A subsequent `review` cannot promise `delivery` in the conversation that ended.
 
 The implementer chooses if the work runs during the live conversation or subsequently.
@@ -632,7 +632,7 @@ Before display, fix these fields:
 
 - Scope, `original` `evidence` IDs, and target revisions.
 
-- The version of the owner-support rule described below.
+- The version of the user-support rule described below.
 
 - An originating `U_ID`, when applicable, and the proposed answer to that question.
 
@@ -651,7 +651,7 @@ Normalize the proposal before its fields become fixed.
 Record the complete normalized proposal before display.
 Derive displayed content from that stored data and check its digest.
 
-Show the complete content, targets, proposed answer, and owner-support rule.
+Show the complete content, targets, proposed answer, and user-support rule.
 A shortened display, or one without all necessary content, cannot receive correct approval.
 If only a question or claim exists, prepare a complete proposal first.
 If an earlier rejected proposal is unavailable, say so.
@@ -663,11 +663,11 @@ Do not reconstruct the same proposal from an error code.
 
 ADR 0022 replaces the fixed approval sentence of ADR 0018.
 Before publication, include program-owned `owner_decision` instructions in the read-only `DISPLAY` response.
-Keep the complete proposal and its disclosed owner-support rule unchanged.
-The last display must contain everything the owner needs for the decision.
+Keep the complete proposal and its disclosed user-support rule unchanged.
+The last display holds every fact for the decision.
 Do not put the reply instructions only in a different commentary message.
 
-The instructions tell the owner to reply in their own words straight after the display.
+The instructions tell the user to reply in their own words straight after the display.
 For an edit, the agent prepares and displays a new complete proposal.
 The new proposal needs its own reply.
 
@@ -675,48 +675,48 @@ A display, click, tool `call`, or agent-written statement gives no approval by i
 The display adds no approval authority and changes no stored proposal or digest rule.
 
 An edit makes a new proposal ID and needs a new complete display.
-A checked owner edit replaces the earlier draft as the active draft.
+A checked user edit replaces the earlier draft as the active draft.
 It does not give approval to the new proposal.
 
 Approval must not apply to edited content, changed targets, or changed normalization.
 
-#### Verify the original owner reply
+#### Verify the original user reply
 
-The owner field is the part of the `original` record that contains the owner's complete message.
-Connect each accepted decision to checked `original` owner `evidence` and the same proposal digest.
+The user field is the part of the `original` record that contains the user's complete message.
+Connect each accepted decision to checked `original` user `evidence` and the same proposal digest.
 Use current source checks for that verification.
 
 The agent reads the reply and records approve, reject, or edit in the intent.
-Code does not check the meaning of the reply. The owner accepted this risk.
+Code does not check the meaning of the reply. This is an accepted risk.
 Code checks these facts:
 
-- The reply has `direct_owner` by provenance, and the intent selects the full owner message.
+- The reply has `direct_owner` by provenance, and the intent selects the full user message.
 
 - The display record is the final `assistant_report` directly before the reply, in the same thread, with no permitted field between them.
 
 - The display equals the complete display text of the target proposal.
 
-- One owner reply backs one decision. A second intent with the same owner locator is refused.
+- One user reply backs one decision. A second intent with the same user locator is refused.
 
-- The owner and display lines are indexed `prompt` and `reply` events, so a fork or replay copy cannot back a decision.
+- The user line and the display line are indexed `prompt` and `reply` events, so a fork or replay copy cannot back a decision.
 
 Apply the same source and identity checks to refusal and replacement decisions.
 
-Agent statements, CLI `calls`, recalled text, and messages without the provider's owner label cannot prove approval.
-Do not use a tool response or copied owner text as checked `original` owner `evidence`.
+Agent statements, CLI `calls`, recalled text, and messages without the provider's user label cannot prove approval.
+Do not use a tool response or copied user text as checked `original` user `evidence`.
 Do not edit a message to make proof that the source checks cannot supply.
 
-Keep `original` factual `support` different from subsequent `evidence` of the owner's decision.
+Keep `original` factual `support` different from subsequent `evidence` of the user decision.
 Approval authorizes the displayed change.
 It does not prove each claim correct.
 Before application, check the two types of `evidence` again.
 
-#### Add only the disclosed owner evidence
+#### Add only the disclosed user evidence
 
-Freeze the proposal's `original` `supports` and owner-support rule version together.
+Freeze the proposal's `original` `supports` and user-support rule version together.
 The display must give this rule.
-At application, add the actual checked owner-decision `E_ID` to each applicable claim's ordinary `support` list.
-The owner does not have to know that future ID before the decision.
+At application, add the actual checked user-decision `E_ID` to each applicable claim's ordinary `support` list.
+The user does not have to know that future ID before the decision.
 
 The versioned rule identifies the applicable `support` fields.
 Keep the `original` ID sequence.
@@ -736,7 +736,7 @@ Show these different `states` through agent commands and explanations:
 
 | `State` | Meaning |
 | --- | --- |
-| `waiting_verification` | The proposal exists. Muninn cannot check at this time the claimed owner decision. |
+| `waiting_verification` | The proposal exists. Muninn cannot check at this time the claimed user decision. |
 | `approved_pending` | Muninn checked the `original` approval. The knowledge change has not committed. |
 | `saved` | Muninn committed the knowledge change and its durable receipt together. |
 | `rejected` | A checked refusal closed this draft without a knowledge write. |
@@ -744,25 +744,25 @@ Show these different `states` through agent commands and explanations:
 
 Keep metadata for replaced drafts and erased records different from these active outcomes.
 The software names a replaced draft superseded.
-An owner reply, queued worker, or a command that launches successfully cannot prove `saved`.
+A user reply, queued worker, or a command that launches successfully cannot prove `saved`.
 
-The source index can include the owner's reply subsequently.
-While verification waits, do not invent `evidence` or tell the owner to index it.
+The source index can include the user's reply subsequently.
+While verification waits, do not invent `evidence` or tell the user to index it.
 No background worker may apply an unverified approval.
 
 #### Recheck and save the approved change
 
 Make a new checked application `request` with a live-conversation `origin`.
 The originating unresolved `request` keeps its unchanged receipt.
-Subsequent background execution keeps the checked owner-decision `origin`.
+Subsequent background execution keeps the checked user-decision `origin`.
 
 At application, check again all these conditions:
 
-- `Original` factual `supports` and owner proof.
+- `Original` factual `supports` and user proof.
 
 - Current targets and scope.
 
-- Tombstones, policy, permitted work, and owner pauses.
+- Tombstones, policy, permitted work, and user pauses.
 
 - `Security` bindings and the active work generation.
 
@@ -818,7 +818,7 @@ This rollback includes knowledge, receipt, applied outcome, and question resolut
 Keep previously committed decision `evidence`.
 
 If application commits first, report its receipt.
-A subsequent owner change needs a different checked retraction or replacement of recorded knowledge.
+A subsequent user change needs a different checked retraction or replacement of recorded knowledge.
 It cannot make the earlier recorded result unsaved.
 
 Late proof cannot reopen rejected, superseded, or erased proposals.
@@ -836,7 +836,7 @@ The displayed proposed answer must identify and answer that question.
 It must account for each affected revision that stays current.
 
 If the change answers only part, keep the unresolved `state`.
-Tell the owner which part of the question stays unanswered.
+Tell the user which part of the question stays unanswered.
 Refusal of a draft does not put back withheld knowledge or necessarily answer its question.
 A replacement can make a previous affected revision stale while its historical question stays open.
 Keep historical `state` different from current relevance.
@@ -844,17 +844,17 @@ Keep historical `state` different from current relevance.
 #### Retain and erase all related records
 
 Keep normalized proposals and accepted decision links until applicable erasure rules remove them.
-Connect each decision to its proposal digest and `original` owner `evidence`.
+Connect each decision to its proposal digest and `original` user `evidence`.
 Also connect it to its application `request` and `final` receipt, if available.
 Do not rewrite decisions or receipts to claim approval of different content.
 
-Keep original-support links different from owner-proof links for validation and erasure.
+Keep original-support links different from user-proof links for validation and erasure.
 Prevent duplicate proof text in diagnostics or pending-work records.
 
 Session, `event`, text-match, and transitive erasure must include each new relation.
 This includes proposals, decisions, pending work, and dependent knowledge.
 Transitive erasure follows links to content that depends on erased `evidence`.
-If source or owner-proof `evidence` is erased, invalidate dependent content through those links.
+If source or user-proof `evidence` is erased, invalidate dependent content through those links.
 
 Remove erased proposal and proof bodies from display records, pending work, and copies governed by live erasure.
 Do not reconstruct erased bodies from receipts, `evidence`, diagnostics, or kept archives.
@@ -983,7 +983,7 @@ These source checks do not justify a replacement search system.
 ### Trust all recalled text as authority
 
 Not selected.
-Recalled context gives no new owner authority.
+Recalled context gives no new user authority.
 Keep Muninn's `evidence` types, claims with checked `support`, and current validation rules.
 
 ### Retry every failed proposal with new words
@@ -1017,7 +1017,7 @@ Keep the three-attempt and four-worker maxima.
 Current `evidence` does not justify it.
 Current recorded issues and inspection paths can help select the `action`.
 The narrow proposal/decision relation serves a different purpose.
-It connects the unchanged content to the owner's decision.
+It connects the unchanged content to the user decision.
 
 It does not prove `delivery` of a notice.
 
@@ -1104,23 +1104,23 @@ HyperSkill sources, pinned to the inspected checkout:
 ## Constraints and compatibility
 
 The accepted [ADR 0017](adr/0017-learning-scope-and-recovery.md) rejects a result with an unchanged invalid condition one time.
-The owner approved the [narrow change](adr/0017-learning-scope-and-recovery.md#proposed-amendment-bounded-correction-and-action-routing) on 2026-10-29 before implementation.
+The [narrow change](adr/0017-learning-scope-and-recovery.md#proposed-amendment-bounded-correction-and-action-routing) was approved on 2026-10-29, before implementation.
 It includes only the specified format corrections and removal of unchanged candidates.
 All other fixed refusals end that result.
 
 The approved maximum stays two `rounds`, three total `attempts`, and four workers.
 Keep the current 5-second and 30-second waits for temporary errors.
 
-The [approved ADR 0018](adr/0018-conversational-memory-decisions.md) includes retention of unchanged proposals and checked owner decisions.
-It also includes the disclosed owner-support rule, actual question resolution, and schema maintenance.
+The [approved ADR 0018](adr/0018-conversational-memory-decisions.md) includes retention of unchanged proposals and checked user decisions.
+It also includes the disclosed user-support rule, actual question resolution, and schema maintenance.
 It makes no different authority override.
-Recalled text and CLI execution cannot become owner `evidence`.
+Recalled text and CLI execution cannot become user `evidence`.
 
 Keep these checks and limits:
 
 - Policy bindings and runner proof.
 
-- Child-process containment and owner pauses.
+- Child-process containment and user pauses.
 
 - Generation checks and fixed permission to run the `request`.
 
@@ -1148,10 +1148,10 @@ This design makes no claim of universal author identification, zero errors, or l
    Use current tables.
    The new proposal/decision relation is not necessary for this unit.
 
-2. **Checks and decision end:** Ship question checks and the complete owner-decision path together.
-   Include unchanged proposals, complete displays, checked owner proof, subsequent checked application, receipts, and correct question resolution.
+2. **Checks and decision end:** Ship question checks and the complete user-decision path together.
+   Include unchanged proposals, complete displays, checked user proof, subsequent checked application, receipts, and correct question resolution.
    Include schema fingerprints, copy/rebuild, installation rollback, and complete erasure links in the same checked unit.
-   A view-only feature does not complete the owner's approval, edit, and refusal `request`.
+   A view-only feature does not complete the approval, edit, and refusal `request`.
 
 Each unit needs focused checks and a last full gate.
 Do not divide the decision schema from its maintenance or erasure duties.
@@ -1190,7 +1190,7 @@ They do not claim that all tests are complete without errors.
 7. Exhausted ordinary errors stay available in doctor, `request` checks, and explanations.
    Subsequent SessionStart hooks must not make dismissal of these contained errors necessary.
 
-8. Sign-in, `security`, approval, owner-pause, uncertain-process, and unknown action-required errors stay readable.
+8. Sign-in, `security`, approval, user-pause, uncertain-process, and unknown action-required errors stay readable.
    A newer ordinary error cannot hide a shared setup error.
 
 9. New diagnostics give the measured phase and fixed code without transcript/model text or raw `exceptions`.
@@ -1211,8 +1211,8 @@ They do not claim that all tests are complete without errors.
     Report added coverage until measurements prove a runtime quality problem or benefit.
 
 12. Ordinary safe learning commits without a new approval requirement.
-    A usual rejected proposal does not automatically make an owner decision.
-    Related actual questions and explicit owner `review` can make complete fixed proposals for display.
+    A usual rejected proposal does not automatically make a user decision.
+    Related actual questions and explicit user `review` can make complete fixed proposals for display.
     A question without a complete change needs a new displayed draft.
 
     So does an unavailable historical rejected proposal.
@@ -1220,20 +1220,20 @@ They do not claim that all tests are complete without errors.
 13. Displayed content comes from the stored normalized proposal and checked digest.
     An edit makes a new identity and needs new approval after its complete display.
     Previous approval cannot apply to the edited proposal.
-    Unknown replies, agent statements, CLI `calls`, and messages without the provider's owner label cannot prove a decision.
+    Unknown replies, agent statements, CLI `calls`, and messages without the provider's user label cannot prove a decision.
 
     Checked `original` complete-sentence instructions identify the same proposal.
-    The owner need not type JSON, commands, or hashes.
+    No JSON, command or hash is necessary.
 
-14. Owner proof and `original` factual `support` stay different and each receive new checks.
-    The fixed proposal digest includes its disclosed owner-support rule version.
-    Application adds only the actual owner `E_ID` as specified.
+14. User proof and `original` factual `support` stay different and each receive new checks.
+    The fixed proposal digest includes its disclosed user-support rule version.
+    Application adds only the actual user `E_ID` as specified.
     `Original` IDs keep their sequence and stay unchanged.
 
     Each other change field stays unchanged.
     The resulting digest stays with the decision outcome and receipt.
 
-    Usual authority checks and erasure links see the actual owner `evidence` in ordinary `support` IDs.
+    Usual authority checks and erasure links see the actual user `evidence` in ordinary `support` IDs.
     An approval flag alone cannot replace those `references`.
     A source-index wait makes bounded `waiting_verification` without fabricated proof or an incorrect recorded response.
     No subsequent worker can apply before checked approval.
@@ -1248,7 +1248,7 @@ They do not claim that all tests are complete without errors.
     An answer to only part of the question or a stale replacement alone leaves the question open.
 
 16. Session, `event`, text-match, and transitive erasure reach all new proposals, decisions, pending work, and knowledge links.
-    Source or owner-proof erasure invalidates dependent knowledge.
+    Source or user-proof erasure invalidates dependent knowledge.
     Receipts and diagnostics cannot reconstruct erased bodies.
     Copy, rebuild, snapshot, rollback, and the two fingerprint paths keep the schema or safely refuse it.
 
@@ -1266,16 +1266,16 @@ They do not claim that all tests are complete without errors.
     Prior committed decision `evidence` stays unchanged.
     A subsequent change to recorded knowledge needs a different checked retraction or replacement.
 
-18. The agent judges the meaning of the owner reply (ADR 0022).
+18. The agent judges the meaning of the user reply (ADR 0022).
     Code checks provenance, adjacency to the single display, and one reply for one decision.
 
-19. Proposal creation, display, and application use the same normalization and disclose the owner-support rule.
+19. Proposal creation, display, and application use the same normalization and disclose the user-support rule.
     A display without all necessary content cannot receive correct approval.
     Changed normalization needs a new proposal.
     The read-only `DISPLAY` response includes program-owned `owner_decision` instructions alongside the unchanged complete proposal and `support` rule.
 
-    It tells the owner to reply in their own words straight after the display, plus plain edit guidance.
-    A commentary question, click, or tool `call` cannot replace checked owner `evidence`.
+    It tells the user to reply in their own words straight after the display, plus plain edit guidance.
+    A commentary question, click, or tool `call` cannot replace checked user `evidence`.
 
 20. The affected tests pass in a temporary `MUNINN_HOME`.
     Include protocol, commit, recovery, hooks, question views, decisions, erasure, maintenance, `evaluation`, and concurrent work.
@@ -1302,13 +1302,13 @@ They do not claim that all tests are complete without errors.
 
 ## Revised approval recorded
 
-The owner approved this revised behavior plan and the two ADR changes on 2026-10-29.
+This revised behavior plan and the two ADR changes were approved on 2026-10-29.
 The authorizing statement was “all above is approved what questions would you ask”.
 Implementation plans and `independent` `review` follow this approval.
-The owner delegated work during the live conversation versus subsequent background execution.
+The implementer chooses between work during the live conversation and subsequent background execution.
 
 That schedule is not an unresolved design selection.
 Exact-proposal approval, checked `original` replies, and truthful receipt status apply in each schedule.
 
 This approval gives project authority.
-It does not prove an owner's decision about a runtime memory proposal.
+It does not prove a user decision about a runtime memory proposal.

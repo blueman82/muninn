@@ -90,7 +90,7 @@ It does not import Cursor history again.
 New installations and upgrades reconcile managed Claude/Codex definitions and keep unrelated hooks.
 Cursor reconciliation follows the automatic setup selection.
 
-Changed definitions must have owner approval.
+Changed definitions must have user approval.
 Use `/hooks` for Codex when prompted.
 When a release changes how it classifies transcripts, `stats` shows `classifier_version`.
 After that upgrade, the poller reads each Claude and Codex transcript again, one source at a time.
@@ -191,7 +191,7 @@ muninn learn list
 ```
 
 Current knowledge uses `K_` UUID IDs and explicit revisions.
-Context contains current applicable notes with their stored sentences and a guide index. Get the full owner message with `muninn know show --proof K_ID`.
+Context contains current applicable notes with their stored sentences and a guide index. Get the full user message with `muninn know show --proof K_ID`.
 It does not include withheld, expired, superseded, retracted, erased or unsupported guidance.
 Open guides with `muninn know show K_ID`, then open cited source records before using them.
 
@@ -200,7 +200,7 @@ muninn learn on
 muninn learn show R_ID
 muninn learn retry R_ID
 muninn know propose --input /path/to/proposal.json
-muninn know retract K_ID --expected-revision 1 --reason "Withdrawn by owner"
+muninn know retract K_ID --expected-revision 1 --reason "Withdrawn"
 ```
 
 Replace placeholders with actual indexed task and knowledge IDs and explicit files.
@@ -208,7 +208,7 @@ Replace placeholders with actual indexed task and knowledge IDs and explicit fil
 Retry explicitly starts the same task again when permitted.
 Completed receipts remain idempotent.
 Proposals contain `request_id` plus strict `result`, use admitted source proof and pass checked commit.
-They invoke no model and cannot invent owner authority.
+They invoke no model and cannot invent user authority.
 Corrections use proposed replacements with source checks.
 See [the full contracts](REFERENCE.md#current-knowledge-and-learning).
 

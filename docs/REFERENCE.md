@@ -71,12 +71,12 @@ Without an archived line, `--raw` gives an error.
 
 `session --from N` continue with `next_from`.
 
-For what the owner said, specified or decided, start with `--kind prompt`.
+For what the user said, specified or decided, start with `--kind prompt`.
 For an assistant's report, use `--kind reply`.
 Add `--provider` when known.
 If that pass misses, widen the types and open the adjacent conversation.
 
-An assistant's report alone does not prove an owner instruction.
+An assistant's report alone does not prove a user instruction.
 Check authorship after opening: prompt `events` can contain copied text or local command output.
 
 **Hit fields:** `origin` and `origin_label` tell whose data the hit is. `ref` stable source locator.
@@ -114,7 +114,7 @@ A historical `review` can select its recorded revision with `--revision N`.
 
 | Type | Meaning |
 |---|---|
-| `prompt` | A user message, with messages the owner typed during Claude work. |
+| `prompt` | A user message, with messages the user typed during Claude work. |
 | `reply` | An assistant message. |
 | `tool_call` | A tool invocation. Default queries exclude it, and it cannot be a cited source. |
 | `harness` | Provider-injected text. |
@@ -160,10 +160,10 @@ A single typed view keeps its fields at this JSON object's root, with the same n
 
 | Command | Meaning/output |
 |---|---|
-| `muninn know list [--all-projects] [--task TASK] [--origin ID]` | Current eligible `KnowledgeView` objects (each has `origin`, and imported ids end with `@ORIGIN`), newest first, and `proofs`: full owner proofs by knowledge ID. |
+| `muninn know list [--all-projects] [--task TASK] [--origin ID]` | Current eligible `KnowledgeView` objects (each has `origin`, and imported ids end with `@ORIGIN`), newest first, and `proofs`: full user proofs by knowledge ID. |
 | `muninn know search QUERY [--all-projects] [--task TASK]` | SQLite FTS5 search of current permitted knowledge. No embeddings. Each item has `origin`. |
-| `muninn know show K_ID [--revision N]` | `KnowledgeView` fields (with `origin`) plus `evidence_sources` and `proof` (the full owner proofs). This maps each `E_` ID to the transcript `ref` and `line_sha256` for that revision. Unavailable sources have null locators. Historical revisions need `--revision`. Explicit show can keep withdrawn content. |
-| `muninn know show --proof K_ID [--revision N]` | Only `id`, `revision` and `proof` (the full owner messages), with no stored text. Agents use it when they need the owner's own words. |
+| `muninn know show K_ID [--revision N]` | `KnowledgeView` fields (with `origin`) plus `evidence_sources` and `proof` (the full user proofs). This maps each `E_` ID to the transcript `ref` and `line_sha256` for that revision. Unavailable sources have null locators. Historical revisions need `--revision`. Explicit show can keep withdrawn content. |
+| `muninn know show --proof K_ID [--revision N]` | Only `id`, `revision` and `proof` (the full user messages), with no stored text. Agents use it when they need the user's own words. |
 | `muninn know context [--task TASK]` | `KnowledgeContext`: `schema_version`, complete note views in `notes`, compact `guides` (`id`, `revision`, `title`, `scope`), `unresolved_ids`, `truncated`. Bound by installed policy's `context_bytes`. It also has `imported_notes`, `imported_guides` and `imported_truncated`: the knowledge of other people for the current project. Each entry has the fields of a local entry, plus `origin` and `origin_label`. The imported lists have their own byte cap, equal to `context_bytes`. With no imported item, each list is empty. |
 | `muninn know context --page N [--provider claude\|codex\|cursor]` | Plain text, not JSON: page N of the session-start memories in the same untrusted-data frame and layout as the start block, with control characters replaced. The header says `page N · X of Y`, and `page N of N · X of Y` on the last page. Page 1 is the start block's list. Each page continues where the last one stopped, so each memory appears once. `--provider` (default `claude`) sets the page size: Claude and Cursor 4,000 bytes, Codex 2,800. `--page` with `--task` reports `page_task_unsupported`; `--provider` without `--page` reports `provider_needs_page`; page 0 or a missing page reports `page_unavailable`. |
 | `muninn know propose --input FILE` | Strict `ProposalInput`, then a checked current local `attempt` and `Receipt`. No model invocation. |
@@ -183,7 +183,7 @@ While learning is off, `muninn learn request` refuses with `review_policy_requir
 `ProposalInput` contains only `request_id` and `result`.
 `result` contains `schema_version: 1`, `changes`, `unresolved` and `no_change_reason`.
 Use `evidence` IDs from this request's admitted information.
-IDs, claims and local files confer no owner authority.
+IDs, claims and local files confer no user authority.
 
 Proposal claims and fences the request's current `attempt`.
 It checks physical `evidence`, revision, and generation again before atomic commit.
@@ -201,17 +201,17 @@ Each accepted claim has `text` and `evidence_refs`.
 Each guide step has `key`, `claim`, and `depends_on`.
 Dependencies can refer only to steps before that step.
 
-A preference, a decision, a global change, or a replacement of a preference or decision needs owner support (ADR 0022).
+A preference, a decision, a global change, or a replacement of a preference or decision needs user support (ADR 0022).
 In a proposal, the model cites evidence by ID only. Muninn does not compare the claim text with the evidence.
-Owner support needs a cited `direct_owner` owner message with a full-field selector (`start` and `end` null).
-A partial span gives no owner support.
-For agreement, the claim also cites the final assistant reply directly before the owner reply.
+User support needs a cited `direct_owner` user message with a full-field selector (`start` and `end` null).
+A partial span gives no user support.
+For agreement, the claim also cites the final assistant reply directly before the user reply.
 Muninn reads the gap again once for each pair; a tool call, tool result, or other message between them refuses the batch with `rejected_authority`.
-Owner authority comes from provenance (provider prompt label, an indexed `prompt` event, no injection flag, no tool result, no harness tag, and no Muninn marker), not from wording.
+User authority comes from provenance (provider prompt label, an indexed `prompt` event, no injection flag, no tool result, no harness tag, and no Muninn marker), not from wording.
 
-The proof is the full cited owner message, plus the paired assistant reply for agreement, as Muninn recorded them.
+The proof is the full cited user message, plus the paired assistant reply for agreement, as Muninn recorded them.
 Session start, `know context`, `know context --page`, `know search`, and `muninn search` knowledge previews show the stored text (ADR 0022 section 5).
-They do not show the full owner message.
+They do not show the full user message.
 `muninn know show --proof K_ID` prints it on request.
 `know list` (`proofs`, by knowledge ID), `know show` (`proof`), and `know decision show` and `status` (`proof`) show the full proof beside the stored text.
 
@@ -244,8 +244,8 @@ Context supplied to a model cannot be retracted.
 
 #### Conversational memory decisions
 
-Ordinary accepted learning saves without a new owner approval step.
-A related unresolved question, or an explicit owner `review` `request`, can start one more decision.
+Ordinary accepted learning saves without a new user approval step.
+A related unresolved question, or an explicit user `review` `request`, can start one more decision.
 The agent prepares a complete checked proposal and handles all commands.
 A question or an earlier error code alone is not a complete proposal.
 
@@ -298,31 +298,31 @@ Use the checked preparatory `request` and its actual admitted `evidence`.
 The recorded proposal is immutable.
 Its complete fields cannot change.
 
-It gives no owner authority.
+It gives no user authority.
 
 A canonical display is the stable text Muninn generates from the recorded proposal.
 A digest checks the integrity of its unchanged fields.
 Show reports `DecisionDisplay`: `id`, `digest`, `text`, and `complete: true`.
-The canonical `text` contains `candidate`, `enrichment`, `owner_decision`, and `proof` (the full owner messages the candidate cites).
+The canonical `text` contains `candidate`, `enrichment`, `owner_decision`, and `proof` (the full user messages the candidate cites).
 
 The complete candidate keeps content, scope, targets, `original` `supports`, versions, `disposition`, and digest.
 `disposition` describes the proposed answer to an originating question.
-Enrichment is the disclosed rule for adding checked owner `support`.
-That unchanged rule appends owner `evidence` without changing the proposal's other fields.
+Enrichment is the disclosed rule for adding checked user `support`.
+That unchanged rule appends user `evidence` without changing the proposal's other fields.
 
 `owner_decision` contains these program-owned fields:
 
 | Field | Meaning |
 |---|---|
 | `meaning` | Identifies this complete proposal and says viewing gives no approval. |
-| `reply` | Tells the owner to reply in their own words straight after this display. |
-| `edit` | Tells the owner that a change needs a new complete proposal with its own reply. |
+| `reply` | Tells the user to reply in their own words straight after this display. |
+| `edit` | Tells the user that a change needs a new complete proposal with its own reply. |
 | `agent` | Says the agent reads the reply and records the action. A reply alone does not prove recorded memory. |
 
 The agent sends the unchanged decoded `text` as its full `original` last message.
 It adds no Markdown fence, prose, or newline external to that text.
 It shows only one proposal in that message.
-The owner replies in their own words in the next message.
+The user replies in their own words in the next message.
 The agent decides whether the reply means approve, reject, or edit (ADR 0022).
 If the reply is unclear, ask again; do not submit.
 A tool response, hook text, or agent statement gives no approval.
@@ -330,7 +330,7 @@ A tool response, hook text, or agent statement gives no approval.
 Viewing and status checks do not check or accept a decision.
 
 For an edit, the agent prepares and displays a new complete proposal.
-The owner replies to the new proposal's complete display.
+The user replies to the new proposal's complete display.
 Checked replacement supersedes the previous draft.
 
 It gives no approval to the new draft.
@@ -343,11 +343,11 @@ Each locator has `source` (`provider`, `thread_id`), `line`, `part`, and `line_s
 
 Each selector has `json_pointer`, `start`, and `end`.
 The verifier needs the complete accepted `original` fields, not a selected substring.
-Only current eligible primary sources and owner messages with `direct_owner` provenance can supply proof.
-The display must be the final assistant message directly before the owner reply, with no message, tool call, or tool result between them.
+Only current eligible primary sources and user messages with `direct_owner` provenance can supply proof.
+The display must be the final assistant message directly before the user reply, with no message, tool call, or tool result between them.
 The display must be exactly the `know decision show` text of the target proposal.
-One owner reply backs one decision: a second intent with the same `owner_locator` is refused with `owner_proof`.
-The owner and display lines must be indexed `prompt` and `reply` events, so a fork or replay copy cannot back a decision.
+One user reply backs one decision: a second intent with the same `owner_locator` is refused with `owner_proof`.
+The user reply line and the display line must be indexed `prompt` and `reply` events, so a fork or replay copy cannot back a decision.
 
 Input files, labels, claimed IDs, and commands cannot supply proof.
 
@@ -355,7 +355,7 @@ Input files, labels, claimed IDs, and commands cannot supply proof.
 It has `id`, `digest`, `state`, `revision`, `candidate`, `receipt`, `code`, and `intent_state`.
 `intent_state` is null, `waiting_verification`, `verified`, or `blocked`.
 It reports submitted intent in a field different from the proposal's actual `state`.
-A pending unverified owner `reject` intent does not cancel checked approval.
+A pending unverified user `reject` intent does not cancel checked approval.
 
 The `states` have these meanings:
 
@@ -364,7 +364,7 @@ The `states` have these meanings:
 | `waiting_verification` | The `original` reply has not been checked. |
 | `approved_pending` | Approval is checked. The memory has not been recorded. |
 | `saved` | All application changes committed together and have a durable receipt. |
-| `rejected` | A checked owner `reject` decision commits no knowledge through this decision. |
+| `rejected` | A checked user `reject` decision commits no knowledge through this decision. |
 | `blocked` | A necessary check refused `progress`. Examine its finite `code`. |
 | `superseded` | A checked replacement superseded this draft. |
 | `erased` | The proposal content is unavailable after erasure. |
@@ -388,7 +388,7 @@ A rejected draft does not put back withheld knowledge or automatically resolve i
 
 Explicit views use the constant review policy.
 The complete show text must fit that policy's current `context_bytes` in UTF-8 bytes.
-The limit includes all owner instructions.
+The limit includes all user instructions.
 Muninn refuses oversize displays. It does not truncate them.
 
 Invalid recorded policy reports `review_policy_required`.
@@ -436,7 +436,7 @@ A rejected batch commits no part of its knowledge changes.
 Evidence selection and window-boundary verification use one physical source scan, then Muninn rereads the selected record before admission.
 
 Muninn splits the new lines of a session into parts. Each part gets its own read budget of `max_input_bytes` (ADR 0026). The limit includes source traversal, not only selected text.
-A part holds at most 20 owner messages and the safe limit of original bytes. Muninn splits lines into more parts to fit.
+A part holds at most 20 user messages and the safe limit of original bytes. Muninn splits lines into more parts to fit.
 
 It skips a single record that alone passes the limit. It also skips lines with no indexed event that do not fit before the next indexed line.
 Each such skip writes one `review_skipped` log record with `error_code` and `skipped_lines`.
@@ -453,7 +453,7 @@ A later read over its allowance fails the request with `evidence_limit`.
 | `incomplete_window` | The indexed source no longer holds the whole admitted window. Index it again or wait for the next window. |
 | `evidence_limit` | Original-source verification exceeded a read limit. Do not retry unchanged. |
 | `evidence_byte_limit`, `evidence_record_limit`, `evidence_work_limit`, `evidence_selection_limit` | The limit that was hit: physical bytes, physical records, database work, or selected content, in that order. For JSONL sources, lines before the window start do not count. Cursor sources count from the first record. |
-| `rejected_authority` | The proposed change has no checked owner evidence. Muninn rejects it and continues. |
+| `rejected_authority` | The proposed change has no checked user evidence. Muninn rejects it and continues. |
 | `rejected_revision` | Saved knowledge changed during the review. Muninn runs it again. |
 | `rejected_validation` | The result does not match the required format. Muninn rejects it and continues. |
 | `rejected_evidence` | Source evidence is missing, changed, or cannot be checked. |
@@ -492,9 +492,9 @@ The review policy is one constant:
 
 ## Learning runs
 
-For each part of a session with an owner message, the poller starts one headless run.
+For each part of a session with a user message, the poller starts one headless run.
 The run uses the provider program.
-The prompt names the session id and the ref of each owner message of the part.
+The prompt names the session id and the ref of each user message of the part.
 It holds no transcript text.
 
 A session id or thread id starts with an ASCII letter or digit.
@@ -508,7 +508,7 @@ It answers `{"items": [...]}`. Each item has `sentence`, `kind`, `ref`, `quote` 
 
 Muninn keeps an item only when all these points are true:
 
-- `ref` is a direct owner message of that part.
+- `ref` is a direct user message of that part.
 - `quote` is in that message (the `quote-check` rule).
 - The sentence is one line.
 - A given `context_ref` is the assistant reply directly before the message, in the same project.
@@ -544,7 +544,7 @@ Muninn does not redact. A note sentence can hold any text that a run read.
 | `muninn compact` | VACUUM the database with the writer lock held. Answer `compact.bytes_before`/`bytes_after`, `db_space`. Refuses without about one database of free disk |
 | `muninn rebuild` | Rebuilds the store from the transcripts and keeps the old file as `muninn.sqlite.recovery-<id>`. It copies each governed table, keeps Cursor and missing-source history, re-ingests all transcripts and replays erase intent. |
 | `muninn export --to DIR [--label TEXT]` | Writes a bundle of the store to DIR. DIR must not exist or must be an empty folder. Export takes the writer lock and copies the store with the SQLite backup API. The bundle holds `manifest.json`, `muninn.sqlite`, `tombstones.jsonl` and each setting file that exists (`learning.json`, `recall.off`, `recall.advisory`, `tool-output.off`). It holds no log, `status.json`, `writer.lock` or kept store copy. The manifest has `format` (`muninn-export`), `home` (the resolved home folder), `store_id`, `label` and `files` (file name to SHA-256). `--label TEXT` sets the label. The default label is the global git name (`git config --global --get user.name`). If that is empty, it is the first comma field of the full name of the user account. Then it is the name of the home folder. The manifest also holds the URL of the remote `origin` of each git scope. DIR has mode 0700 and each file 0600. Answer: `to`, `files`, `counts` (`events`, `tool_output`, `knowledge`, `tombstones`, `raw_lines`, `scrub_records`) and `raw_backfill` (sources with lines not yet in the raw line archive). Errors: `export_target_exists` (exit 2), `busy` (3), `store_unavailable` (4). **Privacy:** an export holds full tool output with no redaction, also secrets. It also holds the tombstone hashes of erased items. Before an export to a different person, run `muninn scrub` and `muninn erase`. |
-| `muninn import DIR [--merge [--label TEXT]]` | Without `--merge`, it reads a bundle into the data home and does not merge. It replaces a store with no owner data, so run `bin/muninn-install` first. A store holds owner data if `event_row`, `knowledge`, `tombstone`, `scrub_record`, `memory_candidate` or `review_request` has a row, or if `tombstones.jsonl` is not empty. Import checks the manifest, the file names and the SHA-256 of each file, then copies the store with the backup API. Setting files of the bundle replace those of the data home, and a setting file that the bundle lacks is removed. If the home folder differs from the manifest `home`, import adds `scope_path` rows with method `alias`, so project folders under the new home use the old scopes. Answer: `files`, `counts` as for export, and `aliases` (rows added). Errors: `bundle_invalid` (exit 2: missing folder, bad manifest, unknown name, wrong hash, a newer schema or unusable store), `store_exists` (2), `busy` (3), `store_unavailable` (4). Nothing changes after an error. A schema 4 bundle is accepted. Muninn upgrades a private copy of its store and leaves the bundle files unchanged. A marked schema 2 or schema 3 bundle gives `bundle_invalid` with the field `release` (`cfd04b4`), the release to install first. See "Merging a bundle". |
+| `muninn import DIR [--merge [--label TEXT]]` | Without `--merge`, it reads a bundle into the data home and does not merge. It replaces a store with no user data, so run `bin/muninn-install` first. A store holds user data if `event_row`, `knowledge`, `tombstone`, `scrub_record`, `memory_candidate` or `review_request` has a row, or if `tombstones.jsonl` is not empty. Import checks the manifest, the file names and the SHA-256 of each file, then copies the store with the backup API. Setting files of the bundle replace those of the data home, and a setting file that the bundle lacks is removed. If the home folder differs from the manifest `home`, import adds `scope_path` rows with method `alias`, so project folders under the new home use the old scopes. Answer: `files`, `counts` as for export, and `aliases` (rows added). Errors: `bundle_invalid` (exit 2: missing folder, bad manifest, unknown name, wrong hash, a newer schema or unusable store), `store_exists` (2), `busy` (3), `store_unavailable` (4). Nothing changes after an error. A schema 4 bundle is accepted. Muninn upgrades a private copy of its store and leaves the bundle files unchanged. A marked schema 2 or schema 3 bundle gives `bundle_invalid` with the field `release` (`cfd04b4`), the release to install first. See "Merging a bundle". |
 | `muninn origins` | Lists each origin with `origin`, `label`, `events` and `knowledge`. The local origin is `local`. | `origins[]` |
 | `muninn erase --origin ID_OR_LABEL [--yes]` | Removes all data of one origin. See "Origins". |
 | `muninn erase --bundle DIR ...` | Erases in an export bundle. See "Erase in a bundle". |
@@ -881,7 +881,7 @@ Doctor never stops a service or changes data files.
 | `poller_error` | `warn` | The last poller pass did not end in an `exception`. The poller's next good pass clears it, a manual `ingest` does not | The `exception` class name only |
 | `unreadable_files` | `warn` | No transcript open `attempt` had an error during the last completed invocation. | Unsuccessful open `attempts` because of permissions, with sources that could succeed subsequently. A vanished file does not count. The SessionStart block also reports these `attempts`. |
 | `aside_files` | `warn` | No historical unreadable stores or kept recovery copies stay | Names of kept store artifacts. Examine the actual reported paths |
-| `upgrade_snapshot` | `warn` | No kept pre-upgrade recovery archive exists. | Names of kept `muninn.sqlite.pre-upgrade-*` files, with `muninn.sqlite.pre-upgrade-schema4`. Upgrades without an error keep them. Keep them until the owner checks recovery and retention needs. They can contain transcript text that `erase` cannot scrub. Do not replace newer data with them. |
+| `upgrade_snapshot` | `warn` | No kept pre-upgrade recovery archive exists. | Names of kept `muninn.sqlite.pre-upgrade-*` files, with `muninn.sqlite.pre-upgrade-schema4`. Upgrades without an error keep them. Keep them until the user checks recovery and retention needs. They can contain transcript text that `erase` cannot scrub. Do not replace newer data with them. |
 | `release_leftovers` | `warn` | No `.pruning-*` release directory is left in `~/.local/lib/muninn` | Their names |
 | `launchd_job` | Error | On macOS, launchctl reports one positive PID and a completed PID-only `process` query agrees. Unavailable inspection reports `null`, not success. | Checked PID or a constant observation code above. |
 | `roots_readable` | Error | Each provider root that exists is readable | Names of blocked roots |
@@ -937,7 +937,7 @@ Empty prompts, slash commands and subagent prompts print `{}`.
 `MUNINN_HOOK_DISABLE=1` silences all hooks.
 
 The static instruction tells the model to use `search` on demand when project history is necessary.
-Start with `--kind prompt` for owner decisions or `--kind reply` for assistant reports.
+Start with `--kind prompt` for user decisions or `--kind reply` for assistant reports.
 Refine or widen as necessary.
 Open `original` refs before using earlier claims.
 
@@ -998,7 +998,7 @@ If the two files exist, off wins. The install then removes `recall.advisory`.
 A failed install puts the two mode files back as they were.
 
 **Rationale.** Automatic recall added text from a different project in a trial.
-The owner removed it on 2 December 2026. Advisory and off stay.
+Muninn removed it on 2 December 2026. Advisory and off stay.
 See `docs/adr/0027-prompt-recall-advisory-or-off.md`.
 
 | To | Run |

@@ -36,7 +36,7 @@ One constant review policy applies.
 
 ## Runs
 
-For each part of a session with an owner message, the poller starts one headless run of the provider.
+For each part of a session with a user message, the poller starts one headless run of the provider.
 The run reads with `muninn session`, `open`, `search` and `quote-check` and returns knowledge items.
 Muninn checks each item and saves a kept one as a note. The model writes nothing.
 `docs/REFERENCE.md`, section "Learning runs", has the checks and the known risk.

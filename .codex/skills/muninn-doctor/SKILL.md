@@ -56,7 +56,7 @@ Read `detail` before taking a step.
   An upgrade that ends without error does not remove them.
   They can contain transcript text and the legacy knowledge ledger.
   `erase` cannot scrub this copy.
-  Keep it until the owner examines recovery and retention needs.
+  Keep it until the user examines recovery and retention needs.
   Do not remove it only to clear this warning.
   Do not replace newer data with this copy.
 
@@ -87,7 +87,7 @@ Read `detail` before taking a step.
 - `recall_mode` reports the prompt recall mode: `advisory` or `off`.
   The file `recall.off` in the data directory gives `off`.
   With no `recall.off`, the mode is `advisory`, with or without the file `recall.advisory`.
-  This is informational, and each value is an owner choice.
+  This is informational, and each value is a user choice.
 
 ## Learning checks
 

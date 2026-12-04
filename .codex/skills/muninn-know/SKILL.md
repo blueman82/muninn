@@ -24,8 +24,8 @@ Muninn rejects numeric aliases.
 List/search report `knowledge: [KnowledgeView, ...]`.
 List also reports `proofs` by knowledge ID.
 Show reports one view with UUID, revision, `state`, body, `origin`, expiry and retraction metadata, and `evidence_sources`.
-`--proof` reports only `id`, `revision` and the full `proof` (the full owner messages), with no stored text.
-Use it when you need the owner's own words.
+`--proof` reports only `id`, `revision` and the full `proof` (the full user messages), with no stored text.
+Use it when you need the user's own words.
 
 Find the `E_` ID in `evidence_sources[].evidence_id` and open its `ref`.
 Compare the opened original's hash with `line_sha256`.
@@ -61,7 +61,7 @@ muninn know retract K_ID --expected-revision N --reason "why"
 Examine the admitted `request` with `muninn learn show R_ID`.
 Use its admitted `evidence` IDs and the strict note/`guide` change shape from `docs/REFERENCE.md`.
 
-Files and claimed IDs cannot grant owner authority.
+Files and claimed IDs cannot grant user authority.
 Proposal claims and fences the current local `attempt` with the current generation.
 It checks `evidence` and revisions again, then reports a checked receipt.
 
@@ -74,9 +74,9 @@ Correct knowledge through an accepted replacement in a proposal.
 Use `action: replace`, `knowledge_id`, and `expected_revision`.
 Retraction makes the current expected revision and an explicit nonempty `reason` necessary.
 
-Record an owner decision or preference only when attributable owner `evidence` authorizes it.
-Cite the full owner message by its evidence ID.
-A partial span gives no owner support.
+Record a user decision or preference only when attributable user `evidence` authorizes it.
+Cite the full user message by its evidence ID.
+A partial span gives no user support.
 
 For an agreement reply such as `yes`, also cite the final assistant reply directly before it.
 Write the decision in plain words in the claim text. Muninn does not check that text.
@@ -89,7 +89,7 @@ These paths show the stored text:
 - search previews
 
 For learned knowledge, that text is one sentence that the model wrote.
-These paths do not show the full owner message. Get it with `muninn know show --proof K_ID`.
+These paths do not show the full user message. Get it with `muninn know show --proof K_ID`.
 List and show print the full proof (`proofs`, `proof`) beside the stored text.
 
 `know add`, `know check`, previous tags/confidence/contradiction/loop flags, and ID coercion have no active interface.
@@ -99,8 +99,8 @@ Writer exit 3 means busy.
 
 ### Conversational memory decisions
 
-Ordinary learning records knowledge with checked `support` without a new owner approval step.
-A related unresolved question, or an explicit owner `review` `request`, can start one more decision.
+Ordinary learning records knowledge with checked `support` without a new user approval step.
+A related unresolved question, or an explicit user `review` `request`, can start one more decision.
 The agent prepares a complete checked proposal and handles all commands.
 A question or an earlier error code alone is not a complete proposal.
 
@@ -153,31 +153,31 @@ Use the checked preparatory `request` and its actual admitted `evidence`.
 The recorded proposal is immutable.
 Its complete fields cannot change.
 
-It gives no owner authority.
+It gives no user authority.
 
 A canonical display is the stable text Muninn generates from the recorded proposal.
 A digest checks the integrity of its unchanged fields.
 Show reports `DecisionDisplay`: `id`, `digest`, `text`, and `complete: true`.
-The canonical `text` contains `candidate`, `enrichment`, `owner_decision`, and `proof` (the full owner messages the candidate cites).
+The canonical `text` contains `candidate`, `enrichment`, `owner_decision`, and `proof` (the full user messages the candidate cites).
 
 The complete candidate keeps content, scope, targets, `original` `supports`, versions, `disposition`, and digest.
 `disposition` describes the proposed answer to an originating question.
-Enrichment is the disclosed rule for adding checked owner `support`.
-That unchanged rule appends owner `evidence` without changing the proposal's other fields.
+Enrichment is the disclosed rule for adding checked user `support`.
+That unchanged rule appends user `evidence` without changing the proposal's other fields.
 
 `owner_decision` contains these program-owned fields:
 
 | Field | Meaning |
 |---|---|
 | `meaning` | Identifies this complete proposal and says viewing gives no approval. |
-| `reply` | Tells the owner to reply in their own words straight after this display. |
-| `edit` | Tells the owner that a change needs a new complete proposal with its own reply. |
+| `reply` | Tells the user to reply in their own words straight after this display. |
+| `edit` | Tells the user that a change needs a new complete proposal with its own reply. |
 | `agent` | Says the agent reads the reply and records the action. A reply alone does not prove recorded memory. |
 
 The agent sends the unchanged decoded `text` as its full `original` `final` message.
 It adds no Markdown fence, prose, or newline external to that text.
 It shows only one proposal in that message.
-The owner replies in their own words in the next message.
+The user replies in their own words in the next message.
 The agent decides whether the reply means approve, reject, or edit (ADR 0022).
 If the reply is unclear, ask again; do not submit.
 A tool response, hook text, or agent statement gives no approval.
@@ -185,7 +185,7 @@ A tool response, hook text, or agent statement gives no approval.
 Viewing and status checks do not check or accept a decision.
 
 For an edit, the agent prepares and displays a new complete proposal.
-The owner replies to the new proposal's complete display.
+The user replies to the new proposal's complete display.
 Checked replacement supersedes the previous draft.
 
 It gives no approval to the new draft.
@@ -199,17 +199,17 @@ Each locator has `source` (`provider`, `thread_id`), `line`, `part`, and `line_s
 
 Each selector has `json_pointer`, `start`, and `end`.
 The verifier needs the complete accepted `original` fields, not a selected substring.
-Only current eligible primary sources and owner messages with `direct_owner` provenance can supply proof.
-The display must be the final assistant message directly before the owner reply, with no message, tool call, or tool result between them.
+Only current eligible primary sources and user messages with `direct_owner` provenance can supply proof.
+The display must be the final assistant message directly before the user reply, with no message, tool call, or tool result between them.
 The display must be exactly the `know decision show` text of the target proposal.
-One owner reply backs one decision: a second intent with the same `owner_locator` is refused with `owner_proof`.
+One user reply backs one decision: a second intent with the same `owner_locator` is refused with `owner_proof`.
 Input files, labels, claimed IDs, and commands cannot supply proof.
 
 `Stage`, submit, status, and apply report `DecisionView`.
 It has `id`, `digest`, `state`, `revision`, `candidate`, `receipt`, `code`, and `intent_state`.
 `intent_state` is null, `waiting_verification`, `verified`, or `blocked`.
 It reports submitted intent in a field different from the proposal's actual `state`.
-A pending unverified owner `reject` intent does not cancel checked approval.
+A pending unverified user `reject` intent does not cancel checked approval.
 
 The `states` have these meanings:
 
@@ -218,7 +218,7 @@ The `states` have these meanings:
 | `waiting_verification` | The `original` reply has not been checked. |
 | `approved_pending` | Approval is checked. The memory has not been recorded. |
 | `saved` | All application changes committed together and have a durable receipt. |
-| `rejected` | A checked owner `reject` decision commits no knowledge through this decision. |
+| `rejected` | A checked user `reject` decision commits no knowledge through this decision. |
 | `blocked` | A necessary check refused `progress`. Examine its finite `code`. |
 | `superseded` | A checked replacement superseded this draft. |
 | `erased` | The proposal content is unavailable after erasure. |
@@ -242,7 +242,7 @@ A rejected draft does not put back withheld knowledge or automatically resolve i
 
 Explicit views use the constant review policy.
 The complete show text must fit that policy's current `context_bytes` in UTF-8 bytes.
-The limit includes all owner instructions.
+The limit includes all user instructions.
 Muninn refuses oversize displays. It does not truncate them.
 
 Invalid recorded policy reports `review_policy_required`.

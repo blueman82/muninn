@@ -1,6 +1,6 @@
 # ADR 0014: Pinned validation runtime and distinct knowledge format
 
-Status: Accepted by the owner, 2026-10-11.
+Status: Accepted, 2026-10-11.
 
 ## Decision
 
@@ -29,7 +29,7 @@ Discover the selected release interpreter at runtime. Preserve existing fresh
 and upgrade modes. Install the hashed runtime separately before developer
 requirements; developer requirements do not include the runtime lock.
 
-The owner also selected a new knowledge format starting at schema 1 with a
+The decision also selects a new knowledge format starting at schema 1 with a
 distinct format marker. That cutover is separate work; this runtime change does
 not reset the current store, retire migrations or import old knowledge.
 

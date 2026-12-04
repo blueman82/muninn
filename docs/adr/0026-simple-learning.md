@@ -4,15 +4,15 @@
 
 Accepted 2026-11-24.
 It replaces ADRs 0015, 0016, 0017, 0019, 0020, 0024 and 0025.
-It changes ADR 0018 (owner decisions only) and ADR 0023.
+It changes ADR 0018 (user decisions only) and ADR 0023.
 
 ## Context
 
-Muninn has one owner on one Mac. The earlier learning design added a default
-policy per release, legacy recovery, a Codex interface rule, owner
+Muninn has one user on one Mac. The earlier learning design added a default
+policy per release, legacy recovery, a Codex interface rule, user
 acknowledgement of unknown calls, an unfinished-start mark and many checks
 around money, pauses and process watching. Most of that guarded cases that
-one owner on one machine does not meet. It cost much code and many documents.
+one user on one machine does not meet. It cost much code and many documents.
 
 ## Decision
 
@@ -22,7 +22,7 @@ one owner on one machine does not meet. It cost much code and many documents.
 - **Settings file.** `learning.json` holds `enabled`, `provider` (`claude`,
   which runs the Claude CLI, or `codex`), `model` and `effort`. The default
   is the Claude CLI with model `sonnet` and effort `low`. Learning is off
-  until the owner turns it on.
+  until the user turns it on.
 - **One learner.** The poller (`serve`) runs one learner. There is no
   second runner and no per-release default policy.
 - **One constant policy.** The policy comes from the settings and from
@@ -39,10 +39,10 @@ one owner on one machine does not meet. It cost much code and many documents.
   and the boundary read charge nothing (ADR 0023, with the identity and
   boundary rule that ADR 0025 proposed). A window that does not fit is cut
   or skipped with one log record.
-- **Owner decisions.** ADR 0018 stays for the candidate, decision, proof
+- **User decisions.** ADR 0018 stays for the candidate, decision, proof
   and apply rules. Its policy, pause, host and maintenance-pause rules go.
 - **No approval layers.** There is no approval digest for a policy, no
-  leave-unfinished mark and no owner acknowledgement of an unknown call.
+  leave-unfinished mark and no user acknowledgement of an unknown call.
 
 ## Schema
 

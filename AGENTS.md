@@ -50,11 +50,13 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - New log fields go through the allowlist in `muninn/obs_log.py`.
 
-- Output is JSON on stdout. `--pretty` changes only the indentation. Only `search` prints plain text for a person at a terminal (owner decision, 30 November 2026). The muninn provider hooks must keep a compact JSON output and exit 0.
+- Output is JSON on stdout. `--pretty` changes only the indentation. Only `search` prints plain text for a person at a terminal (decided 30 November 2026). The muninn provider hooks must keep a compact JSON output and exit 0.
 
 - Do not write to the `HOME`, launchd domain or provider config of a user in tests. Use a temp `MUNINN_HOME` and the fakes in `tests/test_installer.py`.
 
-- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes. (owner correction, 2 December 2026)
+- Docs, ADRs, skills and README tell the condition, not the wish of a person. Do not write "the owner", "the owner wants" or "the user wants". Example: not "The owner wants a colleague to search the owner's memory", but "A colleague imports an external Muninn database and keeps it next to their own database." If a human role is necessary, write "the user". Status lines read "Accepted 2026-12-04." (decided 4 December 2026)
+
+- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes. (corrected 2 December 2026)
 
 - Do not touch provider transcripts.
 
@@ -107,7 +109,7 @@ python3.13 -m venv .venv
 source .venv/bin/activate
 ```
 
-The owner sets `git config core.hooksPath .githooks`. If Codex cannot write Git metadata, the owner or the Claude session sets the Git hooks.
+The user sets `git config core.hooksPath .githooks`. If Codex cannot write Git metadata, the user or the Claude session sets the Git hooks.
 
 The pre-commit and pre-merge-commit hooks run the full gate. `tests/test_standards.py` runs the stdlib rules and checks the enforcement settings.
 
@@ -115,7 +117,7 @@ The installer runs only the standards rules (S1 to S8). It does not run ruff, py
 
 The PostToolUse hook of Claude Code (`.claude/settings.json`) runs the fast check after each edit. The project Stop hook of Codex (`.codex/hooks.json`) runs the full gate with `tools/codex_stop_gate.py`.
 
-The owner must trust the project. The owner must give approval for that hook definition in Codex CLI `/hooks`. A changed definition needs a new approval.
+The user must trust the project. The user must give approval for that hook definition in Codex CLI `/hooks`. A changed definition needs a new approval.
 
 Codex hooks are on by default (`features.hooks = true`). If they are off, the Stop gate cannot run. See `docs/STANDARDS.md` for its contract. A missing tool or a test with an error gives a gate error. The gate does not skip.
 
@@ -161,13 +163,13 @@ These are in `docs/adr/`:
 
 - The trusted and approved Codex Stop hook blocks the end of work on an error. If hooks are off, not approved or not available in the host, run the full gate by hand. The same definition of done applies.
 
-- A second Stop does not bypass an error. Find the cause or ask the owner for help before you try again.
+- A second Stop does not bypass an error. Find the cause or ask the user for help before you try again.
 
 - Your sandbox can stop writes in `.git`. Then you cannot commit or set hooks. Keep the changes uncommitted and say so. Let the approved operator commit them. The Git hook stays the enforcement point.
 
 - Do not try to edit `.git/config` or the hooks.
 
-- `git status` can say "must be run in a work tree". Then something changed `core.bare` to `true`. Stop and tell the owner.
+- `git status` can say "must be run in a work tree". Then something changed `core.bare` to `true`. Stop and tell the user.
 
 ## Verify a change
 

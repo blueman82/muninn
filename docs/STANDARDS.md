@@ -63,8 +63,8 @@ than disabling verification or permitting source builds.
 
     cp tools/claude-settings.json .claude/settings.json  # Claude Code: gate after every edit, no stopping on a failure
 
-If Codex cannot write Git metadata, the owner or Claude session configures the Git
-hooks. Codex project hooks are tracked in `.codex/hooks.json`; the owner must trust this
+If Codex cannot write Git metadata, the user or Claude session configures the Git
+hooks. Codex project hooks are tracked in `.codex/hooks.json`; the user must trust this
 checkout and approve the exact Stop definition in Codex CLI `/hooks`. Editing a
 definition requires approval again. Hooks are enabled by default
 (`features.hooks = true`); disabling them disables this enforcement. Do not write a
