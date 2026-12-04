@@ -374,29 +374,6 @@ class ReviewEvidenceTests(IngestCase):
         with self.assertRaises(ValueError):
             self.validate(record)
 
-    def test_tombstone_and_partial_secret_span_fail_closed(self) -> None:
-        record = self.select(2, "/payload/content/0/text")
-        self.persist(record)
-        self.conn.execute(
-            "INSERT INTO tombstone(provider,level,thread_id,line,"
-            "line_sha256,created_at) VALUES('codex','line',?,2,?,0)",
-            (TID, record.line_sha256),
-        )
-        with self.assertRaises(ValueError):
-            self.validate(record)
-        self.records[1] = user_msg(
-            1, "Please use token=abcdefghijklmno safely."
-        )
-        self.path = self.write(rollout(), self.records)
-        self.run_ingest(full=True)
-        selector = EvidenceSelector(
-            json_pointer="/payload/content/0/text", start=20, end=25
-        )
-        with self.assertRaises(ValueError):
-            review_support.select_evidence(
-                self.home, self.locator(2), selector
-            )
-
     def test_claude_intermediate_reply_not_initial_input(self) -> None:
         record = claude_rec(
             "assistant",

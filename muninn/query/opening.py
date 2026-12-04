@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from muninn.ingest_lines import read_line
 from muninn.platform_io import open_regular
 from muninn.query.answers import (
     Answer,
@@ -25,8 +26,6 @@ from muninn.store_text import archived
 
 OPEN_BYTES = 12_000  # text bytes per open page
 CONTEXT_MAX = 20
-RAW_LIMIT = 64 * 1024  # longest raw line open will return
-LINE_CAP = 8 * 1024 * 1024  # ingest skips longer lines
 
 _EVENT_SQL = (
     "SELECT e.*, s.provider, s.thread_id, s.session_root, s.thread_class,"
@@ -98,7 +97,8 @@ def _read_line(roots: Mapping[str, Path], row: sqlite3.Row) -> bytes | None:
         row: An event row joined with its source.
 
     Returns:
-        The line bytes, or None when the line cannot be read safely.
+        The line bytes, empty at the end of the file, or None when the
+        line cannot be read safely.
     """
     root = (roots or {}).get(row["root"])
     if root is None or row["status"] != "active":
@@ -106,7 +106,7 @@ def _read_line(roots: Mapping[str, Path], row: sqlite3.Row) -> bytes | None:
     try:
         with open_regular(root / row["path"], root=root) as handle:
             handle.seek(row["byte_offset"])
-            return handle.readline(LINE_CAP + 1)
+            return read_line(handle) or b""
     except (OSError, ValueError):
         return None
 
@@ -145,22 +145,6 @@ def _neighbours(
 def _hash_ok(body: bytes, row: sqlite3.Row) -> bool:
     """Tell whether line bytes still hash to the event's line hash."""
     return hashlib.sha256(body).hexdigest() == row["line_sha256"]
-
-
-def _raw(row: sqlite3.Row, body: bytes | None, hash_ok: bool | None) -> Answer:
-    """Return the raw-line part of an answer: ``raw``, or why none."""
-    if row["flags"] & 2:  # the line still holds the secret
-        return {"raw_redacted": True}
-    if body is None:
-        return {"error": "raw_unavailable"}
-    if len(body) > RAW_LIMIT:
-        return {"error": "line_too_large"}
-    if not hash_ok:
-        return {"error": "raw_hash_mismatch"}
-    try:
-        return {"raw": body.decode("utf-8")}
-    except UnicodeDecodeError:
-        return {"error": "raw_not_utf8"}
 
 
 def _provenance(row: sqlite3.Row) -> dict[str, Any]:
@@ -213,10 +197,8 @@ def open_event(
     The text is served in pages of at most OPEN_BYTES of UTF-8 from a
     character offset; ``next_offset`` continues it. ``hash_ok`` re-reads the
     line at byte_offset under ``roots`` while the source is active (None
-    when it cannot be checked). ``raw`` adds the archived line as ``raw``.
-    With no archived line, it adds that verified line. It adds no line for
-    a redacted event (``raw_redacted``). A line over RAW_LIMIT gives the
-    error ``line_too_large``. A line that nobody can verify gives no line.
+    when it cannot be checked). ``raw`` adds the whole archived line as
+    ``raw``. With no archived line, it adds no ``raw``.
 
     Args:
         conn: Read-only store connection.
@@ -225,7 +207,7 @@ def open_event(
         roots: Root name to directory, used to verify the source line.
         context: Neighbouring events to show on each side, capped.
         offset: Character offset into the event text.
-        raw: Include the verified raw source line.
+        raw: Include the archived raw line.
         status: A parsed status.json, for freshness fields.
 
     Returns:
@@ -267,10 +249,7 @@ def open_event(
             conn, row, min(max(context, 0), CONTEXT_MAX)
         ),
     }
-    if raw:
-        kept = archived(conn, row["source_id"], row["line"])
-        if kept is not None and _hash_ok(kept, row):
-            out |= _raw(row, kept, True)
-        else:
-            out |= _raw(row, body, hash_ok)
+    kept = archived(conn, row["source_id"], row["line"]) if raw else None
+    if kept is not None:
+        out["raw"] = kept.decode("utf-8", "replace")
     return out | freshness(status)

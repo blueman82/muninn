@@ -17,10 +17,6 @@ from muninn.scope import CommitLookup
 # ingest check each field's type before using it.
 type Record = dict[str, Any]
 
-# Longest line ingest will hold in memory; a longer one is recorded as a
-# source issue and skipped.  Read as `ingest_model.MAX_LINE_BYTES` (never
-# imported by name) so a test can lower it in one place.
-MAX_LINE_BYTES = 8 * 1024 * 1024
 PROVIDER = {
     "codex-sessions": "codex",
     "codex-archived": "codex",
@@ -31,9 +27,6 @@ PATTERN = {
     "codex-archived": "rollout-*.jsonl",
     "claude-projects": "*.jsonl",
 }
-# Only primary and subagent threads get events; a reviewer or other thread
-# keeps a source row (so it is known and not re-read) but no events.
-INDEXED = ("primary", "subagent")
 
 
 @dataclass
@@ -110,11 +103,13 @@ class PlanOptions:
         full: Re-read every source from the start.
         only_threads: Thread or session ids to limit the pass to; None for
             all.
+        tool_output: False stops new ``tool_output`` events.
     """
 
     roots: Mapping[str, Path]
     full: bool = False
     only_threads: set[str] | None = None
+    tool_output: bool = True
 
 
 @dataclass
@@ -130,6 +125,7 @@ class Work:
         row: The existing source row, or None for a new source.
         first: Raw line 1, including its newline.
         mode: ``new``, ``append`` (resume at the cursor) or ``replace``.
+        tool_output: False stops new ``tool_output`` events.
     """
 
     name: str
@@ -140,3 +136,4 @@ class Work:
     row: sqlite3.Row | None
     first: bytes
     mode: str
+    tool_output: bool = True

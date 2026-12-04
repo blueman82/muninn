@@ -65,17 +65,19 @@ class QueuedClassifyTests(unittest.TestCase):
         )
         self.assertNotEqual(c.claude_events(queued, 7)[0].kind, "prompt")
 
-    def test_other_origins_are_not_indexed(self) -> None:
+    def test_other_origins_are_harness_text(self) -> None:
         for origin in (*NOT_OWNER, None):
             with self.subTest(origin=origin):
                 record = queued_attachment(OWNER_TEXT, origin=origin)
-                self.assertEqual(c.claude_events(record, 7), [])
+                (event,) = c.claude_events(record, 7)
+                self.assertEqual(event.kind, "harness")
 
-    def test_a_channel_participant_is_not_the_owner(self) -> None:
+    def test_a_channel_participant_is_harness_text(self) -> None:
         record = queued_attachment(
             OWNER_TEXT, in_attachment={CHANNEL_HUMAN_FLAG: True}
         )
-        self.assertEqual(c.claude_events(record, 7), [])
+        (event,) = c.claude_events(record, 7)
+        self.assertEqual(event.kind, "harness")
 
     def test_an_attachment_marked_meta_is_harness_text(self) -> None:
         record = queued_attachment(OWNER_TEXT, in_attachment={META_FLAG: True})
@@ -99,19 +101,22 @@ class QueuedClassifyTests(unittest.TestCase):
         self.assertEqual(queued, ordinary)
         self.assertEqual(queued[0].kind, "harness")
 
-    def test_a_secret_is_redacted_as_in_any_user_message(self) -> None:
+    def test_a_secret_is_kept_as_in_any_user_message(self) -> None:
         text = f"my token is {GHP}"
         queued = c.claude_events(queued_attachment(text), 7)
         ordinary = c.claude_events(claude_rec("user", text), 7)
         self.assertEqual(queued, ordinary)
-        self.assertNotIn(GHP, queued[0].text)
+        self.assertIn(GHP, queued[0].text)
 
-    def test_other_attachments_and_queue_operations_stay_out(self) -> None:
+    def test_other_attachments_are_harness_and_queue_operations_stay_out(
+        self,
+    ) -> None:
         other = queued_attachment(OWNER_TEXT)
         other["attachment"]["type"] = "hook_additional_context"
         queue_op = {"type": "queue-operation", "content": OWNER_TEXT}
-        for record in (other, queue_op):
-            self.assertEqual(c.claude_events(record, 7), [])
+        (event,) = c.claude_events(other, 7)
+        self.assertEqual(event.kind, "harness")
+        self.assertEqual(c.claude_events(queue_op, 7), [])
 
     def test_memory_marker_is_flagged_like_a_normal_prompt(self) -> None:
         text = '<muninn-memory source="x">pasted</muninn-memory>'
@@ -156,7 +161,7 @@ class QueuedIngestTests(IngestCase):
         self.assertEqual(
             [e[:3] for e in self.events(SESSION)][1], (2, 1, "prompt")
         )
-        self.assertEqual(len(self.events(SESSION)), 2)
+        self.assertEqual(len(self.events(SESSION)), 3)
 
     def test_old_classifier_version_is_reread_without_duplicates(self) -> None:
         self.run_ingest()
@@ -168,6 +173,6 @@ class QueuedIngestTests(IngestCase):
         self.conn.execute("DELETE FROM event WHERE line = 2")
         self.conn.commit()
         self.run_ingest()
-        self.assertEqual(len(self.events(SESSION)), 2)
+        self.assertEqual(len(self.events(SESSION)), 3)
         self.run_ingest()
-        self.assertEqual(len(self.events(SESSION)), 2)
+        self.assertEqual(len(self.events(SESSION)), 3)

@@ -156,8 +156,7 @@ class HookEndToEndTests(HookCliCase):
         text = startup["hookSpecificOutput"]["additionalContext"]
         self.assertIn(ident, text)
         self.assertIn("STARTUP_PRIVACY_CANARY", text)
-        self.assertIn("[redacted:secret]", text)
-        self.assertNotIn(AKIA, text)
+        self.assertIn(AKIA, text)
         lines = [
             json.loads(x)
             for x in (self.home / "calls.jsonl").read_text().splitlines()

@@ -107,3 +107,45 @@ CREATE TRIGGER review_request_application_accepted
       AND d.action='approve') BEGIN
   SELECT RAISE(ABORT, 'review application needs accepted approval'); END;
 """
+
+# Schema 4 lets a scrub change a payload or a locator. A scrub record of the
+# same row must exist first, so no other writer can change either field.
+DECISION_V4_SQL = r"""
+DROP TRIGGER memory_candidate_immutable;
+CREATE TRIGGER memory_candidate_immutable BEFORE UPDATE ON memory_candidate
+  WHEN new.id IS NOT old.id OR new.request_id IS NOT old.request_id
+    OR new.digest IS NOT old.digest
+    OR new.normalization_version IS NOT old.normalization_version
+    OR new.enrichment_version IS NOT old.enrichment_version
+    OR new.origin_unresolved_id IS NOT old.origin_unresolved_id
+    OR new.created_at IS NOT old.created_at
+    OR (new.payload_json IS NOT old.payload_json AND
+      NOT(old.payload_json IS NOT NULL AND new.payload_json IS NULL
+        AND new.state='erased')
+      AND NOT EXISTS(SELECT 1 FROM scrub_record WHERE kind='candidate'
+        AND subject=old.id))
+    OR new.revision<old.revision
+    OR (old.state='erased' AND new.state!='erased') BEGIN
+  SELECT RAISE(ABORT, 'memory candidate is immutable'); END;
+DROP TRIGGER memory_decision_immutable;
+CREATE TRIGGER memory_decision_immutable BEFORE UPDATE ON memory_decision
+  WHEN new.id IS NOT old.id OR new.candidate_id IS NOT old.candidate_id
+    OR new.candidate_digest IS NOT old.candidate_digest
+    OR new.intent_key IS NOT old.intent_key OR new.action IS NOT old.action
+    OR new.replacement_candidate_id IS NOT old.replacement_candidate_id
+    OR new.submitted_at IS NOT old.submitted_at
+    OR (new.locator_json IS NOT old.locator_json AND
+      NOT(new.locator_json IS NULL AND new.state='erased')
+      AND NOT EXISTS(SELECT 1 FROM scrub_record WHERE kind='decision'
+        AND subject=old.id))
+    OR (old.accepted_revision IS NOT NULL AND
+      (new.accepted_revision IS NOT old.accepted_revision
+        OR new.accepted_at IS NOT old.accepted_at
+        OR (new.owner_evidence_id IS NOT old.owner_evidence_id AND
+          NOT(new.owner_evidence_id IS NULL AND new.state='erased'))
+        OR (new.display_evidence_id IS NOT old.display_evidence_id AND
+          NOT(new.display_evidence_id IS NULL AND new.state='erased'))
+        OR new.state NOT IN ('verified','erased')))
+    OR (old.state='erased' AND new.state!='erased') BEGIN
+  SELECT RAISE(ABORT, 'memory decision is immutable'); END;
+"""

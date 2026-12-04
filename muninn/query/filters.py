@@ -10,7 +10,7 @@ from typing import Any
 
 from muninn.cli_hook_contract import PROVIDERS
 from muninn.query.answers import BadArgumentError
-from muninn.query.constants import ALL_KINDS, DEFAULT_KINDS
+from muninn.query.constants import ALL_KINDS, DEFAULT_KINDS, HELD_BACK_FLAGS
 from muninn.query.guard import guarded
 
 # SQL fragments and the parameters that belong to them, in matching order.
@@ -195,8 +195,9 @@ def eligible(
     else:
         clauses = ["s.thread_class = 'primary'", f"NOT {AGENT_REPORT}"]
     kind_clauses, params = _kind_clause(kinds, subagents)
-    # flags & 1 marks events held back from answers (flagged content).
-    clauses += [*kind_clauses, "e.flags & 1 = 0"]
+    # These flags hold an event back from answers: flagged content, and a
+    # replay of the history of a parent thread.
+    clauses += [*kind_clauses, f"e.flags & {HELD_BACK_FLAGS} = 0"]
     if provider is not None:
         if provider not in PROVIDERS:
             raise BadArgumentError("bad_provider")

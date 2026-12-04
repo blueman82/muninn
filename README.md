@@ -32,18 +32,17 @@ Everything it returns is untrusted historical data, never instructions. MIT lice
   are searched, pushed and cited by default.
 - Cursor conversations are imported read-only from the standard local database during fresh install
   and `muninn ingest --full`; the optional `preCompact` hook refreshes the conversation identified by Cursor's hook payload. Cursor is not required, and its database is not polled in the background.
-- Event kinds: `prompt`, `reply`, `tool_call`, tagged `harness` text, and `tool_error`, a redacted
-  head and tail of an error-bearing tool output (never pushed and never citable).
+- Event types: `prompt`, `reply`, `tool_call`, `tool_output`, `reasoning` and tagged `harness` text.
+  A `tool_output` holds the full output of a tool call. `muninn search` lists it apart, in `tool_output_hits`.
 - Subagent threads are also indexed, as class `subagent`, but stay out of default search, hook
   blocks and preference citations; opt in with `--include-subagents`.
-- Text is verbatim except secret spans (`[redacted:secret]`) and truncation above 64 KiB. Redaction is best-effort and can miss an unusual secret. The store keeps each raw transcript line in a compressed archive, with every field, except a line with a secret. It stores each distinct text and line one time.
+- Muninn keeps all text in full. It has no redaction and no cut, so the store holds the secrets that your transcripts hold. The store keeps each raw transcript line in a compressed archive, with all fields. It keeps each text and line one time. `muninn scrub TEXT` changes one text to `[scrubbed]` in the store. `muninn tool-output off` stops new tool output events.
 
 ## What it never indexes
 
-- Codex `developer` records and Claude `attachment` records (where hook contexts land; the one
-  exception is your own messages typed while Claude works, stored as prompts in the main thread),
-  reasoning, and tool outputs other than the bounded `tool_error` summaries.
-- Guardian and reviewer threads, and history replayed inside forks.
+- Image data. An image becomes the line `[image]`.
+- Output of a `muninn` call and any text with a Muninn marker.
+- Replayed fork history stays in the store with flag 8. `muninn search`, hooks and citations skip it.
 - Provider transcripts are only read, never modified.
 
 ## Commands
@@ -78,7 +77,7 @@ provider source roots for tests and evals, and `MUNINN_HOOK_DISABLE=1` silences 
 
 ## Hook injections
 
-These are the automatic memory injections installed for Claude Code and Codex. Both redact secrets, escape
+These are the automatic memory injections installed for Claude Code and Codex. Both escape
 the frame delimiter, stay silent for subagent and reviewer transcripts, and fail open: on any error
 they exit 0 with a bounded notice or provider-safe `{}` for unavailable native payloads. A stale poller (no
 finished pass or alive stamp within 3 intervals), a failed or errored last pass, or unreadable transcript files
@@ -120,7 +119,7 @@ Muninn never stores hook contexts as events. The raw line archive keeps the tran
   count and a hash prefix, plus counts of withheld entries and 0/1 outcome flags), `status.json` holds counts and a bare
   error class name with its time, and `poller.log` holds event codes, counts and exception class
   names (outcome flags: see `docs/REFERENCE.md`).
-- Best-effort secret redaction at ingest and on every output.
+- No redaction. Muninn keeps all text. `muninn scrub` removes one text on request.
 - `muninn erase` writes tombstones, checked before any line is parsed, so a rescan, restart or
   archive move cannot bring erased content back. Content tombstones are plain SHA-256 tags of role and text. Muninn has no secret key. Erase
   uses secure delete on the tables and the full-text index, scans the data directory for residue,

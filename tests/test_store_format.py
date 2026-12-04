@@ -22,7 +22,7 @@ from muninn import (
     query,
     store,
 )
-from tests.classify_support import SK, item
+from tests.classify_support import item
 from tests.home_support import initialize
 from tests.ingest_support import TID, IngestCase, line, primary, rollout
 from tests.test_classify import codex_meta, reply, user_msg
@@ -298,26 +298,6 @@ class RawLineTests(FormatCase):
         self.assertTrue(self.hits("picture"))
         self.assertEqual(self.hits(IMAGE), [])
         self.assertEqual(self.hits(ENCRYPTED), [])
-
-    def test_line_with_a_secret_is_not_archived(self) -> None:
-        clean = user_msg(1, "clean prompt")
-        clean["toolUseResult"] = {"stdout": f"key {SK}"}
-        records = [
-            codex_meta("user", TID),
-            clean,
-            user_msg(2, f"my key {SK}"),
-        ]
-        path = self.write(rollout(), records)
-        self.run_ingest()
-        bodies = raw_bodies(self.conn)
-        self.assertIn(line(records[0]).rstrip(b"\n"), bodies)
-        self.assertFalse(any(SK.encode() in b for b in bodies))
-        self.assertIs(self.open_raw(f"codex:{TID}:3.1")["raw_redacted"], True)
-        path.unlink()
-        self.run_ingest()
-        out = self.open_raw(f"codex:{TID}:2.1")
-        self.assertNotIn("raw", out)
-        self.assertEqual(out["error"], "raw_unavailable")
 
 
 class RebuildTests(FormatCase):

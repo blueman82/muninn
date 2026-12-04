@@ -113,7 +113,8 @@ def admit_owners(
             continue
         event = conn.execute(
             "SELECT text FROM event WHERE source_id=? AND line=? AND part=? "
-            "AND line_sha256=? AND role='user' AND kind='prompt'",
+            "AND line_sha256=? AND role='user' AND kind='prompt' "
+            "AND flags & 8 = 0",
             (source["id"], record.line, record.part, record.line_sha256),
         ).fetchone()
         if event is None:
@@ -164,7 +165,7 @@ def _reply(
         source = source_row(conn, view.window.source)
         event = conn.execute(
             "SELECT line_sha256 FROM event WHERE source_id=? AND line=? "
-            "AND part=? AND kind='reply'",
+            "AND part=? AND kind='reply' AND flags & 8 = 0",
             (source["id"], line, part),
         ).fetchone()
         if event is None:

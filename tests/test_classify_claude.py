@@ -84,33 +84,6 @@ class ClaudeTests(unittest.TestCase):
             with self.subTest(want=want.text):
                 self.assertEqual(c.claude_events(record, 7), [want])
 
-    def test_claude_thinking_not_stored(self) -> None:
-        thinking = {"type": "thinking", "thinking": "hmm", "signature": "s"}
-        record = claude_rec("assistant", [thinking, text_block("answer")])
-        self.assertEqual(
-            c.claude_events(record, 7),
-            [cev("reply", "answer", role="assistant")],
-        )
-        only = claude_rec("assistant", [thinking])
-        self.assertEqual(c.claude_events(only, 7), [])
-
-    def test_claude_tool_result_not_stored(self) -> None:
-        result = {
-            "type": "tool_result",
-            "tool_use_id": "toolu_1",
-            "content": "all fine",
-            "is_error": False,
-        }
-        stdout = {"stdout": "all fine", "stderr": "", "interrupted": False}
-        cases = (
-            claude_rec("user", [result], toolUseResult=stdout),
-            claude_rec("user", [result, text_block("[Request interrupted")]),
-            claude_rec("user", "Error: x", toolUseResult="Error: x"),
-        )
-        for record in cases:
-            with self.subTest(record=str(record["message"])[:30]):
-                self.assertEqual(c.claude_events(record, 7), [])
-
     def test_claude_ismeta_and_command_wrappers_are_harness(self) -> None:
         prefixes = (
             "<command-name>",
@@ -142,16 +115,8 @@ class ClaudeTests(unittest.TestCase):
         plain = claude_rec("user", "why does <system-reminder> appear?")
         self.assertEqual(c.claude_events(plain, 7)[0].kind, "prompt")
 
-    def test_claude_attachment_not_stored(self) -> None:
-        attachment = {
-            "type": "hook_additional_context",
-            "content": ['<muninn-memory source="muninn">x</muninn-memory>'],
-            "hookEvent": "SessionStart",
-            "hookName": "SessionStart:startup",
-            "toolUseID": "t",
-        }
+    def test_other_records_are_not_stored(self) -> None:
         records = [
-            {"type": "attachment", "attachment": attachment, "uuid": "u"},
             {"type": "system", "content": "x", "isMeta": False},
             {"type": "summary", "summary": "x"},
             {"type": "ai-title", "title": "x"},

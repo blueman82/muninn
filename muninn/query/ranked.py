@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from typing import Any, NamedTuple, Required, TypedDict, Unpack
 
 from muninn.query.answers import Answer, BadArgumentError, error
-from muninn.query.constants import NOTICE, PREVIEW_NOTICE
+from muninn.query.constants import NOTICE, PREVIEW_NOTICE, TOOL_OUTPUT
 from muninn.query.filters import (
     Where,
     caller_root,
@@ -38,6 +38,8 @@ from muninn.scope import scope_ids_for_read
 PAGE_MAX = 30
 RECENT_POOL = 50  # entries re-sorted by time when recent=True
 OTHER_SCOPES = 5  # labels listed in other_scopes
+TOOL_OUTPUT_HITS = 5  # hits in tool_output_hits
+TOOL_OUTPUT_CANDIDATES = 40
 
 
 class SearchArgs(TypedDict, total=False):
@@ -147,6 +149,29 @@ def candidate_rows(
     return Candidates(root, rows, ids, where, params, inside)
 
 
+def _tool_output_hits(
+    conn: sqlite3.Connection, fts: str, args: SearchArgs
+) -> list[Answer]:
+    """Return the best tool output hits, apart from the prompt and reply hits.
+
+    They use the filters of the search, with no per-session cap, so they
+    never push prompts and replies down. A search with ``kinds`` has none.
+    """
+    if args.get("kinds"):
+        return []
+    asked: SearchArgs = {**args, "kinds": {TOOL_OUTPUT}}
+    found = candidate_rows(conn, fts, asked, TOOL_OUTPUT_CANDIDATES)
+    entries, _, _ = compose(
+        found.rows,
+        TOOL_OUTPUT_HITS,
+        per_session=False,
+        tools=False,
+        per_session_cap=PER_SESSION,
+    )
+    shown = entries[:TOOL_OUTPUT_HITS]
+    return render(conn, fts, shown, entries, Counter(), 1 << 30)
+
+
 def _other_scopes(other: Counter[str]) -> dict[str, int]:
     """Return the biggest outside scopes, ties broken by label."""
     ranked = sorted(other.items(), key=lambda kv: (-kv[1], kv[0]))
@@ -222,11 +247,23 @@ def _stages(
     }
 
 
+def _pool(entries: list[Answer], recent: bool) -> list[Answer]:
+    """Return the entries to show, newest first when ``recent`` is set."""
+    if not recent:
+        return entries
+    return sorted(
+        entries[:RECENT_POOL], key=lambda e: e["row"]["ts"] or "", reverse=True
+    )
+
+
 @guarded
 def search(
     conn: sqlite3.Connection, query: str, **args: Unpack[SearchArgs]
 ) -> Answer:
     """Return ranked events and knowledge: OR of terms, bm25.
+
+    Tool output hits come in their own list, ``tool_output_hits``, with at
+    most 5 hits. ``kinds`` asks for exact kinds and leaves that list empty.
 
     Default scope is the repo of cwd (worktrees and subdirs fold in) plus
     global transcript scope; knowledge stays in its mapped project.
@@ -278,6 +315,7 @@ def search(
         "preview_notice": PREVIEW_NOTICE,
         "knowledge": [],
         "hits": [],
+        "tool_output_hits": [],
     }
     if fts is None:
         return out | {"note": "no searchable terms", **freshness(status)}
@@ -294,13 +332,7 @@ def search(
         tools=not args.get("kinds") and found.root is None,
         per_session_cap=cap,
     )
-    pool = entries
-    if args.get("recent"):
-        pool = sorted(
-            entries[:RECENT_POOL],
-            key=lambda e: e["row"]["ts"] or "",
-            reverse=True,
-        )
+    pool = _pool(entries, args.get("recent", False))
     # A session listing is not capped, so it must not annotate from a cap.
     hits = render(
         conn, fts, pool, entries, total, cap if found.root is None else 1 << 30
@@ -315,6 +347,7 @@ def search(
             total, other, len(found.rows), (session_capped, tool_capped), hits
         ),
     }
+    out["tool_output_hits"] = _tool_output_hits(conn, fts, args)
     if found.root is None:
         out |= _knowledge_part(conn, fts, found.ids, everywhere)
     if not total and other:

@@ -9,10 +9,27 @@ from argparse import Namespace
 from pathlib import Path
 from typing import Any
 
-from muninn import classify, cli_core, cursor_import, erase, ingest, obs, store
+from muninn import (
+    classify,
+    cli_core,
+    cursor_import,
+    erase,
+    ingest,
+    obs,
+    scrub,
+    store,
+    tool_output_switch,
+)
 from muninn.cli_core import Env, Out, Record, Result, counts
 
-__all__ = ["compact", "erase_command", "heartbeat", "ingest_command"]
+__all__ = [
+    "compact",
+    "erase_command",
+    "heartbeat",
+    "ingest_command",
+    "scrub_command",
+    "tool_output_command",
+]
 
 
 def heartbeat(
@@ -102,6 +119,33 @@ def erase_command(
         out["note"] = "dry run: add --yes to erase"
     record["counts"] = counts(out)
     return 0, out
+
+
+def scrub_command(
+    a: Namespace, env: Env, home: Path, record: Record
+) -> Result:
+    """Run ``muninn scrub``; without ``--yes`` it is always a dry run."""
+    out: Out = scrub.run_scrub(
+        home,
+        a.text,
+        yes=a.yes,
+        wait_s=cli_core.WRITER_WAIT_S,
+        env=env,
+    )
+    if not a.yes:
+        out["note"] = "dry run: add --yes to scrub"
+    record["counts"] = counts(out)
+    return 0, out
+
+
+def tool_output_command(
+    a: Namespace, env: Env, home: Path, record: Record
+) -> Result:
+    """Run ``muninn tool-output``: turn new tool output copies on or off."""
+    if a.state != "status":
+        tool_output_switch.set_enabled(home, a.state == "on")
+    on = tool_output_switch.enabled(home)
+    return 0, {"tool_output": "on" if on else "off"}
 
 
 def compact(a: Namespace, env: Env, home: Path, record: Record) -> Result:

@@ -19,9 +19,9 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, cast
 
-from muninn import classify, ingest_backfill, ingest_model
+from muninn import classify, ingest_backfill
+from muninn.ingest_lines import read_line
 from muninn.ingest_model import (
-    INDEXED,
     PATTERN,
     PROVIDER,
     PassStats,
@@ -179,7 +179,7 @@ def _plan(
     if not proceed:
         return seen_id
     mode = _mode(conn, row, info, first, st, path, opts.full)
-    return Work(name, path, rel, st, info, row, first, mode)
+    return Work(name, path, rel, st, info, row, first, mode, opts.tool_output)
 
 
 def _vet(
@@ -277,7 +277,6 @@ def _mode(
     changed = (
         full
         or row["classifier_version"] != classify.CLASSIFIER_VERSION
-        or info.thread_class not in INDEXED
         or _parent_arrived(conn, row)
         or classify.record_hash(first) != row["first_line_sha256"]
         or st.st_size < row["cursor_bytes"]  # truncated
@@ -292,18 +291,17 @@ def _mode(
 def _first_line(
     path: Path, expected: os.stat_result | None = None
 ) -> bytes | None:
-    """Return line 1 with its newline, or None while incomplete or oversize."""
+    """Return line 1 with its newline, or None while it is incomplete."""
     with open_regular(path, expected=expected) as handle:
-        raw = handle.readline(ingest_model.MAX_LINE_BYTES + 1)
-    return raw if raw.endswith(b"\n") else None
+        return read_line(handle)
 
 
 def _hash_at(path: Path, offset: int) -> str | None:
     """Return the hash of the line starting at ``offset``, if complete."""
     with open_regular(path) as handle:
         handle.seek(offset)
-        raw = handle.readline(ingest_model.MAX_LINE_BYTES + 1)
-    return classify.record_hash(raw) if raw.endswith(b"\n") else None
+        raw = read_line(handle)
+    return None if raw is None else classify.record_hash(raw)
 
 
 def _identify(

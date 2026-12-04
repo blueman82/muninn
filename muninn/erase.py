@@ -132,7 +132,7 @@ def _aside_remove(aside: list[str]) -> str | None:
     return "rm -- " + " ".join(shlex.quote(path) for path in aside)
 
 
-def _aside_report(home: Path) -> dict[str, object]:
+def aside_report(home: Path) -> dict[str, object]:
     """Name each set-aside store erase cannot scrub, with the removal."""
     aside = aside_files(home)
     return {"aside_files": aside, "aside_remove": _aside_remove(aside)}
@@ -306,7 +306,7 @@ def _erase(
         "provider_files": _provider_files(target, ingest.default_roots(env)),
         "out_of_scope": _out_of_scope(env),
         "not_covered": list(NOT_COVERED),
-    } | _aside_report(home)
+    } | aside_report(home)
     if dry_run:
         return out
     return out | _erase_and_verify(conn, home, target, match)

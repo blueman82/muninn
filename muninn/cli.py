@@ -4,9 +4,7 @@ Every answer is one JSON object carrying notice, index_age_s, poller and
 logged.  The one exception is ``search`` for a person at a terminal, which
 prints plain text.  Exit codes: 0 ok, 2 refused or bad usage, 3 busy, 4 store
 unavailable (doctor: 0 healthy, 1 not).  Readers never write the store; each
-call appends one allowlisted line to calls.jsonl.  Text fields are redacted
-again just before printing, so a line stored before a redaction rule existed
-still never reaches the screen.
+call appends one allowlisted line to calls.jsonl.
 
 The handlers live in ``cli_read``, ``cli_know``, ``cli_maint``,
 ``cli_rebuild`` and ``cli_serve``; the parser in ``cli_parser``. The
@@ -39,7 +37,6 @@ from muninn import (
 )
 from muninn.cli_core import Env, Handler, Out, Record, Result
 from muninn.cli_hook_contract import PROVIDERS
-from muninn.cli_output import redacted
 from muninn.cli_parser import build_parser
 from muninn.cli_search_text import search_text
 from muninn.hook_status import printable
@@ -63,6 +60,8 @@ _HANDLERS: dict[str, Handler] = {
     "session": cli_read.session,
     "quote-check": cli_read.quote_check,
     "erase": cli_maint.erase_command,
+    "scrub": cli_maint.scrub_command,
+    "tool-output": cli_maint.tool_output_command,
     "ingest": cli_maint.ingest_command,
     "serve": cli_serve.serve,
     "stats": cli_read.stats,
@@ -107,9 +106,8 @@ def _answer(
     record: Record,
     started: float,
 ) -> int:
-    """Redact, log and print one answer; return its exit code."""
+    """Log and print one answer; return its exit code."""
     code, out = result
-    out = redacted(out)
     out.setdefault("notice", NOTICE)
     if "poller" not in out:
         out |= freshness(obs.read_status(home))

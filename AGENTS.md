@@ -8,7 +8,7 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - Related modules share a prefix. `cli*` has the parser, handlers, output, poller and `cli_rebuild`. `store*` has `store_schema`, `store_copy`, `store_fingerprint`, `store_migrate` and `store_text`.
 
-- `ingest*` has plan, parse, lines, model and backfill. `classify` works with `claude_events`, `codex_events`, `event_model`, `tool_errors` and `redaction`.
+- `ingest*` has plan, parse, lines, model and backfill. `classify` works with `claude_events`, `codex_events`, `event_model` and `tool_errors`. `scrub` has `scrub_store`, `scrub_rows` and `scrub_spans`. `tool_output_switch` holds the tool output switch.
 
 - `query/` is a package. `knowledge*` has `knowledge_models`, `knowledge_read`, `knowledge_write`, `knowledge_push` and `knowledge_erase`.
 
@@ -50,7 +50,7 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - New log fields go through the allowlist in `muninn/obs_log.py`.
 
-- Output is JSON on stdout. `--pretty` changes only the indentation. One exception: `search` prints plain text for a person at a terminal (owner decision, 30 November 2026). The muninn provider hooks must keep a compact JSON output and exit 0.
+- Output is JSON on stdout. `--pretty` changes only the indentation. Only `search` prints plain text for a person at a terminal (owner decision, 30 November 2026). The muninn provider hooks must keep a compact JSON output and exit 0.
 
 - Do not write to the `HOME`, launchd domain or provider config of a user in tests. Use a temp `MUNINN_HOME` and the fakes in `tests/test_installer.py`.
 

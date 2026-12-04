@@ -7,16 +7,22 @@ events it produced, which is what makes a resume after a crash exact.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 import time
-from collections.abc import Mapping
-from dataclasses import dataclass
-from typing import TypedDict, cast
+from dataclasses import dataclass, replace
 
-from muninn import classify, event_model, scope, store_text, tool_errors
+from muninn import (
+    classify,
+    event_model,
+    ingest_saved,
+    scope,
+    scrub_spans,
+    store_text,
+    tool_errors,
+)
 from muninn.ingest_lines import as_record, decode, lines
 from muninn.ingest_model import PROVIDER, Record, Work
+from muninn.ingest_state import Extra, dump_state, load_state
 from muninn.platform_io import open_regular
 from muninn.tombstones import (
     erased_ancestor_lines,
@@ -36,7 +42,6 @@ __all__ = [
 
 type Cursor = tuple[int, int]  # (byte offset, line number) after a line
 type Anchor = tuple[int | None, str | None]  # (offset, hash) of a line
-type CallPair = tuple[str, str | None]  # (originating call id, tool name)
 
 
 @dataclass
@@ -118,32 +123,13 @@ class ParseResult:
     usage: Usage
 
 
-class _SavedState(TypedDict, total=False):
-    """The JSON that `_dump_state` writes and `_load_state` reads back."""
-
-    cwd: str | None
-    calls: dict[str, list[str | None]]
-    cells: dict[str, list[str | None]]
-    prefix_open: bool
-    muninn: list[str]
-    pending: dict[str, int]
-
-
-@dataclass
-class _Extra:
-    """Resume fields that belong to ingest, not to classify."""
-
-    prefix_open: bool
-    muninn: set[str]  # call ids of muninn calls still awaiting their output
-
-
 def parse_source(
     conn: sqlite3.Connection,
     w: Work,
     source_id: int,
     start: ParseStart,
     scopes: dict[str | None, int],
-    facts: scope.CommitFacts,
+    facts: scope.CommitFacts | None,
 ) -> ParseResult:
     """Classify and insert the new lines of one source.
 
@@ -171,7 +157,7 @@ class _SourceParser:
         source_id: int,
         start: ParseStart,
         scopes: dict[str | None, int],
-        facts: scope.CommitFacts,
+        facts: scope.CommitFacts | None,
     ) -> None:
         """Load resume state, line tombstones and the fork-prefix hashes."""
         self.conn = conn
@@ -181,7 +167,7 @@ class _SourceParser:
         self.scopes = scopes
         self.facts = facts
         self.provider = PROVIDER[w.name]
-        self.state, self.pending, self.extra = _load_state(start.saved, w.info)
+        self.state, self.pending, self.extra = load_state(start.saved, w.info)
         self.events_of = (
             classify.codex_events
             if self.provider == "codex"
@@ -202,6 +188,7 @@ class _SourceParser:
         self.ancestor_lines = erased_ancestor_lines(
             conn, self.provider, w.info.thread_id, w.info.forked_from_id
         )
+        self.scrubs = scrub_spans.load(conn)
         self.prefix = (
             event_digests(conn, start.parent_id)
             if self.extra.prefix_open
@@ -232,16 +219,13 @@ class _SourceParser:
         progress = Progress(
             self.cursor,
             self.anchor,
-            _dump_state(self.state, self.pending, self.extra),
+            dump_state(self.state, self.pending, self.extra),
             self.skipped,
         )
         return ParseResult(progress, self.added, self.usage)
 
-    def _line(self, number: int, begin: int, raw: bytes | None) -> None:
+    def _line(self, number: int, begin: int, raw: bytes) -> None:
         """Record one line as an issue, skip it, or store its events."""
-        if raw is None:
-            self._issue(number, "line_too_large")
-            return
         digest = classify.record_hash(raw)
         self.anchor = (begin, digest)
         if (number, digest) in self.tombs:
@@ -251,19 +235,18 @@ class _SourceParser:
             # ending the replayed prefix, or the copies after it would
             # be stored as the fork's own.
             return
-        record = decode(raw)
+        body = raw.rstrip(b"\r\n")
+        spans = self.scrubs.get((scrub_spans.LINE, digest))
+        if spans:  # a scrub of this line: read the scrubbed line
+            body = scrub_spans.apply_bytes(body, spans)
+        record = decode(body)
         keep = True
         if isinstance(record, str):
             self._issue(number, record)
         else:
             keep = self._events(record, number, begin, digest)
         if keep:
-            store_text.add_line(
-                self.conn,
-                self.source_id,
-                number,
-                raw.rstrip(b"\r\n"),
-            )
+            store_text.add_line(self.conn, self.source_id, number, body)
 
     def _events(
         self, record: Record, number: int, begin: int, digest: str
@@ -280,16 +263,30 @@ class _SourceParser:
         cwd = classify.cwd_of(record, self.state)
         keep = True
         for ev in found:
-            if self.extra.prefix_open:
-                if self._is_replay(ev):
-                    keep = keep and not self._erased(ev)
-                    continue  # the fork's copy of its parent's history
-                self.extra.prefix_open = False
+            if ev.kind == "tool_output" and not self.w.tool_output:
+                continue
+            ev = self._whole(ev)
+            replay = bool(ev.flags & classify.FLAG_REPLAY)
+            if self.extra.prefix_open and not replay:
+                replay = self._is_replay(ev)
+                self.extra.prefix_open = replay
+            if replay:  # the fork's copy of its parent's history
+                if self._erased(ev):
+                    keep = False
+                    continue
+                ev = replace(ev, flags=ev.flags | classify.FLAG_REPLAY)
             event_id = self._insert(ev, cwd, begin, digest)
             self.added += 1
             if ev.kind == "tool_call":
                 self._note_call(ev, event_id)
         return keep
+
+    def _whole(self, ev: classify.EventRec) -> classify.EventRec:
+        """Give a preview event the whole text of its saved file."""
+        if ev.kind != "tool_output":
+            return ev
+        text = ingest_saved.read_saved(self.w, ev, self.scrubs)
+        return ev if text is None else replace(ev, text=text)
 
     def _is_replay(self, ev: classify.EventRec) -> bool:
         """Tell whether an event copies the parent's (maybe erased) history.
@@ -330,7 +327,7 @@ class _SourceParser:
                 commit_facts=self.facts,
             )
         parent = None
-        if ev.kind == "tool_error" and ev.call_id:
+        if ev.kind == "tool_output" and ev.call_id:
             parent = self.pending.get(ev.call_id)
         return store_text.add_event(
             self.conn,
@@ -357,8 +354,6 @@ class _SourceParser:
         """Remember a tool_call for linking and count calls that run muninn."""
         if ev.call_id:
             self.pending[ev.call_id] = event_id
-        # ponytail: the muninn test runs on the 4 KiB-capped text; a call whose
-        # muninn word sits later is not counted.
         if ev.flags & classify.FLAG_MARKER and classify.MUNINN_CALL.search(
             ev.text
         ):
@@ -370,7 +365,7 @@ class _SourceParser:
                 self.extra.muninn.add(ev.call_id)
 
 
-def _count_output(record: Record, extra: _Extra, usage: Usage) -> None:
+def _count_output(record: Record, extra: Extra, usage: Usage) -> None:
     """Count a failed exit of a muninn call's output; the output is not kept.
 
     classify skips the output text itself (its call invokes muninn), so the
@@ -395,60 +390,3 @@ def _count_output(record: Record, extra: _Extra, usage: Usage) -> None:
         int(a or b) != 0 for a, b in exits
     ):
         usage.errors += 1
-
-
-def _pairs(raw: Mapping[str, list[str | None]]) -> dict[str, CallPair]:
-    """Rebuild classify's (origin, tool) pairs from their JSON arrays."""
-    # JSON has no tuple type: _dump_state wrote each pair as a 2-element
-    # array, which classify expects back as a tuple.
-    return {k: cast(CallPair, tuple(v)) for k, v in raw.items()}
-
-
-def _load_state(
-    saved: str | None, info: classify.ThreadInfo
-) -> tuple[classify.CodexState, dict[str, int], _Extra]:
-    """Rebuild the classify state, the pending-call map and ingest's own.
-
-    Returns:
-        (classify state, call id to event id of unlinked tool calls, extra
-        resume fields).
-    """
-    data: _SavedState = json.loads(saved) if saved else {}
-    state = classify.CodexState(
-        cwd=data.get("cwd"),
-        replay_before=info.replay_before,
-        thread_class=info.thread_class,
-        calls=_pairs(data.get("calls", {})),
-        cells=_pairs(data.get("cells", {})),
-    )
-    extra = _Extra(
-        prefix_open=data.get("prefix_open", True),
-        muninn=set(data.get("muninn", ())),
-    )
-    return state, data.get("pending", {}), extra
-
-
-def _dump_state(
-    state: classify.CodexState, pending: dict[str, int], extra: _Extra
-) -> str:
-    """Return the JSON a later append pass needs to resume this source.
-
-    Linked entries are pruned: a call id stays only while classify can
-    still route an output to it, which bounds the state's growth on a long
-    transcript.
-    """
-    live = {origin for origin, _ in state.calls.values()}
-    live |= {origin for origin, _ in state.cells.values()}
-    return json.dumps(
-        {
-            "cwd": state.cwd,
-            "thread_class": state.thread_class,
-            "replay_before": state.replay_before,
-            "calls": state.calls,
-            "cells": state.cells,
-            "pending": {c: e for c, e in pending.items() if c in live},
-            "prefix_open": extra.prefix_open,
-            "muninn": sorted(extra.muninn & set(state.calls)),
-        },
-        sort_keys=True,
-    )

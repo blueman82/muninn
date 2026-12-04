@@ -1,7 +1,7 @@
 """Hook output framing: turn store content into a bounded, safe text block.
 
 Everything that comes from the store reaches the model through this module.
-It is framed as untrusted data, redacted, stripped of anything that could
+It is framed as untrusted data, stripped of anything that could
 close the frame early, and bounded by the UTF-8 byte limit.
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from muninn import classify, query
+from muninn import query
 
 BLOCK_LIMIT = 4000  # SessionStart block, UTF-8 bytes
 
@@ -40,14 +40,15 @@ RATE_HINT = (
 # The `<` of a frame delimiter, however spaced or cased. Only the `<` is
 # matched (the rest is lookahead) so the substitution leaves the delimiter's
 # own text readable.
-_FRAME = re.compile(r"(?i)<(?=\s*/?\s*muninn-(?:memory|recall))")
+_FRAME = re.compile(r"(?i)<(?=\s*/?\s*muninn-(?:memory|recall|retrieval))")
 
 
 def escape_delimiter(text: str) -> str:
     """Remove the ``<`` of every frame delimiter in the text.
 
-    ``<muninn-memory`` and ``<muninn-recall``, opening or closing, in any case
-    and with any inner spacing, lose their ``<`` so a frame closes once.
+    ``<muninn-memory``, ``<muninn-recall`` and ``<muninn-retrieval``,
+    opening or closing, in any case and with any inner spacing, lose their
+    ``<`` so a frame closes once.
 
     Args:
         text: Untrusted text.
@@ -59,10 +60,7 @@ def escape_delimiter(text: str) -> str:
 
 
 def clean(text: object, limit: int | None) -> str:
-    """Make store text safe for a frame: one line, no secrets, bounded.
-
-    Redaction runs first and the cut last, so the limit applies to the
-    final text.
+    """Make store text safe for a frame: one line, delimiters defused, bounded.
 
     Args:
         text: Value to render; converted with ``str``.
@@ -72,7 +70,7 @@ def clean(text: object, limit: int | None) -> str:
         A single line of at most ``limit`` characters.
     """
     flat = " ".join(str(text).split())
-    safe = escape_delimiter(classify.redact(flat)[0])
+    safe = escape_delimiter(flat)
     return (
         safe
         if limit is None or len(safe) <= limit

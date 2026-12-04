@@ -40,6 +40,7 @@ from install.transforms import (
     write_trust,
 )
 from install.trust import codex_hooks
+from muninn import tool_output_switch
 from muninn.hook_retrieval import MODE_ADVISORY, MODE_OFF, recall_mode
 from muninn.platform_io import ensure_private_dir, open_private
 
@@ -102,6 +103,28 @@ def choose_recall_mode(ctx: Ctx) -> str:
     return answers.get(choice.strip().casefold(), mode)
 
 
+def choose_tool_output(ctx: Ctx) -> bool:
+    """Ask whether Muninn keeps full tool output.
+
+    The function changes no file. The step ``set_tool_output`` does.
+
+    Args:
+        ctx: The run context.
+
+    Returns:
+        False only when the person answers no. With no question, the state
+        that is there.
+    """
+    on = tool_output_switch.enabled(ctx.data)
+    if ctx.dry_run or not sys.stdin.isatty():
+        return on
+    try:
+        choice = input("Keep full tool output? [Y/n] ")
+    except (EOFError, OSError):
+        return on
+    return choice.strip().casefold() not in ("n", "no")
+
+
 def _make_private(path: Path) -> None:
     """Make one empty file with mode 0600. Doctor refuses a looser file."""
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
@@ -143,6 +166,30 @@ def set_recall_mode(ctx: Ctx, rec: Record) -> None:
     save(ctx, rec)
     restore_recall_files(ctx, [RECALL_FILES[mode]])
     ctx.say(f"Prompt mode set: {mode}.")
+
+
+def set_tool_output(ctx: Ctx, rec: Record) -> None:
+    """Make or remove the file that turns off new tool output copies.
+
+    Args:
+        ctx: The run context. ``tool_output`` of None keeps the state.
+        rec: The run record. It gets the state that was there.
+
+    Raises:
+        OSError: If the step cannot make the file.
+    """
+    on = (
+        tool_output_switch.enabled(ctx.data)
+        if ctx.tool_output is None
+        else ctx.tool_output
+    )
+    if dry(ctx, f"would turn tool output {'on' if on else 'off'}"):
+        return
+    rec["tool_output_on"] = tool_output_switch.enabled(ctx.data)
+    # The rollback of a crashed run needs the state before the change.
+    save(ctx, rec)
+    tool_output_switch.set_enabled(ctx.data, on)
+    ctx.say(f"Tool output kept: {'yes' if on else 'no'}.")
 
 
 def record(ctx: Ctx, rec: Record) -> None:

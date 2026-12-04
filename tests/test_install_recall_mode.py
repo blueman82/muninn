@@ -177,7 +177,9 @@ class FreshModeTest(ModeCase):
         ):
             code = entry._run(ctx, args)
         self.assertEqual(code, 0)
-        self.assert_asked(ask, "advisory")
+        self.assertEqual(ask.call_count, 2)  # the mode, then tool output
+        first = ask.call_args_list[0].args[0]
+        self.assertIn(QUESTION.format("advisory"), first)
         self.assert_mode("off")
 
 

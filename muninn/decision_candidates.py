@@ -27,8 +27,7 @@ from muninn.knowledge_models import (
     Scope,
 )
 from muninn.knowledge_proof import candidate_proofs
-from muninn.knowledge_write import body_of, claims, redacted_body, target
-from muninn.redaction import redact, redact_parts
+from muninn.knowledge_write import body_of, claims, target
 from muninn.review_candidates import validate_batch
 from muninn.review_commit_state import (
     EVIDENCE_ERRORS,
@@ -63,15 +62,10 @@ def candidate_digest(value: dict[str, Any]) -> str:
 
 
 def _normalize(result: ReviewResult) -> ReviewResult:
-    """Use the application normalizer before freezing any proposed content."""
-    data = result.model_dump(mode="json")
-    for change, encoded in zip(result.changes, data["changes"], strict=True):
-        encoded.update(redacted_body(body_of(change)).model_dump(mode="json"))
-    for item in data["unresolved"]:
-        item["claim"], item["question"] = redact_parts(
-            [item["claim"], item["question"]]
-        )
-    return ReviewResult.model_validate_json(canonical_json_value(data))
+    """Freeze the canonical JSON form of the proposed content."""
+    return ReviewResult.model_validate_json(
+        canonical_json_value(result.model_dump(mode="json"))
+    )
 
 
 def _references(
@@ -157,7 +151,6 @@ def _disposition(
         canonical_json_value(
             {
                 **value.model_dump(mode="json"),
-                "answer": redact(value.answer)[0],
             }
         )
     )
@@ -242,7 +235,19 @@ def stage_candidate(
     return candidate_view(conn, candidate.id)
 
 
-def _candidate(row: sqlite3.Row) -> Candidate | None:
+def _digest_ok(conn: sqlite3.Connection, candidate: Candidate) -> bool:
+    """Tell whether the payload digest is its own or a scrub record's."""
+    digest = candidate_digest(candidate.model_dump(mode="json"))
+    return digest == candidate.digest or bool(
+        conn.execute(
+            "SELECT 1 FROM scrub_record WHERE kind='candidate' "
+            "AND subject=? AND digest=?",
+            (candidate.id, digest),
+        ).fetchone()
+    )
+
+
+def _candidate(conn: sqlite3.Connection, row: sqlite3.Row) -> Candidate | None:
     """Reject malformed or mismatched durable fields before any display."""
     if row["payload_json"] is None:
         if row["state"] != "erased":
@@ -253,8 +258,7 @@ def _candidate(row: sqlite3.Row) -> Candidate | None:
         if (
             candidate.id != row["id"]
             or candidate.digest != row["digest"]
-            or candidate_digest(candidate.model_dump(mode="json"))
-            != candidate.digest
+            or not _digest_ok(conn, candidate)
             or candidate.normalization_version != row["normalization_version"]
             or candidate.enrichment_version != row["enrichment_version"]
             or (
@@ -281,7 +285,7 @@ def candidate_view(
         ).fetchone()
         if row is None:
             raise ValueError("decision_unknown")
-        candidate = _candidate(row)
+        candidate = _candidate(conn, row)
         receipt = (
             stored_receipt(conn, row["application_request_id"])
             if row["application_request_id"]

@@ -68,11 +68,15 @@ from install.steps_config import (
     choose_recall_mode as choose_recall_mode,
 )
 from install.steps_config import (
+    choose_tool_output as choose_tool_output,
+)
+from install.steps_config import (
     claude,
     codex,
     cursor,
     record,
     set_recall_mode,
+    set_tool_output,
 )
 from install.steps_release import (
     fresh,
@@ -191,6 +195,7 @@ FRESH_STEPS: tuple[Step, ...] = (
     codex,
     cursor,
     set_recall_mode,
+    set_tool_output,
     start_new,
     verify,
     prune,
@@ -206,6 +211,7 @@ UPGRADE_STEPS: tuple[Step, ...] = (
     codex,
     cursor,
     set_recall_mode,
+    set_tool_output,
     restart,
     verify,
     prune,

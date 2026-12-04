@@ -15,6 +15,7 @@ PREVIEW_NOTICE = (
     "eligibility, not a truth guarantee."
 )
 
+TOOL_OUTPUT = "tool_output"
 DEFAULT_KINDS = ("prompt", "reply")
 ALL_KINDS = (
     *DEFAULT_KINDS,
@@ -22,4 +23,12 @@ ALL_KINDS = (
     "harness",
     "delegation",
     "tool_error",
+    TOOL_OUTPUT,
+    "reasoning",
 )
+# Kinds that may support an answer. A tool output is what a tool showed, not
+# the words of the owner.
+CITABLE_KINDS = (*DEFAULT_KINDS, TOOL_OUTPUT)
+# Events held back from search and answers: a Muninn marker and a replay of
+# the history of a parent thread.
+HELD_BACK_FLAGS = 1 | 8

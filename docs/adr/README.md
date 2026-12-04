@@ -33,3 +33,4 @@ Each `exception` or deferred decision has an explicit status.
 | [0027](0027-prompt-recall-advisory-or-off.md) | The prompt hook has two modes, advisory and off. It removes automatic recall and `recall-review`. Accepted 2026-12-02. It replaces ADR 0007. |
 | [0028](0028-text-store-and-raw-line-archive.md) | Keep each event text one time and archive each raw transcript line, with plain hash keys and a migration from schema 2. Accepted 2026-12-03. |
 | [0029](0029-plain-hash-keys.md) | Content tombstones and store keys are plain SHA-256 hashes. Muninn has no secret key. Accepted 2026-12-03. It supersedes ADR 0012 for the key. |
+| [0030](0030-keep-everything-no-redaction-and-scrub.md) | Keep all text, no redaction, no cut. Add `tool_output`, `reasoning` and `muninn scrub`. Accepted 2026-12-03. It changes ADR 0028 and ADR 0029. |

@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from muninn import classify, ingest, ingest_model, ingest_plan
+from muninn import classify, ingest, ingest_plan, store_text
 from muninn.codex_events import CHATGPT_HANDOFF, CHATGPT_REFERENCE_TAG
 from tests.ingest_support import (
     BASE,
@@ -114,7 +114,7 @@ class SourceModeTests(IngestCase):
         ingest.ingest(self.conn, self.roots, on_source=lambda: beats.append(1))
         self.assertEqual(len(beats), 4)  # two planned, two written
 
-    def test_non_primary_source_row_only_no_events(self) -> None:
+    def test_non_primary_source_gets_events(self) -> None:
         handoff = [
             codex_meta("memory_consolidation", "thr-h"),
             user_msg(1, "x"),
@@ -125,18 +125,18 @@ class SourceModeTests(IngestCase):
         self.write(rollout("thr-u"), [unknown, user_msg(1, "y")])
         self.run_ingest()
         rows = self.conn.execute(
-            "SELECT thread_id, thread_class, class_reason, cursor_bytes"
+            "SELECT thread_id, thread_class, class_reason, cursor_bytes > 0"
             " FROM source ORDER BY thread_id"
         )
         self.assertEqual(
             [tuple(r) for r in rows],
             [
-                ("thr-h", "other", "thread_source=memory_consolidation", 0),
-                ("thr-u", "other", "thread_source=missing", 0),
+                ("thr-h", "other", "thread_source=memory_consolidation", 1),
+                ("thr-u", "other", "thread_source=missing", 1),
             ],
         )
         count = self.conn.execute("SELECT count(*) FROM event").fetchone()[0]
-        self.assertEqual(count, 0)
+        self.assertEqual(count, 2)
 
     def test_append_mode_adds_only_new_lines(self) -> None:
         path = self.write(rollout(), primary())
@@ -226,20 +226,23 @@ class SourceModeTests(IngestCase):
         targeted = self.run_ingest(only_threads={"someone-else"})
         self.assertEqual(targeted.missing, 0)
 
-    def test_oversize_line_skipped_source_continues(self) -> None:
+    def test_a_big_line_is_read_whole_and_the_source_continues(self) -> None:
         path = self.write(rollout(), primary())
         with path.open("ab") as handle:
             handle.write(b'{"pad":"' + b"x" * 5000 + b'"}\n')
         self.append(path, [user_msg(4, "after the big one")])
-        with mock.patch.object(ingest_model, "MAX_LINE_BYTES", 4096):
-            stats = self.run_ingest()
-        self.assertEqual(stats.skipped_lines, 1)
+        stats = self.run_ingest()
+        self.assertEqual(stats.skipped_lines, 0)
         self.assertEqual(
             self.events()[-1], (5, 1, "prompt", "after the big one")
         )
         issue = self.conn.execute("SELECT line, code FROM source_issue")
-        self.assertEqual([tuple(r) for r in issue], [(4, "line_too_large")])
-        self.assertEqual(self.need_source()["skipped_lines"], 1)
+        self.assertEqual([tuple(r) for r in issue], [])
+        self.assertEqual(self.need_source()["skipped_lines"], 0)
+        self.assertIn(
+            b"x" * 5000,
+            store_text.archived(self.conn, self.need_source()["id"], 4) or b"",
+        )
 
     def test_invalid_json_line_skipped(self) -> None:
         path = self.write(rollout(), primary())

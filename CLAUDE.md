@@ -27,9 +27,9 @@ Line length is 79 (black and ruff, set in `pyproject.toml`). Run the CLI from so
 
 - `ingest_plan.py` decides what each file needs. `ingest_parse.py` parses the new lines.
 
-- `classify.py` decides the thread class (primary, subagent, guardian or fork replay) and the type of each item. It uses `claude_events.py`, `codex_events.py` and `tool_errors.py`.
+- `classify.py` decides the thread class (primary, subagent, guardian or fork replay) and the type of each item. It uses `claude_events.py`, `codex_events.py` and `tool_errors.py` (it connects tool output to its call).
 
-- `redaction.py` removes secrets. One SQLite file holds the data. `store.py` owns the schema and the writer lock.
+- Muninn keeps all text and does not redact. `scrub.py` changes one text to `[scrubbed]`. One SQLite file holds the data. `store.py` owns the schema and the writer lock.
 
 - `query/` (a package for search, open and sessions, with FTS5) and `knowledge*.py` (the cited ledger) read the data.
 

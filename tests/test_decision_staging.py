@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import json
 from unittest import mock
 
-from muninn import decision_candidates, knowledge_write, store
+from muninn import decision_candidates, store
 from muninn.decision_models import CandidateInput, QuestionDisposition
 from tests.decision_support import DecisionCase
 
@@ -103,94 +102,7 @@ class StagingSafetyTests(DecisionCase):
         ):
             self.assertEqual(self.stage().state, "waiting_verification")
 
-    def test_guide_display_and_application_share_cross_claim_normalization(
-        self,
-    ) -> None:
-        refs = [self.evidence[1].id, self.evidence[0].id]
-        guide = {
-            "action": "add",
-            "form": "guide",
-            "kind": "procedure",
-            "scope": self.scope.model_dump(),
-            "title": "Use cache",
-            "summary": {
-                "text": "Prefix -----BEGIN PRIVATE KEY-----",
-                "evidence_refs": refs,
-            },
-            "applicability": [
-                {
-                    "text": "U3ludGhldGljUHJpdmF0ZUtleTAxMjM0NQ==",
-                    "evidence_refs": refs,
-                }
-            ],
-            "decision_points": [
-                {
-                    "text": "-----END PRIVATE KEY----- suffix",
-                    "evidence_refs": refs,
-                }
-            ],
-            "pitfalls": [{"text": "Keep local.", "evidence_refs": refs}],
-            "steps": [
-                {
-                    "key": "prepare",
-                    "claim": {"text": "Prepare cache.", "evidence_refs": refs},
-                    "depends_on": [],
-                },
-                {
-                    "key": "check",
-                    "claim": {"text": "Check cache.", "evidence_refs": refs},
-                    "depends_on": ["prepare"],
-                },
-            ],
-            "reason": "The owner requested a guide.",
-        }
-        view = self.stage(self.result([guide]))
-        display = decision_candidates.show_candidate(self.conn, view.id, 65536)
-        shown = json.loads(display.text)["candidate"]["result"]["changes"][0]
-        expected = {
-            **guide,
-            "summary": {
-                "text": "Prefix [redacted:secret]",
-                "evidence_refs": refs,
-            },
-            "applicability": [
-                {"text": "[redacted:secret]", "evidence_refs": refs}
-            ],
-            "decision_points": [
-                {"text": "[redacted:secret] suffix", "evidence_refs": refs}
-            ],
-        }
-        self.assertEqual(shown, expected)
-        assert view.candidate is not None
-        self.assertEqual(view.candidate.original_evidence_ids, tuple(refs))
-        request = self.row(
-            "SELECT * FROM review_request WHERE id=?",
-            (self.context.request_id,),
-        )
-        self.conn.execute("BEGIN IMMEDIATE")
-        knowledge_write.apply_change(
-            self.conn, self.result([guide]).changes[0], request, 15.0
-        )
-        self.conn.commit()
-        stored = json.loads(
-            self.row("SELECT content_json FROM knowledge_version")[0]
-        )
-        self.assertEqual(
-            stored, {k: v for k, v in expected.items() if k != "action"}
-        )
-        self.assertEqual(
-            self.row("SELECT text FROM knowledge_fts")[0],
-            "Prefix [redacted:secret]\n[redacted:secret]\n"
-            "[redacted:secret] suffix\nKeep local.\n"
-            "Prepare cache.\nCheck cache.",
-        )
-        changed = view.candidate.model_dump(mode="json")
-        changed["result"]["changes"][0]["steps"][1]["depends_on"] = []
-        self.assertNotEqual(
-            decision_candidates.candidate_digest(changed), view.digest
-        )
-
-    def test_disposition_is_normalized_and_binds_historical_question(
+    def test_disposition_binds_historical_question(
         self,
     ) -> None:
         question = {
@@ -220,7 +132,7 @@ class StagingSafetyTests(DecisionCase):
             and view.candidate.disposition is not None
         )
         self.assertEqual(
-            view.candidate.disposition.answer, "Use token=[redacted:secret]"
+            view.candidate.disposition.answer, "Use token=synthetic-secret"
         )
         self.assertEqual(
             self.row("SELECT origin_unresolved_id FROM memory_candidate")[0],

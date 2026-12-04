@@ -12,7 +12,6 @@ from pydantic import TypeAdapter, ValidationError
 from muninn import knowledge_read, query
 from muninn.cli_core import Env, Out, Record, Result, read_store, write_store
 from muninn.cli_know_shared import scopes
-from muninn.cli_output import redacted
 from muninn.decision_candidates import show_candidate, stage_candidate
 from muninn.decision_models import CandidateInput, DecisionCode, DecisionIntent
 from muninn.decision_proof import verify_decision
@@ -43,13 +42,6 @@ def _code(exc: ValueError) -> str:
         return TypeAdapter(DecisionCode).validate_python(value)
     except ValueError:
         return "decision_invalid"
-
-
-def _unchanged(out: Out) -> Out:
-    """Refuse a display contract that current output redaction would alter."""
-    if redacted(out) != out:
-        raise ValueError("candidate_changed")
-    return out
 
 
 def _submit(
@@ -107,7 +99,6 @@ def _write(
             )
         else:
             out = _submit(conn, home, value, now, POLICY)
-        _unchanged(out)
         conn.commit()
         return out
     except BaseException:
@@ -136,18 +127,16 @@ def _read(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
                 ]
             }
         if a.decision_cmd == "show":
-            return _unchanged(
-                show_candidate(
-                    conn, a.decision_id, POLICY.context_bytes
-                ).model_dump(mode="json")
-            )
+            return show_candidate(
+                conn, a.decision_id, POLICY.context_bytes
+            ).model_dump(mode="json")
         view = decision_view(conn, a.decision_id)
         proof = (
             candidate_proofs(conn, view.candidate.result)
             if view.candidate is not None
             else []
         )
-        return _unchanged(view.model_dump(mode="json")) | {"proof": proof}
+        return view.model_dump(mode="json") | {"proof": proof}
 
 
 def _human(a: Namespace, out: Out) -> Out:

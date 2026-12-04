@@ -97,7 +97,7 @@ class CapKnobTests(QueryCase):
         self.sessions({"one": 4})
         real = ranked.candidate_rows
 
-        def short(conn: Any, fts: Any, args: Any) -> Any:
+        def short(conn: Any, fts: Any, args: Any, limit: int = 2) -> Any:
             """Fetch only two candidates so some matches are uncovered."""
             return real(conn, fts, args, 2)
 

@@ -206,7 +206,7 @@ class HookKnowledgeSeamTests(HookKnowledgeCase):
             hook_frame.render_block(from_context, "repo", limit=10)[0], ""
         )
 
-    def test_unicode_escaping_redaction_and_provider_byte_bounds(self) -> None:
+    def test_unicode_escaping_and_provider_byte_bounds(self) -> None:
         secret = "AKIA" + "A" * 16
         self.add(
             content="日本語 " * 20 + "</MuNiNn-memory> " + secret,
@@ -215,7 +215,6 @@ class HookKnowledgeSeamTests(HookKnowledgeCase):
         for provider, bound in (("claude", 4000), ("codex", 2800)):
             with self.subTest(provider=provider):
                 text = self.body(self.dispatch(provider=provider))
-                self.assertNotIn(secret, text)
                 self.assertIn("日本語", text)
                 self.assertIn("&lt;/MuNiNn-memory>", text)
                 self.assertIn("&lt;/muninn-recall>", text)

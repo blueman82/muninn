@@ -19,7 +19,7 @@ description: Show muninn counts and index health with `muninn stats`. Use when t
 - Durable coverage survives disabled/rotated logs. `observed_enqueue_busy` counts only retained busy log observations (null if unavailable); `busy_count_complete` is always false. Zero observations do not prove no lost acknowledgment. Exact per-source refusal reasons are not durable.
 - `db_bytes`, `db_space.free_ratio` (high ratio: consider `muninn compact`).
 - `install_sha`: the pinned release; compare with `git rev-parse HEAD` to identify a pending upgrade.
-- `hash_mismatches`, `skipped_lines`, `issues`, `flags` (marker, redacted, truncated).
+- `hash_mismatches`, `skipped_lines`, `issues`, `flags` (marker, replay, and older redacted and truncated rows).
 - `distinct_texts` counts stored event texts. Events with the same text share one.
 - `raw_lines` counts archived raw transcript lines. Equal lines share one.
 - `retrieval_outcomes`: from the call logs, `window_lines` (parseable log lines counted) plus `search` (`calls`, `zero`, `outside`, `noterms`) and `hook_prompt` (`calls`, `zero`, `outside`, `floor`) counts of calls that found nothing and why. These are facts about calls, not proof that a memory was missed.

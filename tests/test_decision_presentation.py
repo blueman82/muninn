@@ -19,7 +19,6 @@ from muninn.review_evidence_models import (
 from tests.classify_claude_support import claude_rec
 from tests.decision_support import DecisionCase
 from tests.ingest_support import line, primary, rollout
-from tests.review_support import select_evidence
 from tests.test_decision_apply import ApplicationCase
 
 
@@ -184,36 +183,6 @@ class DecisionPresentationTests(DecisionCase):
                             prefix + self.display(draft.id) + suffix,
                         )
                     )
-
-    def test_redaction_equivalent_original_cannot_authorize(self) -> None:
-        token = "sk-" + "X" * 24
-        for provider in ("codex", "claude"):
-            with self.subTest(provider=provider):
-                draft = self.stage(
-                    self.result(
-                        [
-                            self.note(
-                                content=(
-                                    "Use [redacted:secret] as a marker. "
-                                    "Another sentence. "
-                                )
-                            )
-                        ]
-                    )
-                )
-                canonical = self.display(draft.id)
-                shown = canonical.replace("[redacted:secret]", token)
-                self.assertTrue(shown != canonical)
-                intent = self.presentation(draft.id, provider, shown)
-                evidence = select_evidence(
-                    self.home, intent.display_locator, intent.display_selector
-                )
-                self.assertTrue(evidence.excerpt == canonical)
-                self.refused(intent)
-                self.persist(evidence)
-                self.assertFalse(token in str(self.projection()))
-                for path in self.home.rglob("*.jsonl"):
-                    self.assertFalse(token.encode() in path.read_bytes())
 
     def save_exact(
         self, provider: str, *, scalar: bool, marker: bool = False

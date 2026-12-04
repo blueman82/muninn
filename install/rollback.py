@@ -32,6 +32,7 @@ from install.snapshot import start_again, undo_store
 from install.steps_config import restore_recall_files
 from install.steps_release import PRUNING, relink
 from install.transforms import codex_check, drop_trust, restore_cursor_settings
+from muninn import tool_output_switch
 
 
 def restore_json(data: bytes, entries: Sequence[Mapping[str, Any]]) -> bytes:
@@ -280,6 +281,13 @@ def rollback_owned(ctx: Ctx, rec: Record) -> list[str]:
             ctx,
             "restore the prompt mode files",
             lambda: restore_recall_files(ctx, mode_files),
+        )
+    was_on = rec.get("tool_output_on")
+    if was_on is not None:
+        _act(
+            ctx,
+            "restore the tool output switch",
+            lambda: tool_output_switch.set_enabled(ctx.data, was_on),
         )
     if rec.get("recovery_required") or (
         rec.get("upgrade")

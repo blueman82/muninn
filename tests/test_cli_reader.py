@@ -7,8 +7,7 @@ from unittest import mock
 
 from muninn import cli, store
 from tests.cli_support import ALWAYS, CANARY, CliCase
-from tests.store_support import MISSED, copy_event
-from tests.test_classify import SK, codex_meta, user_msg
+from tests.test_classify import codex_meta, user_msg
 from tests.test_ingest import TID, rollout
 from tests.test_store import SPILLING_WRITER, Child
 
@@ -80,49 +79,6 @@ class ReaderTests(CliCase):
         code, out, _ = self.muninn("search", CANARY)
         self.assertEqual(code, 0, out)
         self.assertFalse(journal.exists())
-
-    def test_output_time_redaction(self) -> None:
-        secret = f"token={SK}"
-        eid = copy_event(  # as if ingest had missed it
-            self.conn,
-            self.conn.execute("SELECT min(id) FROM event").fetchone()[0],
-            f"{CANARY} {secret}",
-            **MISSED,
-        )
-        _, opened, _ = self.muninn("open", str(eid))
-        _, found, _ = self.muninn("search", CANARY, "--limit", "30")
-        # a highlight inside the secret must not defeat redaction
-        _, marked, _ = self.muninn(
-            "search", f"token {CANARY}", "--limit", "30"
-        )
-        dumped = json.dumps([opened, found, marked])
-        self.assertNotIn(SK, dumped)
-        self.assertIn("[redacted:secret]", opened["text"])
-        path = self.roots["codex-sessions"] / rollout()
-        with path.open("ab") as handle:  # raw line with a secret field
-            handle.write(
-                json.dumps(
-                    {
-                        "type": "response_item",
-                        "ordinal": 3,
-                        "payload": {
-                            "type": "message",
-                            "role": "user",
-                            "content": [
-                                {"type": "input_text", "text": "clean"}
-                            ],
-                            "password": "hunter2x",
-                        },
-                    }
-                ).encode()
-                + b"\n"
-            )
-        self.bump(path)
-        self.run_ingest()
-        code, raw, _ = self.muninn("open", f"codex:{TID}:4.1", "--raw")
-        self.assertEqual(code, 0, raw)
-        self.assertNotIn("hunter2x", json.dumps(raw))
-        self.assertIs(raw.get("raw_redacted"), True)
 
     def test_logged_flag_denied_and_disabled(self) -> None:
         _, out, _ = self.muninn("search", CANARY)

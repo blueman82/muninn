@@ -88,8 +88,6 @@ def backfill(conn: sqlite3.Connection, w: Work, row: sqlite3.Row) -> None:
         for number, _, end, raw in lines(handle, 0, 0):
             if end > row["cursor_bytes"]:
                 break
-            if raw is None:
-                continue
             digest = classify.record_hash(raw)
             hashes = events.get(number)
             if (number, digest) in tombs:

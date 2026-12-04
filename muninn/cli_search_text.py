@@ -69,7 +69,7 @@ def search_text(out: Mapping[str, Any], argv: Sequence[str]) -> str:
     """Render one search answer as plain text for a person.
 
     Args:
-        out: The redacted search answer.
+        out: The search answer.
         argv: The command line after ``muninn``, without ``--pretty``.
 
     Returns:
@@ -77,11 +77,16 @@ def search_text(out: Mapping[str, Any], argv: Sequence[str]) -> str:
     """
     hits: Sequence[Mapping[str, Any]] = out.get("hits") or []
     knowledge: Sequence[Mapping[str, Any]] = out.get("knowledge") or []
-    if not hits and not knowledge:
+    shown: Sequence[Mapping[str, Any]] = out.get("tool_output_hits") or []
+    if not hits and not knowledge and not shown:
         return EMPTY
     lines: list[str] = []
     for number, hit in enumerate(hits, 1):
         lines += [*_hit_lines(number, hit), ""]
+    if shown:
+        lines += ["Tool output hits:", ""]
+        for number, hit in enumerate(shown, 1):
+            lines += [*_hit_lines(number, hit), ""]
     for entry in knowledge:
         lines += [
             *_wrapped(f"knowledge {_field(entry, 'id')}", ""),

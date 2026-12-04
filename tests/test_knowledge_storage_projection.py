@@ -9,7 +9,6 @@ from unittest import mock
 
 from muninn import review_evidence, store
 from muninn.knowledge_models import ReviewResult
-from muninn.redaction import redact
 from muninn.review_json import canonical_json
 from muninn.review_models import Receipt
 from tests.ingest_support import rollout
@@ -70,47 +69,11 @@ class KnowledgeStorageProjectionTests(CliLearningCase):
             self.row("SELECT content_json FROM knowledge_version")[0]
         )
 
-    def assert_projection(self, expected: str, canary: str = CANARY) -> None:
-        """Check raw storage, exact FTS text and actual public search."""
+    def assert_projection(self, expected: str) -> None:
+        """Check the exact FTS text of the new stored version."""
         self.assertEqual(
             self.row("SELECT text FROM knowledge_fts")[0], expected
         )
-        for table in ("knowledge_version", "knowledge_claim", "knowledge_fts"):
-            rows = [
-                tuple(row)
-                for row in self.conn.execute(f"SELECT * FROM {table}")
-            ]
-            self.assertNotIn(canary, json.dumps(rows))
-        self.assertEqual(
-            self.row(
-                "SELECT count(*) FROM knowledge_fts "
-                "WHERE knowledge_fts MATCH ?",
-                (f'"{canary}"',),
-            )[0],
-            0,
-        )
-        code, matches = self.call("know", "search", canary)
-        self.assertEqual((code, matches["knowledge"]), (0, []))
-
-    def test_cli_note_join_redacts_condition_and_search(self) -> None:
-        self.assertEqual(
-            redact("Use cache token:"), ("Use cache token:", False)
-        )
-        self.assertEqual(redact(CANARY), (CANARY, False))
-        code, receipt = self.propose(
-            kind="preference", content="Use cache token:", conditions=[CANARY]
-        )
-        self.assertEqual((code, receipt["outcome"]), (0, "completed"))
-        body = self.body()
-        self.assertEqual(body["content"], "Use cache token:")
-        self.assertEqual(body["conditions"], ["[redacted:secret]"])
-        self.assertEqual(body["evidence_refs"], [self.evidence[0].id])
-        self.assertEqual(body["scope"], self.scope.model_dump())
-        expected = "Use cache token:\n[redacted:secret]"
-        self.assertEqual(
-            self.row("SELECT text FROM knowledge_claim")[0], expected
-        )
-        self.assert_projection(expected)
 
     def test_condition_join_preserves_unicode_and_internal_newlines(
         self,
@@ -135,13 +98,13 @@ class KnowledgeStorageProjectionTests(CliLearningCase):
             body["conditions"],
             [
                 "Only with token:\n",
-                "[redacted:secret] after setup",
+                f"{CANARY} after setup",
                 "Keep local.",
             ],
         )
         self.assert_projection(
             "Résumé cache 👣\nUse local mode.\nOnly with token:\n\n"
-            "[redacted:secret] after setup\nKeep local."
+            f"{CANARY} after setup\nKeep local."
         )
 
     def test_guide_uses_fts_order_and_keeps_structural_references(
@@ -174,7 +137,7 @@ class KnowledgeStorageProjectionTests(CliLearningCase):
         expected = {
             key: value for key, value in guide.items() if key != "action"
         }
-        expected["decision_points"] = [claim("[redacted:secret]")]
+        expected["decision_points"] = [claim(CANARY)]
         self.assertEqual(body, expected)
         rows = self.conn.execute("SELECT * FROM knowledge_claim").fetchall()
         self.assertEqual(
@@ -182,7 +145,7 @@ class KnowledgeStorageProjectionTests(CliLearningCase):
             {
                 "summary": "Overview",
                 "applicability/0": "Use cache token:",
-                "decision/0": "[redacted:secret]",
+                "decision/0": CANARY,
                 "pitfall/0": "Keep local.",
                 f"step/{KEY}": "Prepare",
                 "step/check": "Check",
@@ -205,37 +168,8 @@ class KnowledgeStorageProjectionTests(CliLearningCase):
         )
         self.assertEqual({row[1] for row in supports}, {self.evidence[0].id})
         self.assert_projection(
-            "Overview\nUse cache token:\n[redacted:secret]\n"
+            f"Overview\nUse cache token:\n{CANARY}\n"
             "Keep local.\nPrepare\nCheck"
-        )
-
-    def test_private_key_across_parts_preserves_only_surrounding_prose(
-        self,
-    ) -> None:
-        key = "U3ludGhldGljUHJpdmF0ZUtleTAxMjM0NQ=="
-        self.save(
-            self.result(
-                [
-                    self.note(
-                        content="Cache prefix -----BEGIN PRIVATE KEY-----",
-                        conditions=[
-                            key,
-                            "-----END PRIVATE KEY----- local suffix",
-                        ],
-                    )
-                ]
-            )
-        )
-        body = self.body()
-        self.assertEqual(body["content"], "Cache prefix [redacted:secret]")
-        self.assertEqual(
-            body["conditions"],
-            ["[redacted:secret]", "[redacted:secret] local suffix"],
-        )
-        self.assert_projection(
-            "Cache prefix [redacted:secret]\n[redacted:secret]\n"
-            "[redacted:secret] local suffix",
-            key,
         )
 
     def test_plain_multiline_fields_keep_their_original_boundaries(

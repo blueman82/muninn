@@ -49,7 +49,7 @@ def _copy(source: Path, copy: Path) -> None:
 
 
 def keep_copy(ctx: Ctx, rec: Record, path: Path) -> bool:
-    """Keep a private copy of a schema-2 store that the release migrates.
+    """Keep a private copy of a schema-2 or schema-3 store to migrate.
 
     The caller holds the writer lock, so no writer migrates the store
     first. The copy stays after a good upgrade (ADR 0011).
@@ -70,7 +70,7 @@ def keep_copy(ctx: Ctx, rec: Record, path: Path) -> bool:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
     except sqlite3.Error:
         return False  # the format check of the caller reports the store
-    if version != store_migrate.FROM_VERSION:
+    if version not in (store_migrate.FROM_VERSION, store_migrate.V3_VERSION):
         return False
     copy = ctx.data / f"{PRE_UPGRADE_PREFIX}{rec['sha'][:12]}"
     _copy(path, copy)

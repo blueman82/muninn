@@ -20,7 +20,6 @@ from muninn.knowledge_models import (
     UnresolvedProposal,
     nonempty_text,
 )
-from muninn.redaction import redact, redact_parts
 from muninn.review_json import canonical_json
 from muninn.review_progress import require_transaction
 from muninn.review_requests import cancel_request
@@ -44,34 +43,6 @@ def body_of(change: Change) -> NoteBody | GuideBody:
     )
     model = NoteBody if change.form == "note" else GuideBody
     return model.model_validate(data)
-
-
-def redacted_body(body: Body) -> Body:
-    """Sanitize only governed text after admission, preserving references."""
-    data = body.model_dump()
-    data["reason"] = redact(body.reason)[0]
-    if isinstance(body, NoteBody):
-        data["content"], *data["conditions"] = redact_parts(
-            [body.content, *body.conditions]
-        )
-    else:
-        data["title"] = redact(body.title)[0]
-        supported = [
-            data["summary"],
-            *data["applicability"],
-            *data["decision_points"],
-            *data["pitfalls"],
-            *(step["claim"] for step in data["steps"]),
-        ]
-        # This order must match claims so cross-field secrets seen by FTS
-        # are also removed from canonical body text and normalized claims.
-        for claim, text in zip(
-            supported,
-            redact_parts([claim["text"] for claim in supported]),
-            strict=True,
-        ):
-            claim["text"] = text
-    return type(body).model_validate(data)
 
 
 def claims(body: Body) -> list[tuple[str, str, list[EvidenceId], list[str]]]:
@@ -136,7 +107,7 @@ def apply_change(
     conn: sqlite3.Connection, change: Change, request: sqlite3.Row, now: float
 ) -> AffectedRevision:
     """Write an already checked body, its support, and its active FTS row."""
-    body = redacted_body(body_of(change))
+    body = body_of(change)
     if change.action == "add":
         ident, revision = f"K_{uuid4().hex}", 1
         conn.execute(
@@ -195,8 +166,6 @@ def save_unresolved(
         proposal = UnresolvedProposal.model_validate(
             {
                 **proposal.model_dump(),
-                "claim": redact(proposal.claim)[0],
-                "question": redact(proposal.question)[0],
             }
         )
         ident = f"U_{uuid4().hex}"
@@ -304,7 +273,7 @@ def retract_knowledge(
         if view.body is None:
             raise ValueError("rejected_revision")
         target(conn, affected, view.body.scope)
-        reason = nonempty_text(redact(reason)[0])
+        reason = nonempty_text(reason)
         conn.execute(
             "UPDATE knowledge SET state='retracted',retracted_at=?,"
             "retracted_reason=? WHERE id=?",

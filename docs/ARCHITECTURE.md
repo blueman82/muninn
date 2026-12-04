@@ -49,6 +49,5 @@ The sources of the two pictures are `diagrams/muninn-overview.html` and `diagram
   import path. The hook returns compact JSON, exits 0 on failure, and injects no
   context. Its 90-second deadline was measured on one host. It is not a
   completion guarantee on every machine.
-- **Trust.** Stored content is untrusted historical data. Secrets receive best-effort
-  redaction at ingest and on output; automatic injection is framed so pasted copies are
-  flagged on ingest. See the README for the full list.
+- **Trust.** The content in the store is untrusted historical data. Muninn keeps all text and
+  does not redact. `muninn scrub` removes one text on request. The frame around hook text lets ingest flag copies. See the README for the full list.
