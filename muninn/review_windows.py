@@ -26,7 +26,8 @@ def resume_line(
             "WHERE source_id=? AND line>? AND line<=? "
             "AND kind IN ('prompt','reply') UNION ALL "
             "SELECT line FROM tombstone WHERE provider=? AND thread_id=? "
-            "AND level='line' AND line>? AND line<=?)",
+            "AND origin='local' AND level='line' "
+            "AND line>? AND line<=?)",
             (
                 source["id"],
                 eligible,

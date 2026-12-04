@@ -10,6 +10,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from muninn import knowledge_push, knowledge_read, knowledge_write, query
+from muninn import origin as oid
 from muninn.cli_core import (
     Env,
     Out,
@@ -21,6 +22,7 @@ from muninn.cli_core import (
 )
 from muninn.cli_decision import decision
 from muninn.cli_know_shared import scopes as _scopes
+from muninn.cli_know_shared import view_entry
 from muninn.cli_learn import propose
 from muninn.hook import CODEX_BLOCK_LIMIT
 from muninn.hook_frame import BLOCK_LIMIT
@@ -28,7 +30,6 @@ from muninn.hook_start import render_page
 from muninn.hook_status import scope_label
 from muninn.knowledge_models import KnowledgeView
 from muninn.knowledge_proof import owner_proofs
-from muninn.query.answers import event_ref
 from muninn.review_models import ProposalInput
 from muninn.review_settings import POLICY
 from muninn.scope import scope_ids_for_read
@@ -44,15 +45,17 @@ def _views(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
                 if a.know_cmd == "search"
                 else knowledge_read.current_knowledge(conn, scope, time.time())
             )
-            views.update((view.id, view) for view in found)
+            views.update(
+                (view.id, view)
+                for view in found
+                if getattr(a, "origin", None) in (None, oid.of_id(view.id))
+            )
     ordered = sorted(
         views.values(),
         key=lambda view: (view.created_at, view.id),
         reverse=True,
     )
-    out: Out = {
-        "knowledge": [view.model_dump(mode="json") for view in ordered]
-    }
+    out: Out = {"knowledge": [view_entry(conn, view) for view in ordered]}
     # Search is an agent path. Only the list shows the full proofs.
     if a.know_cmd == "list":
         out["proofs"] = {
@@ -61,6 +64,20 @@ def _views(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
             if (proof := owner_proofs(conn, view))
         }
     return out
+
+
+def _ref(row: sqlite3.Row) -> str:
+    """Return the REF of an evidence row, with ``@ORIGIN`` when imported.
+
+    Args:
+        row: A ``review_evidence`` row (its thread id may end ``@ORIGIN``).
+
+    Returns:
+        ``provider:thread_id:line.part``, plus ``@ORIGIN`` when imported.
+    """
+    thread, origin = oid.split(row["thread_id"])
+    base = f"{row['provider']}:{thread}:{row['line']}.{row['part']}"
+    return oid.join(base, origin)
 
 
 def _evidence_sources(
@@ -80,7 +97,7 @@ def _evidence_sources(
     return [
         {
             "evidence_id": row["evidence_id"],
-            "ref": event_ref(row) if row["provider"] is not None else None,
+            "ref": _ref(row) if row["provider"] is not None else None,
             "line_sha256": row["line_sha256"],
         }
         for row in rows
@@ -102,7 +119,7 @@ def _read(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
                 "revision": view.revision,
                 "proof": owner_proofs(conn, view),
             }
-        return view.model_dump(mode="json") | {
+        return view_entry(conn, view) | {
             "evidence_sources": _evidence_sources(conn, view),
             "proof": owner_proofs(conn, view),
         }

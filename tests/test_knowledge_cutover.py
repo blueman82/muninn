@@ -86,7 +86,8 @@ class KnowledgeCutoverTests(CommitCase):
             "INSERT INTO source_issue VALUES(1,99,1.0,'invalid_json')"
         )
         self.conn.execute(
-            "INSERT INTO tombstone VALUES"
+            "INSERT INTO tombstone(id, created_at, provider, level,"
+            " session_root, thread_id, line, line_sha256) VALUES"
             "(7,1.0,'cursor','thread',NULL,'gone',NULL,NULL)"
         )
         self.path.unlink()
@@ -189,7 +190,8 @@ class KnowledgeCutoverTests(CommitCase):
         )
         cursor_history(self.conn)
         self.conn.execute(
-            "INSERT INTO tombstone VALUES"
+            "INSERT INTO tombstone(id, created_at, provider, level,"
+            " session_root, thread_id, line, line_sha256) VALUES"
             "(7,1.0,'cursor','thread',NULL,'gone',NULL,NULL)"
         )
         self.path.unlink()

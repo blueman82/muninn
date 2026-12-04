@@ -44,7 +44,8 @@ def _tombstoned(conn: sqlite3.Connection, thread_id: str) -> bool:
     """Whether erasure forbids importing this Cursor conversation."""
     return (
         conn.execute(
-            "SELECT 1 FROM tombstone WHERE provider = 'cursor' AND ("
+            "SELECT 1 FROM tombstone WHERE provider = 'cursor' AND"
+            " origin = 'local' AND ("
             "(level = 'thread' AND thread_id = ?) OR "
             "(level = 'session' AND session_root = ?)) LIMIT 1",
             (thread_id, thread_id),
@@ -67,7 +68,7 @@ def _write_conversation(
         return 0, 0, len(conversation.events)
     row = conn.execute(
         "SELECT id, parse_state FROM source WHERE provider = 'cursor'"
-        " AND thread_id = ?",
+        " AND thread_id = ? AND origin = 'local'",
         (thread,),
     ).fetchone()
     now = time.time()
@@ -197,7 +198,7 @@ def _line_tombstones(
         row[0]
         for row in conn.execute(
             "SELECT line_sha256 FROM tombstone WHERE provider='cursor'"
-            " AND thread_id=? AND line=?",
+            " AND thread_id=? AND line=? AND origin='local'",
             (thread_id, line),
         )
     }

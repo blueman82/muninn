@@ -18,6 +18,19 @@ Apply the specified erasure:
 muninn erase --session S | --event REF | --match TEXT --yes
 ```
 
+Erase one origin with `--origin`. It removes all data that a merge added from one bundle:
+
+```sh
+muninn erase --origin ID
+muninn erase --origin ID --yes
+```
+
+Without `--yes` it changes nothing. With `--yes` it removes the events, texts, raw lines, sources, knowledge, tombstones, scrub records and journal entries of that origin.
+A later merge of that origin adds the data again. `muninn origins` lists the origins.
+`--origin local` gives exit 2 with `origin_local`. An unknown origin gives exit 2 with `origin_unknown`.
+`--event` and `--session` accept a ref or session that ends with `@ORIGIN`.
+Follow the same procedure: dry run, approval, then `--yes`.
+
 Erasure is permanent.
 It secure-deletes rows and full-text entries.
 It writes tombstones with IDs and hashes only to prevent reimport from sources and fork copies.

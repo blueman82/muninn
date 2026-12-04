@@ -120,7 +120,7 @@ def _record(
     """Insert one scrub record unless the same span is there."""
     if conn.execute(
         "SELECT 1 FROM scrub_record WHERE kind = ? AND subject = ?"
-        " AND span_start = ? AND span_end = ?",
+        " AND span_start = ? AND span_end = ? AND origin = 'local'",
         (kind, subject, *span),
     ).fetchone():
         return

@@ -15,6 +15,7 @@ from muninn import (
     file_sync,
     review_requests,
     store,
+    store_upgrade,
 )
 from muninn.tombstones import reapply_tombstones
 
@@ -38,6 +39,26 @@ def _check_current(conn: sqlite3.Connection) -> None:
         raise StepFailedError("current_store_invalid")
 
 
+def _is_prior(path: Path) -> bool:
+    """Tell whether the file is a schema 4 store, reading it read-only."""
+    uri = path.absolute().as_uri() + "?mode=ro"
+    try:
+        with closing(sqlite3.connect(uri, uri=True)) as conn:
+            return store_upgrade.is_prior_store(conn)
+    except sqlite3.Error:
+        return False
+
+
+def _record_mutation(ctx: Ctx, rec: Record, path: Path) -> None:
+    """Record that the current file may change from here on."""
+    rec["store"] = {
+        "phase": "current_mutation_possible",
+        "path": str(path),
+        "file_identity": [path.stat().st_dev, path.stat().st_ino],
+    }
+    record.save(ctx, rec)
+
+
 def prepare_current(ctx: Ctx, rec: Record) -> Path:
     """Maintain a verified current file without replacing its pathname."""
     path = store.db_path(ctx.data)
@@ -46,17 +67,17 @@ def prepare_current(ctx: Ctx, rec: Record) -> Path:
         snapshot_io.validated(path) as revalidate,
     ):
         try:
+            if _is_prior(path):
+                # The copy comes first and the lock is the one held here.
+                _record_mutation(ctx, rec, path)
+                with closing(store.connect_rw(path)):
+                    revalidate()
             with closing(store.connect_ro(path)) as conn:
                 revalidate()
                 store.assert_store_format(conn)
         except store.StoreUnavailableError as exc:
             raise StepFailedError(str(exc)) from exc
-        rec["store"] = {
-            "phase": "current_mutation_possible",
-            "path": str(path),
-            "file_identity": [path.stat().st_dev, path.stat().st_ino],
-        }
-        record.save(ctx, rec)
+        _record_mutation(ctx, rec, path)
         with closing(store.connect_rw(path)) as conn:
             revalidate()
             reapply_tombstones(conn, ctx.data)

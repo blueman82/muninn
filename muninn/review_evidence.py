@@ -40,7 +40,8 @@ from muninn.review_selectors import (
 def _source(conn: sqlite3.Connection, source: SourceRef) -> sqlite3.Row:
     """Require an indexed active primary original source."""
     row = conn.execute(
-        "SELECT * FROM source WHERE provider=? AND thread_id=?",
+        "SELECT * FROM source WHERE provider=? AND thread_id=? "
+        "AND origin='local'",
         (source.provider, source.thread_id),
     ).fetchone()
     if (

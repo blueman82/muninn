@@ -102,6 +102,9 @@ FAMILIES: tuple[tuple[Text, tuple[str, ...]], ...] = (
             "cutover_source_mismatch",
             "snapshot_exists",
             "snapshot_invalid",
+            "upgrade_busy",
+            "upgrade_copy_failed",
+            "upgrade_unavailable",
         ),
     ),
     (

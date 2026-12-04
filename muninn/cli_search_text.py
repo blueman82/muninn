@@ -39,6 +39,15 @@ def _wrapped(text: str, indent: str = INDENT) -> list[str]:
     )
 
 
+def _origin_line(item: Mapping[str, Any]) -> list[str]:
+    """Name the label of an imported item. A local item gets no line."""
+    origin = item.get("origin")
+    if origin in (None, "", "local"):
+        return []
+    label = _field(item, "origin_label", _field(item, "origin"))
+    return _wrapped(f"origin: {label}")
+
+
 def _hit_lines(number: int, hit: Mapping[str, Any]) -> list[str]:
     """Give the head line, the ref and the snippet of one hit."""
     date = _field(hit, "ts")[:10]
@@ -46,6 +55,7 @@ def _hit_lines(number: int, hit: Mapping[str, Any]) -> list[str]:
     return [
         *_wrapped(head, ""),
         *_wrapped(f"ref: {_field(hit, 'ref')}"),
+        *_origin_line(hit),
         *_wrapped(_field(hit, "snippet", "")),
     ]
 
@@ -90,6 +100,7 @@ def search_text(out: Mapping[str, Any], argv: Sequence[str]) -> str:
     for entry in knowledge:
         lines += [
             *_wrapped(f"knowledge {_field(entry, 'id')}", ""),
+            *_origin_line(entry),
             *_wrapped(_field(entry, "text", "")),
             "",
         ]

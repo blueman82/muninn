@@ -71,7 +71,7 @@ Line length is 79 (black and ruff, set in `pyproject.toml`). Run the CLI from so
 
 - `integrations/` and `launchd/` hold templates with the literal `@HOME@`. `install/steps_release.py` (`_unpack`) replaces it.
 
-- `install/rollback.py` only undoes a run that stops with an error or an interruption. It also repairs the store copy from before the upgrade (`install/snapshot.py`) if the new release changed the store.
+- `install/rollback.py` only undoes a run that stops with an error or an interruption. If a step after `prepare_store` fails, it keeps the upgraded store, sets `recovery_required` and never touches the copy of the schema 4 upgrade (ADR 0033).
 
 ## Engineering standards
 

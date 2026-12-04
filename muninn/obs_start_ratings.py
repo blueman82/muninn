@@ -126,6 +126,7 @@ def resolve_starts(
             replies = conn.execute(
                 "SELECT e.*, s.provider, s.thread_id FROM event e"
                 " JOIN source s ON s.id=e.source_id WHERE s.provider=?"
+                " AND s.origin='local'"
                 " AND s.session_root=? AND e.kind='reply'"
                 " AND s.thread_class IN ('primary','subagent')"
                 " ORDER BY s.thread_class!='primary', e.ts, e.source_id,"

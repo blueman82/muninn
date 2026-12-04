@@ -43,3 +43,5 @@ copying the store first:
 - Returning to a pre-v2 release with `--upgrade` requires the snapshot because that
   release cannot read a v2 store. Any later schema bump is one-way in the same way.
 - The rollback was tested against the installer fakes, not a live launchd run.
+
+ADR 0033 makes this rule hold again for the upgrade from schema 4 to schema 5. The code copies the store first.

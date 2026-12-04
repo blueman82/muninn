@@ -23,6 +23,7 @@ from muninn.knowledge_erase import (
     plan_replay_support,
     replay_support,
 )
+from muninn.origin import LOCAL
 from muninn.tombstone_intent import (
     KEY_FIELDS,
     TombstoneRow,
@@ -67,6 +68,7 @@ def _family(
     provider: str,
     thread_id: str,
     forked_from_id: str | None,
+    origin: str,
 ) -> tuple[set[str], set[str]]:
     """Return a thread's fork family and its ancestors (own id excluded)."""
     ancestors: set[str] = set()
@@ -75,8 +77,8 @@ def _family(
         ancestors.add(parent)  # a loop ends the walk
         row = conn.execute(
             "SELECT forked_from_id FROM source WHERE provider = ?"
-            " AND thread_id = ?",
-            (provider, parent),
+            " AND thread_id = ? AND origin = ?",
+            (provider, parent, origin),
         ).fetchone()
         parent = row[0] if row else None
     return {thread_id} | ancestors, ancestors
@@ -87,6 +89,7 @@ def erased_events(
     provider: str,
     thread_id: str,
     forked_from_id: str | None,
+    origin: str = LOCAL,
 ) -> set[str]:
     """Return the content tags erased in a thread or any of its ancestors.
 
@@ -101,19 +104,20 @@ def erased_events(
         provider: A supported transcript provider.
         thread_id: The thread being read.
         forked_from_id: Its parent thread, if it is a fork.
+        origin: Origin of the thread; other origins' tombstones are ignored.
 
     Returns:
         The ``ev2:`` tags of the family.
     """
-    family, _ = _family(conn, provider, thread_id, forked_from_id)
+    family, _ = _family(conn, provider, thread_id, forked_from_id, origin)
     marks = ",".join("?" * len(family))
     return {
         r[0]
         for r in conn.execute(
             "SELECT line_sha256 FROM tombstone WHERE provider = ? AND"
             f" level = 'line' AND line = 0 AND thread_id IN ({marks})"
-            " AND substr(line_sha256, 1, 4) = ?",
-            (provider, *family, CONTENT_PREFIX),
+            " AND substr(line_sha256, 1, 4) = ? AND origin = ?",
+            (provider, *family, CONTENT_PREFIX, origin),
         )
     }
 
@@ -123,6 +127,7 @@ def erased_ancestor_lines(
     provider: str,
     thread_id: str,
     forked_from_id: str | None,
+    origin: str = LOCAL,
 ) -> set[str]:
     """Return the hashes of lines erased in a thread's ancestors.
 
@@ -135,11 +140,12 @@ def erased_ancestor_lines(
         provider: A supported transcript provider.
         thread_id: The thread being read.
         forked_from_id: Its parent thread, if it is a fork.
+        origin: Origin of the thread; other origins' tombstones are ignored.
 
     Returns:
         The line hashes of the ancestors' line tombstones.
     """
-    _, ancestors = _family(conn, provider, thread_id, forked_from_id)
+    _, ancestors = _family(conn, provider, thread_id, forked_from_id, origin)
     if not ancestors:
         return set()
     marks = ",".join("?" * len(ancestors))
@@ -147,8 +153,9 @@ def erased_ancestor_lines(
         r[0]
         for r in conn.execute(
             "SELECT line_sha256 FROM tombstone WHERE provider = ? AND"
-            f" level = 'line' AND line > 0 AND thread_id IN ({marks})",
-            (provider, *ancestors),
+            f" level = 'line' AND line > 0 AND thread_id IN ({marks})"
+            " AND origin = ?",
+            (provider, *ancestors, origin),
         )
     }
 
@@ -237,8 +244,8 @@ def reapply_tombstones(conn: sqlite3.Connection, home: Path) -> int:
             support = plan_replay_support(conn, intent.rows)
             target = plan_transcripts(conn, intent)
         conn.executemany(
-            f"INSERT INTO tombstone({', '.join(KEY_FIELDS)}, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT INTO tombstone({', '.join(KEY_FIELDS[:6])},"
+            " created_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             intent.missing,
         )
         conn.executemany(

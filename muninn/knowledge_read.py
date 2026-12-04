@@ -9,6 +9,7 @@ import time
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 
+from muninn import origin as oid
 from muninn.knowledge_models import (
     AffectedRevision,
     EvidenceId,
@@ -16,7 +17,6 @@ from muninn.knowledge_models import (
     KnowledgeId,
     KnowledgeView,
     Scope,
-    UnresolvedId,
 )
 from muninn.knowledge_scope import scope_applies
 from muninn.knowledge_write import claims, json_value
@@ -115,7 +115,7 @@ def show_knowledge(
         return _view(row)
 
 
-def _scope_allowed(conn: sqlite3.Connection, scope: Scope) -> bool:
+def scope_allowed(conn: sqlite3.Connection, scope: Scope) -> bool:
     """Require a mapped project or explicit active global policy permission."""
     if scope.project_id is not None:
         return (
@@ -161,11 +161,13 @@ def _evidence(
         or row["source_version"] != SOURCE_VERSIONS.get(row["provider"])
     ):
         raise ValueError("knowledge_ineligible")
+    # Evidence of imported knowledge names its thread as TID@ORIGIN.
+    thread, origin = oid.split(row["thread_id"])
     source = conn.execute(
         "SELECT * FROM source WHERE provider=? AND thread_id=? "
-        "AND thread_class='primary' AND session_root=? "
+        "AND origin=? AND thread_class='primary' AND session_root=? "
         "AND replay_mode!='unverified'",
-        (row["provider"], row["thread_id"], row["session_root"]),
+        (row["provider"], thread, origin, oid.split(row["session_root"])[0]),
     ).fetchone()
     if source is None:
         raise ValueError("knowledge_ineligible")
@@ -173,9 +175,7 @@ def _evidence(
         conn,
         source,
         EvidenceLocator(
-            source=SourceRef(
-                provider=row["provider"], thread_id=row["thread_id"]
-            ),
+            source=SourceRef(provider=row["provider"], thread_id=thread),
             line=row["line"],
             part=row["part"],
             line_sha256=row["line_sha256"],
@@ -231,7 +231,8 @@ def _supports(
             row["state"] != "live"
             or row["text"] != text
             or json.loads(row["dependency_keys_json"]) != dependencies
-            or ids != set(refs)
+            or {oid.split(ident)[0] for ident in ids}
+            != {oid.split(ident)[0] for ident in refs}
         ):
             raise ValueError("knowledge_ineligible")
         records = [_evidence(conn, ident, body.scope) for ident in ids]
@@ -258,7 +259,10 @@ def _expiry_supports(
     ).fetchone()
     if receipt is None:
         raise ValueError("knowledge_ineligible")
-    for ident in expiry.evidence_refs:
+    for ref in expiry.evidence_refs:
+        # The content of imported knowledge names its evidence without the
+        # @ORIGIN end that the stored rows have.
+        ident = oid.join(oid.split(ref)[0], oid.of_id(row["id"]))
         admitted = conn.execute(
             "SELECT 1 FROM review_input WHERE request_id=? AND evidence_id=?",
             (row["request_id"], ident),
@@ -329,7 +333,7 @@ def knowledge_support(
             _SELECT + "AND v.revision=k.current_revision WHERE k.id=?",
             (knowledge_id,),
         ).fetchone()
-        if row is None or not _scope_allowed(conn, scope):
+        if row is None or not scope_allowed(conn, scope):
             raise ValueError("knowledge_ineligible")
         if row["revision"] != revision:
             raise ValueError("knowledge_ineligible")
@@ -350,9 +354,21 @@ def candidate_rows(
     scope: Scope,
     fts: str | None = None,
     limit: int | None = None,
+    local_only: bool = False,
 ) -> Iterator[sqlite3.Row]:
-    """Stream current active scope-filtered rows before full validation."""
-    if not _scope_allowed(conn, scope):
+    """Stream current active scope-filtered rows before full validation.
+
+    Args:
+        conn: Open store connection.
+        scope: The mapped project, or global scope.
+        fts: An FTS5 MATCH string, or None for no text filter.
+        limit: Most rows to stream, or None for all.
+        local_only: Leave out imported knowledge (an id with ``@ORIGIN``).
+
+    Yields:
+        The candidate rows, newest first.
+    """
+    if not scope_allowed(conn, scope):
         return
     sql = _SELECT + "AND v.revision=k.current_revision "
     where = [
@@ -362,6 +378,8 @@ def candidate_rows(
         "json_extract(v.scope_json,'$.task')=?)",
     ]
     params: list[object] = [scope.project_id, scope.task]
+    if local_only:
+        where.append("instr(k.id,'@')=0")
     if fts is not None:
         sql += (
             "JOIN knowledge_fts f ON f.knowledge_id=k.id "
@@ -404,29 +422,3 @@ def search_knowledge(
         return ()
     with read_snapshot(conn):
         return tuple(current_knowledge(conn, scope, time.time(), fts))
-
-
-def unresolved_ids(
-    conn: sqlite3.Connection, scope: Scope
-) -> list[UnresolvedId]:
-    """List open questions affecting retained current applicable revisions."""
-    if not _scope_allowed(conn, scope):
-        return []
-    rows = conn.execute(
-        "SELECT DISTINCT u.id,v.scope_json FROM unresolved u,"
-        "json_each(u.affected_json) a JOIN knowledge k "
-        "ON k.id=json_extract(a.value,'$.knowledge_id') "
-        "JOIN knowledge_version v ON v.knowledge_id=k.id "
-        "AND v.revision=k.current_revision "
-        "WHERE u.state='open' AND k.state!='erased' "
-        "AND v.revision=json_extract(a.value,'$.revision') ORDER BY u.id"
-    )
-    return sorted(
-        {
-            row["id"]
-            for row in rows
-            if scope_applies(
-                Scope.model_validate_json(row["scope_json"]), scope
-            )
-        }
-    )

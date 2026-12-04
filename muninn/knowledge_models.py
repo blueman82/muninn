@@ -37,10 +37,17 @@ def unique_evidence(value: list[str]) -> list[str]:
 
 type Text = Annotated[str, AfterValidator(nonempty_text)]
 type SchemaVersion = Annotated[Literal[1], BeforeValidator(schema_version)]
-type KnowledgeId = Annotated[str, Field(pattern=r"^K_[0-9a-f]{32}$")]
-type RequestId = Annotated[str, Field(pattern=r"^R_[0-9a-f]{32}$")]
+# An id of imported data has an @ORIGIN end (12 hex characters).
+type KnowledgeId = Annotated[
+    str, Field(pattern=r"^K_[0-9a-f]{32}(@[0-9a-f]{12})?$")
+]
+type RequestId = Annotated[
+    str, Field(pattern=r"^R_[0-9a-f]{32}(@[0-9a-f]{12})?$")
+]
 type AttemptId = Annotated[str, Field(pattern=r"^A_[0-9a-f]{32}$")]
-type EvidenceId = Annotated[str, Field(pattern=r"^E_[0-9a-f]{32}$")]
+type EvidenceId = Annotated[
+    str, Field(pattern=r"^E_[0-9a-f]{32}(@[0-9a-f]{12})?$")
+]
 type UnresolvedId = Annotated[str, Field(pattern=r"^U_[0-9a-f]{32}$")]
 type Revision = Annotated[int, Field(gt=0)]
 type Provider = Literal["claude", "codex", "cursor"]
@@ -218,11 +225,19 @@ class KnowledgeView(StrictModel):
     revision: Revision
     state: Literal["active", "withheld", "retracted", "erased"]
     body: Body | None
-    origin: Literal["review", "proposal"]
+    # The stored origin is ``review`` or ``proposal``. An answer of the CLI
+    # replaces it with the origin id of the data (see ``creation``).
+    origin: Annotated[
+        str, Field(pattern=r"^(review|proposal|[0-9a-f]{12}|local)$")
+    ]
     expiry: Expiry | None
     created_at: UtcSeconds
     retracted_at: UtcSeconds | None
     retracted_reason: Text | None
+    creation: Annotated[
+        Literal["review", "proposal"] | None, Field(exclude=True)
+    ] = None
+    origin_label: Annotated[str | None, Field(exclude=True)] = None
 
     @model_validator(mode="after")
     def content_state(self) -> Self:

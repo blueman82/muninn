@@ -19,9 +19,8 @@ from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-from muninn import file_sync, platform_io
+from muninn import file_sync, platform_io, store_upgrade
 from muninn.platform_lock import try_lock
-from muninn import store_upgrade
 from muninn.store_schema import (
     SCHEMA_SQL,
     SCHEMA_VERSION,
@@ -70,9 +69,10 @@ RECOVERY_PREFIX = "muninn.sqlite.recovery-"
 
 # The refusal text of a marked schema 2 or schema 3 store. A period joins the
 # code and the step, because the call log allows no colon in a detail.
+OLD_RELEASE = "cfd04b4"
 OLD_STORE_TEXT = (
-    "cutover_required. Install release cfd04b4 first, then install this"
-    " release."
+    f"cutover_required. Install release {OLD_RELEASE} first, then install"
+    " this release."
 )
 # The schema versions that the refusal text covers.
 OLD_VERSIONS = (2, 3)

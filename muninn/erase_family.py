@@ -26,9 +26,9 @@ def _fork_sources(
     while frontier:  # terminates: a thread already seen is not revisited
         marks = ",".join("?" * len(frontier))
         rows = conn.execute(
-            "SELECT * FROM source WHERE provider = ? AND forked_from_id IN"
-            f" ({marks})",
-            (source["provider"], *frontier),
+            "SELECT * FROM source WHERE provider = ? AND origin = ? AND"
+            f" forked_from_id IN ({marks})",
+            (source["provider"], source["origin"], *frontier),
         ).fetchall()
         rows = [r for r in rows if r["thread_id"] not in seen]
         found += rows
@@ -47,8 +47,9 @@ def _ancestors(
     while parent and parent not in seen:  # a loop ends the walk
         seen.add(parent)
         row = conn.execute(
-            "SELECT * FROM source WHERE provider = ? AND thread_id = ?",
-            (source["provider"], parent),
+            "SELECT * FROM source WHERE provider = ? AND thread_id = ?"
+            " AND origin = ?",
+            (source["provider"], parent, source["origin"]),
         ).fetchone()
         if row is None:
             break

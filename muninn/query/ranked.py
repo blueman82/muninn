@@ -61,6 +61,8 @@ class SearchArgs(TypedDict, total=False):
     include_subagents: bool
     current_session: str | None
     status: Mapping[str, Any] | None
+    # Keep only the data of this origin id (``local`` or an origin).
+    origin: str | None
     # Hits one session may keep in the whole composed list. Default
     # PER_SESSION; set by the replay benchmark, ignored when ``session`` is
     # given, and callers pass >= 1 (anything lower is an error answer).
@@ -72,7 +74,7 @@ class SearchArgs(TypedDict, total=False):
 
 def _eligibility(
     conn: sqlite3.Connection, args: SearchArgs
-) -> tuple[str | None, Where]:
+) -> tuple[tuple[str, str] | None, Where]:
     """Resolve the session filter and build the eligibility clauses.
 
     Args:
@@ -80,7 +82,8 @@ def _eligibility(
         args: The keyword arguments of ``search``.
 
     Returns:
-        The resolved session root (or None) and the eligibility clauses.
+        The resolved session root and origin (or None) and the eligibility
+        clauses.
 
     Raises:
         BadArgumentError: If the session, a kind, the provider or a date is
@@ -100,13 +103,14 @@ def _eligibility(
         args.get("include_subagents", False),
         root,
         me,
+        args.get("origin"),
     )
 
 
 class Candidates(NamedTuple):
     """The bm25 candidate rows of one search and the filters behind them."""
 
-    root: str | None
+    root: tuple[str, str] | None
     rows: list[sqlite3.Row]
     ids: list[int]
     where: str
@@ -183,10 +187,11 @@ def _knowledge_part(
     fts: str,
     ids: list[int],
     everywhere: bool,
+    origin: str | None,
 ) -> Answer:
     """Return current previews and supported expired omission counts."""
-    part: Answer = {"knowledge": knowledge(conn, fts, ids, everywhere)}
-    omitted = expired_omitted(conn, fts, ids, everywhere)
+    part: Answer = {"knowledge": knowledge(conn, fts, ids, everywhere, origin)}
+    omitted = expired_omitted(conn, fts, ids, everywhere, origin)
     if omitted:
         part["knowledge_expired_omitted"] = omitted
     return part
@@ -349,7 +354,9 @@ def search(
     }
     out["tool_output_hits"] = _tool_output_hits(conn, fts, args)
     if found.root is None:
-        out |= _knowledge_part(conn, fts, found.ids, everywhere)
+        out |= _knowledge_part(
+            conn, fts, found.ids, everywhere, args.get("origin")
+        )
     if not total and other:
         out["note"] = _outside_note(sum(other.values()))
     return paginate(hits, out | freshness(status), limit, page)

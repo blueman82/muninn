@@ -32,7 +32,7 @@ from install.snapshot import start_again, undo_store
 from install.steps_config import restore_recall_files
 from install.steps_release import PRUNING, relink
 from install.transforms import codex_check, drop_trust, restore_cursor_settings
-from muninn import tool_output_switch
+from muninn import store, store_upgrade, tool_output_switch
 
 
 def restore_json(data: bytes, entries: Sequence[Mapping[str, Any]]) -> bytes:
@@ -301,9 +301,13 @@ def rollback_owned(ctx: Ctx, rec: Record) -> list[str]:
         rec["recovery_required"] = True
         if not ctx.dry_run:
             save(ctx, rec)
-        return [
+        problems.append(
             "current_store_retained: runtime/config recovery requires review"
-        ]
+        )
+        copy = store_upgrade.snapshot_path(store.db_path(ctx.data))
+        if copy.exists():
+            problems.append(f"store_copy_retained: {copy.name} is kept")
+        return problems
     # The copy of the store comes before anything is changed, so a failure
     # there has nothing to undo and must not restart the running job.
     if rec.get("failed", {}).get("step") in {"pause", "snapshot_store"}:

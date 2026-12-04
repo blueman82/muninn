@@ -6,6 +6,7 @@ import json
 import sqlite3
 from uuid import uuid4
 
+from muninn import origin as oid
 from muninn.knowledge_models import (
     AffectedRevision,
     Body,
@@ -83,7 +84,22 @@ def claims(body: Body) -> list[tuple[str, str, list[EvidenceId], list[str]]]:
 def target(
     conn: sqlite3.Connection, affected: AffectedRevision, scope: Scope
 ) -> sqlite3.Row:
-    """Require a retained current revision in exactly the requested scope."""
+    """Require a retained current revision in exactly the requested scope.
+
+    Args:
+        conn: Connection under the caller's existing writer lock.
+        affected: The knowledge id and revision to change.
+        scope: The scope the stored item must have.
+
+    Returns:
+        The stored row.
+
+    Raises:
+        ValueError: ``knowledge_not_local`` for imported knowledge, else
+            ``rejected_revision`` or ``rejected_scope``.
+    """
+    if oid.of_id(affected.knowledge_id) != oid.LOCAL:
+        raise ValueError("knowledge_not_local")
     row = conn.execute(
         "SELECT k.*,v.kind,v.scope_json,v.content_json,v.erased_at "
         "FROM knowledge k JOIN knowledge_version v ON v.knowledge_id=k.id "

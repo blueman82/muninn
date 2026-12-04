@@ -166,7 +166,8 @@ def _lines(
         row[0]
         for row in conn.execute(
             "SELECT line FROM tombstone WHERE provider=? AND thread_id=? "
-            "AND level='line' AND line BETWEEN ? AND ? "
+            "AND origin='local' AND level='line' "
+            "AND line BETWEEN ? AND ? "
             "UNION SELECT line FROM source_issue "
             "WHERE source_id=? AND line BETWEEN ? AND ?",
             (

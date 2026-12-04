@@ -78,7 +78,7 @@ def backfill(conn: sqlite3.Connection, w: Work, row: sqlite3.Row) -> None:
         (r[0], r[1])
         for r in conn.execute(
             "SELECT line, line_sha256 FROM tombstone WHERE provider = ?"
-            " AND level = 'line' AND thread_id = ?",
+            " AND level = 'line' AND thread_id = ? AND origin = 'local'",
             (PROVIDER[w.name], w.info.thread_id),
         )
     }

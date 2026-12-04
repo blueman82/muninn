@@ -18,9 +18,9 @@ from muninn.knowledge_read import (
     candidate_rows,
     eligible_current,
     read_snapshot,
-    unresolved_ids,
     validate_time,
 )
+from muninn.knowledge_unresolved import unresolved_ids
 from muninn.review_json import canonical_json
 
 # Preserve bounded candidate validation while allowing configured byte limits.
@@ -106,7 +106,9 @@ def knowledge_context(
         )
 
     with read_snapshot(conn):
-        for row in candidate_rows(conn, scope, limit=_SCAN_CAP):
+        for row in candidate_rows(
+            conn, scope, limit=_SCAN_CAP, local_only=True
+        ):
             omitted = omitted or row["candidate_total"] > _SCAN_CAP
             try:
                 view, _ = eligible_current(conn, row, scope, now)

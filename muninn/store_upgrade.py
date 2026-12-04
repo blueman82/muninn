@@ -120,7 +120,8 @@ def upgrade_schema4(conn: sqlite3.Connection) -> None:
         conn: Autocommit writer connection.
 
     Raises:
-        sqlite3.DatabaseError: If the upgrade or the foreign key check fails.
+        sqlite3.DatabaseError: If the upgrade fails.
+        sqlite3.IntegrityError: If the foreign key check fails.
     """
     # The pragma has no effect inside a transaction. The table rebuild must
     # not cascade a delete into the tables that refer to ``source``.

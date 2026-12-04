@@ -20,7 +20,35 @@ class TranscriptPlan:
 def plan_transcripts(
     conn: sqlite3.Connection, intent: TombstoneIntent
 ) -> TranscriptPlan:
-    """Select recorded providers, identities and exact physical line hashes."""
+    """Select the transcript rows that the tombstones of each origin name.
+
+    A tombstone of one origin selects only the sources and events of that
+    origin, and its family checks see only the sources of that origin.
+
+    Args:
+        conn: Connection to the store.
+        intent: The complete tombstone intent, for all origins.
+
+    Returns:
+        The source and event ids to delete.
+    """
+    sources: set[int] = set()
+    events: set[int] = set()
+    for origin in sorted({row.origin for row in intent.rows}):
+        part = TombstoneIntent(
+            tuple(r for r in intent.rows if r.origin == origin),
+            tuple(r for r in intent.missing if r.origin == origin),
+        )
+        found = _plan_origin(conn, part, origin)
+        sources |= found.sources
+        events |= found.events
+    return TranscriptPlan(frozenset(sources), frozenset(events))
+
+
+def _plan_origin(
+    conn: sqlite3.Connection, intent: TombstoneIntent, origin: str
+) -> TranscriptPlan:
+    """Select recorded providers, identities and line hashes of one origin."""
     sources: set[int] = set()
     events: set[int] = set()
     for row in intent.rows:
@@ -32,8 +60,9 @@ def plan_transcripts(
             sources.update(
                 r[0]
                 for r in conn.execute(
-                    f"SELECT id FROM source WHERE provider=? AND {column}=?",
-                    (row.provider, value),
+                    f"SELECT id FROM source WHERE provider=? AND {column}=?"
+                    " AND origin=?",
+                    (row.provider, value, origin),
                 )
             )
         elif row.line:
@@ -43,8 +72,14 @@ def plan_transcripts(
                     "SELECT e.id FROM event e JOIN source s "
                     "ON s.id=e.source_id "
                     "WHERE s.provider=? AND s.thread_id=? AND e.line=? "
-                    "AND e.line_sha256=?",
-                    (row.provider, row.thread_id, row.line, row.line_sha256),
+                    "AND e.line_sha256=? AND s.origin=?",
+                    (
+                        row.provider,
+                        row.thread_id,
+                        row.line,
+                        row.line_sha256,
+                        origin,
+                    ),
                 )
             )
     for ident in sources:
@@ -55,7 +90,7 @@ def plan_transcripts(
             )
         )
     plan = TranscriptPlan(frozenset(sources), frozenset(events))
-    _validate_family(conn, intent, plan)
+    _validate_family(conn, intent, plan, origin)
     return plan
 
 
@@ -170,10 +205,13 @@ def _validate_own_tags(
 
 
 def _validate_family(
-    conn: sqlite3.Connection, intent: TombstoneIntent, plan: TranscriptPlan
+    conn: sqlite3.Connection,
+    intent: TombstoneIntent,
+    plan: TranscriptPlan,
+    origin: str,
 ) -> None:
     """Require persisted coverage before deletion can remove its evidence."""
-    cursor = conn.execute("SELECT * FROM source")
+    cursor = conn.execute("SELECT * FROM source WHERE origin=?", (origin,))
     cursor.row_factory = sqlite3.Row
     sources = {(s["provider"], s["thread_id"]): s for s in cursor}
     lineages = {

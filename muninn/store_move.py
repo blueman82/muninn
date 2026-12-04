@@ -6,34 +6,37 @@ A bundle is one folder with ``manifest.json`` and copies of the data files
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 import shutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
-from muninn import file_sync, platform_io, store
-from muninn.hook_retrieval import RECALL_ADVISORY, RECALL_OFF
-from muninn.review_settings import FILE_NAME as LEARNING_FILE
+from muninn import file_sync, platform_io, scope_remote, store, store_upgrade
+from muninn.store_bundle import (
+    DB_FILE,
+    FORMAT,
+    MANIFEST,
+    SETTINGS,
+    BundleInvalidError,
+    backup,
+    bundle_store,
+    check_bundle,
+    read_manifest,
+    sha,
+)
 from muninn.tombstone_names import TOMBSTONE_FILE
-from muninn.tool_output_switch import OFF_FILE as TOOL_OUTPUT_OFF_FILE
 
 __all__ = [
     "BundleInvalidError",
     "StoreExistsError",
     "TargetExistsError",
+    "counts",
     "export_bundle",
     "import_bundle",
 ]
 
-MANIFEST = "manifest.json"
-FORMAT = "muninn-export"
-SETTINGS = (LEARNING_FILE, RECALL_OFF, RECALL_ADVISORY, TOOL_OUTPUT_OFF_FILE)
-DB_FILE = store.db_path(Path()).name
-KNOWN = frozenset({DB_FILE, TOMBSTONE_FILE, *SETTINGS})
 # A store with a row in one of these tables holds the owner's data.
 OWNER_TABLES = (
     "event_row",
@@ -51,10 +54,6 @@ _COUNT_SQL = {
     "raw_lines": "SELECT count(*) FROM raw_line",
     "scrub_records": "SELECT count(*) FROM scrub_record",
 }
-
-
-class BundleInvalidError(Exception):
-    """The folder is not a good bundle."""
 
 
 class TargetExistsError(Exception):
@@ -78,50 +77,67 @@ def _write_private(path: Path, data: bytes) -> None:
         os.close(fd)
 
 
-def _sha(path: Path) -> str:
-    """Return the hex SHA-256 of a file."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _counts(conn: sqlite3.Connection) -> dict[str, int]:
+def counts(conn: sqlite3.Connection) -> dict[str, int]:
     """Count the rows that an export or import reports."""
     return {
         k: conn.execute(sql).fetchone()[0] for k, sql in _COUNT_SQL.items()
     }
 
 
-def _backup(source: sqlite3.Connection, target: Path) -> None:
-    """Copy a whole database into a private file with the backup API."""
-    os.close(platform_io.open_private(target, os.O_CREAT | os.O_RDWR))
-    with closing(sqlite3.connect(target)) as dst:
-        source.backup(dst)
+def _remotes(src: sqlite3.Connection) -> dict[str, str]:
+    """Map the key of each git scope to the URL of its remote ``origin``."""
+    found: dict[str, str] = {}
+    for (key,) in src.execute("SELECT key FROM scope WHERE kind = 'git'"):
+        url = scope_remote.remote_url(key)
+        if url is not None:
+            found[key] = url
+    return found
 
 
 def _copy_store(home: Path, bundle: Path) -> dict[str, Any]:
     """Write the store and the journal into ``bundle``; return the answer."""
+    # The caller holds the writer lock, so a store of schema 4 upgrades here.
+    with closing(sqlite3.connect(store.db_path(home))) as plain:
+        prior = store_upgrade.is_prior_store(plain)
+    if prior:
+        store.connect_rw(store.db_path(home)).close()
     try:
         src = store.connect_ro(store.db_path(home))
     except store.HotJournalError:
         raise store.StoreUnavailableError("hot journal") from None
     with closing(src):
-        _backup(src, store.db_path(bundle))
-        counts = _counts(src)
+        backup(src, store.db_path(bundle))
+        held = counts(src)
         backfill = src.execute("SELECT count(*) FROM raw_backfill").fetchone()
+        identity = src.execute(
+            "SELECT store_id FROM origin WHERE id = 'local'"
+        ).fetchone()
+        remotes = _remotes(src)
     names = [DB_FILE]
     for name in (TOMBSTONE_FILE, *SETTINGS):
         if (home / name).is_file():
             _write_private(bundle / name, (home / name).read_bytes())
             names.append(name)
-    return {"files": names, "counts": counts, "raw_backfill": backfill[0]}
+    return {
+        "files": names,
+        "counts": held,
+        "raw_backfill": backfill[0],
+        "store_id": identity[0],
+        "remotes": remotes,
+    }
 
 
-def export_bundle(home: Path, target: Path, wait_s: float) -> dict[str, Any]:
+def export_bundle(
+    home: Path, target: Path, wait_s: float, label: str | None = None
+) -> dict[str, Any]:
     """Write a bundle of the data home into ``target``.
 
     Args:
         home: Data home.
         target: Folder that does not exist or is empty.
         wait_s: How long to wait for the writer lock.
+        label: The short name of this store in the manifest. The default is
+            the name of the home folder.
 
     Returns:
         The export answer: ``to``, ``files``, ``counts`` and ``raw_backfill``.
@@ -141,10 +157,14 @@ def export_bundle(home: Path, target: Path, wait_s: float) -> dict[str, Any]:
         store.ensure_private_dir(target)
         try:
             out = _copy_store(home, target)
-            files = {name: _sha(target / name) for name in out["files"]}
+            files = {name: sha(target / name) for name in out["files"]}
+            user = Path.home().resolve()
             manifest = {
                 "format": FORMAT,
-                "home": str(Path.home().resolve()),
+                "home": str(user),
+                "store_id": out.pop("store_id"),
+                "label": label or user.name,
+                "remotes": out.pop("remotes"),
                 "files": files,
             }
             store.write_json_atomic(target / MANIFEST, manifest)
@@ -153,33 +173,6 @@ def export_bundle(home: Path, target: Path, wait_s: float) -> dict[str, Any]:
                 shutil.rmtree(target, ignore_errors=True)
             raise
     return {"to": str(target), **out}
-
-
-def _read_manifest(bundle: Path) -> dict[str, Any]:
-    """Read ``manifest.json`` and check the names and hashes of its files."""
-    try:
-        raw: object = json.loads((bundle / MANIFEST).read_bytes())
-    except (OSError, ValueError) as err:
-        raise BundleInvalidError from err
-    if not isinstance(raw, dict):
-        raise BundleInvalidError
-    manifest = cast("dict[str, Any]", raw)
-    names: object = manifest.get("files")
-    if manifest.get("format") != FORMAT or not isinstance(names, dict):
-        raise BundleInvalidError
-    files = cast("dict[str, object]", names)
-    if DB_FILE not in files or not set(files) <= KNOWN:
-        raise BundleInvalidError
-    for name, digest in files.items():
-        path = bundle / name
-        try:
-            good = path.is_file() and not path.is_symlink()
-            good = good and _sha(path) == digest
-        except OSError as err:
-            raise BundleInvalidError from err
-        if not good:
-            raise BundleInvalidError
-    return manifest
 
 
 def _holds_owner_data(home: Path) -> bool:
@@ -243,15 +236,16 @@ def import_bundle(home: Path, bundle: Path, wait_s: float) -> dict[str, Any]:
         StoreExistsError: If the data home holds owner data.
         store.BusyError: If the writer lock stays busy.
     """
-    manifest = _read_manifest(bundle)
-    try:
-        source = store.connect_ro(store.db_path(bundle))
-    except store.StoreUnavailableError as err:
-        raise BundleInvalidError from err
-    with closing(source), store.writer_lock(home, wait_s=wait_s):
+    manifest = read_manifest(bundle)
+    check_bundle(bundle)
+    with store.writer_lock(home, wait_s=wait_s):
         if _holds_owner_data(home):
             raise StoreExistsError
-        _backup(source, store.db_path(home))
+        with (
+            bundle_store(bundle, home) as copy,
+            closing(sqlite3.connect(copy)) as source,
+        ):
+            backup(source, store.db_path(home))
         for name in manifest["files"]:
             if name != DB_FILE:
                 _write_private(home / name, (bundle / name).read_bytes())
@@ -267,6 +261,6 @@ def import_bundle(home: Path, bundle: Path, wait_s: float) -> dict[str, Any]:
                 conn.execute("COMMIT")
             return {
                 "files": sorted(manifest["files"]),
-                "counts": _counts(conn),
+                "counts": counts(conn),
                 "aliases": added,
             }

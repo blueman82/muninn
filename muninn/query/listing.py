@@ -6,6 +6,7 @@ import sqlite3
 from collections.abc import Mapping
 from typing import Any
 
+from muninn import origin as oid
 from muninn.query.answers import (
     Answer,
     BadArgumentError,
@@ -46,8 +47,11 @@ def _session_row(
     conn: sqlite3.Connection, row: sqlite3.Row, inside: str, more: list[Any]
 ) -> Answer:
     """Return one sessions() entry: counts, threads and forks, first prompt."""
-    where = f"s.provider = ? AND s.session_root = ? AND {inside}"
-    args = [row["provider"], row["session_root"], *more]
+    where = (
+        "s.provider = ? AND s.origin = ? AND s.session_root = ?"
+        f" AND {inside}"
+    )
+    args = [row["provider"], row["origin"], row["session_root"], *more]
     kinds = conn.execute(
         "SELECT e.kind, count(*) AS n"
         + _PRIMARY_EVENTS
@@ -67,11 +71,12 @@ def _session_row(
     threads = conn.execute(
         "SELECT count(*) AS n, count(forked_from_id) AS forks,"
         " sum(status = 'active') AS live FROM source"
-        " WHERE provider = ? AND session_root = ?",
-        args[:2],
+        " WHERE provider = ? AND origin = ? AND session_root = ?",
+        args[:3],
     ).fetchone()
     return {
-        "session": row["session_root"],
+        "session": oid.join(row["session_root"], row["origin"]),
+        "origin": row["origin"],
         "provider": row["provider"],
         "first_ts": row["first_ts"],
         "last_ts": row["last_ts"],
@@ -124,12 +129,12 @@ def sessions(
     having = "HAVING max(e.ts) >= ?" if after else ""
     # One extra row tells has_more without a second count query.
     rows = conn.execute(
-        "SELECT s.provider, s.session_root, min(e.ts) AS first_ts,"
+        "SELECT s.provider, s.origin, s.session_root, min(e.ts) AS first_ts,"
         " max(e.ts) AS last_ts, count(*) AS events, min(sc.label) AS label"
         + _PRIMARY_EVENTS
         + inside
-        + f" GROUP BY s.provider, s.session_root {having}"
-        " ORDER BY max(e.ts) DESC, s.session_root LIMIT ?",
+        + f" GROUP BY s.provider, s.origin, s.session_root {having}"
+        " ORDER BY max(e.ts) DESC, s.session_root, s.origin LIMIT ?",
         [*more, *after_params, limit + 1],
     ).fetchall()
     return {
@@ -164,13 +169,13 @@ def _timeline_event(row: sqlite3.Row) -> Answer:
 
 
 def _keyset(
-    conn: sqlite3.Connection, root: str, from_id: int
+    conn: sqlite3.Connection, root: tuple[str, str], from_id: int
 ) -> tuple[str, list[Any]] | None:
     """Return the clause and parameters that resume at event ``from_id``.
 
     Args:
         conn: Read-only store connection.
-        root: The session root the event must belong to.
+        root: The session root and origin the event must belong to.
         from_id: Id of the event to resume at.
 
     Returns:
@@ -181,8 +186,8 @@ def _keyset(
     start = conn.execute(
         f"SELECT {_TIMELINE_ORDER} FROM event e"
         " JOIN source s ON s.id = e.source_id"
-        " WHERE e.id = ? AND s.session_root = ?",
-        (from_id, root),
+        " WHERE e.id = ? AND s.session_root = ? AND s.origin = ?",
+        (from_id, *root),
     ).fetchone()
     if start is None:
         return None
@@ -215,12 +220,13 @@ def session(
     """
     limit = min(max(limit, 1), SESSION_PAGE_MAX)
     try:
-        root = resolve_session(conn, root)
+        found = resolve_session(conn, root)
     except BadArgumentError as bad:
         return error(str(bad))
-    where, args = "s.session_root = ?", [root]
+    root = found[0]
+    where, args = "s.session_root = ? AND s.origin = ?", list(found)
     if from_id is not None:
-        resume = _keyset(conn, root, from_id)
+        resume = _keyset(conn, found, from_id)
         if resume is None:
             return error("bad_from")
         where += resume[0]
@@ -229,22 +235,25 @@ def session(
     rows = conn.execute(
         "SELECT e.id, e.line, e.part, e.ts, e.role, e.kind, e.tag, e.flags,"
         " substr(e.text, 1, 500) AS text, s.provider, s.thread_id,"
-        " s.thread_class FROM event e JOIN source s ON s.id = e.source_id"
+        " s.thread_class, s.origin FROM event e"
+        " JOIN source s ON s.id = e.source_id"
         f" WHERE {where} ORDER BY {_TIMELINE_ORDER} LIMIT ?",
         [*args, limit + 1],
     ).fetchall()
     total = conn.execute(
         "SELECT count(*) FROM event e JOIN source s ON s.id = e.source_id"
-        " WHERE s.session_root = ?",
-        (root,),
+        " WHERE s.session_root = ? AND s.origin = ?",
+        found,
     ).fetchone()[0]
     return {
         "notice": NOTICE,
         "preview_notice": PREVIEW_NOTICE,
-        "session": root,
+        "session": oid.join(root, found[1]),
+        "origin": found[1],
         "provider": conn.execute(
-            "SELECT provider FROM source WHERE session_root = ? LIMIT 1",
-            (root,),
+            "SELECT provider FROM source WHERE session_root = ?"
+            " AND origin = ? LIMIT 1",
+            found,
         ).fetchone()[0],
         "total": total,
         "events": [_timeline_event(r) for r in rows[:limit]],

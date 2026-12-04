@@ -164,12 +164,19 @@ class TombstoneIntentTests(ReplayCase):
         path = self.tmp / "legacy.sqlite"
         with closing(sqlite3.connect(path, isolation_level=None)) as legacy:
             legacy.executescript(legacy_schema())
+            # The plan reads the origin of each source. A source of the
+            # legacy layout has local data only.
+            legacy.execute(
+                "ALTER TABLE source ADD COLUMN origin TEXT NOT NULL"
+                " DEFAULT 'local'"
+            )
             for table in ("scope", "scope_path", "source", "event"):
                 rows = legacy_rows(self.conn, table)
                 if rows:
+                    names = ",".join(rows[0].keys())
                     marks = ",".join("?" for _ in rows[0])
                     legacy.executemany(
-                        f"INSERT INTO {table} VALUES({marks})",
+                        f"INSERT INTO {table}({names}) VALUES({marks})",
                         rows,
                     )
         before = path.read_bytes()
@@ -221,12 +228,20 @@ class TombstoneIntentTests(ReplayCase):
         path = self.tmp / "ambiguous-legacy.sqlite"
         with closing(sqlite3.connect(path, isolation_level=None)) as legacy:
             legacy.executescript(legacy_schema())
+            # The plan reads the origin of each source. A source of the
+            # legacy layout has local data only.
+            legacy.execute(
+                "ALTER TABLE source ADD COLUMN origin TEXT NOT NULL"
+                " DEFAULT 'local'"
+            )
             for table in ("scope", "scope_path", "source", "event"):
                 rows = legacy_rows(self.conn, table)
                 if rows:
+                    names = ",".join(rows[0].keys())
                     marks = ",".join("?" for _ in rows[0])
                     legacy.executemany(
-                        f"INSERT INTO {table} VALUES({marks})", rows
+                        f"INSERT INTO {table}({names}) VALUES({marks})",
+                        rows,
                     )
         before = path.read_bytes()
         with closing(

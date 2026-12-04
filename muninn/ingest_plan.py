@@ -80,7 +80,8 @@ def source_id_for(
     if not thread_id:
         return None
     row = conn.execute(
-        "SELECT id FROM source WHERE provider = ? AND thread_id = ?",
+        "SELECT id FROM source WHERE provider = ? AND thread_id = ?"
+        " AND origin = 'local'",
         (provider, thread_id),
     ).fetchone()
     return row[0] if row else None
@@ -99,6 +100,7 @@ def late_forks(
     """
     rows = conn.execute(
         "SELECT root, path FROM source WHERE replay_mode = 'unverified'"
+        " AND origin = 'local'"
     ).fetchall()
     again = dataclasses.replace(opts, full=False)
     for row in rows:
@@ -161,7 +163,9 @@ def _plan(
     """Decide what one file needs; see plan_source for the result."""
     rel = path.relative_to(opts.roots[name]).as_posix()
     row = conn.execute(
-        "SELECT * FROM source WHERE root = ? AND path = ?", (name, rel)
+        "SELECT * FROM source WHERE root = ? AND path = ?"
+        " AND origin = 'local'",
+        (name, rel),
     ).fetchone()
     if row is not None and not opts.full and _unchanged(conn, row, st):
         if row["status"] == "missing":  # back, byte-identical
@@ -210,7 +214,8 @@ def _vet(
         return row, None, False
     if row is None:
         row = conn.execute(
-            "SELECT * FROM source WHERE provider = ? AND thread_id = ?",
+            "SELECT * FROM source WHERE provider = ? AND thread_id = ?"
+            " AND origin = 'local'",
             (provider, info.thread_id),
         ).fetchone()
         if row is not None and _still_there(opts.roots, row):
@@ -362,7 +367,7 @@ def _tombstoned(
         sessions.append(info.forked_from_id)
         parent = conn.execute(
             "SELECT session_root FROM source WHERE provider = ?"
-            " AND thread_id = ?",
+            " AND thread_id = ? AND origin = 'local'",
             (provider, info.forked_from_id),
         ).fetchone()
         if parent:
@@ -370,7 +375,8 @@ def _tombstoned(
     marks = ",".join("?" * len(sessions))
     return (
         conn.execute(
-            "SELECT 1 FROM tombstone WHERE provider = ? AND ("
+            "SELECT 1 FROM tombstone WHERE origin = 'local' AND provider = ?"
+            " AND ("
             "(level = 'thread' AND thread_id IN (?, ?)) OR "
             f"(level = 'session' AND session_root IN ({marks}))) LIMIT 1",
             (provider, info.thread_id, base or info.thread_id, *sessions),

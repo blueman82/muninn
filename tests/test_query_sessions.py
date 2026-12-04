@@ -121,6 +121,7 @@ class SessionsTests(QueryCase):
                 "preview_answer_citable": True,
                 "status": "active",
                 "scope": "repo",
+                "origin": "local",
             },
         )
         b = by_root["bbbb-root"]

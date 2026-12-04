@@ -7,7 +7,8 @@ import time
 from collections import Counter
 from typing import Any
 
-from muninn import knowledge_read
+from muninn import knowledge_read, origins
+from muninn import origin as oid
 from muninn.query.answers import (
     Answer,
     answer_citable,
@@ -25,16 +26,25 @@ KNOWLEDGE_HITS = 3
 # One composed hit: the event row plus how many identical repeats it absorbed.
 type Entry = dict[str, Any]
 
+# The session of imported data ends @ORIGIN, so the caps and counts of a
+# session never mix two sources that have the same session id.
+_SESSION_KEY = (
+    "CASE WHEN s.origin = 'local' THEN s.session_root"
+    " ELSE s.session_root || '@' || s.origin END AS session_root"
+)
 _HITS_FROM = """
 FROM event_fts
 JOIN event e ON e.id = event_fts.rowid
 JOIN source s ON s.id = e.source_id
+LEFT JOIN origin o ON o.id = s.origin
 JOIN scope sc ON sc.id = e.scope_id
 WHERE event_fts MATCH ? AND """
 CANDIDATES_SQL = (
     "SELECT e.id, e.line, e.part, e.ts, e.role, e.kind, e.tag, e.cwd, e.text,"
-    " e.flags, s.provider, s.thread_id, s.session_root, s.status,"
-    " s.thread_class, sc.label"
+    " e.flags, s.provider, s.thread_id, " + _SESSION_KEY + ","
+    " s.status,"
+    " s.thread_class, sc.label, s.origin,"
+    " COALESCE(o.label, s.origin) AS origin_label"
     + _HITS_FROM
     + "{where} ORDER BY bm25(event_fts), e.id"
     " LIMIT {limit}"
@@ -42,9 +52,10 @@ CANDIDATES_SQL = (
 # Every eligible match, in scope or not, per label and session. `inside` is
 # the scope predicate evaluated as a column so one pass yields both counts.
 _TALLY_SQL = (
-    "SELECT COALESCE(({inside}), 0) AS inside, sc.label, s.session_root,"
+    "SELECT COALESCE(({inside}), 0) AS inside, sc.label,"
+    " " + _SESSION_KEY + ","
     " count(*) AS n" + _HITS_FROM + "{where} GROUP BY inside, sc.label,"
-    " s.session_root"
+    " s.origin, s.session_root"
 )
 
 
@@ -154,6 +165,8 @@ def _hit(row: sqlite3.Row, snippet: str, repeats: int) -> Answer:
     hit: Answer = {
         "id": row["id"],
         "ref": event_ref(row),
+        "origin": row["origin"],
+        "origin_label": row["origin_label"],
         "ts": row["ts"],
         "provider": row["provider"],
         "session": row["session_root"][:8],
@@ -221,8 +234,20 @@ def knowledge(
     fts: str,
     ids: list[int],
     everywhere: bool,
+    origin: str | None = None,
 ) -> list[Answer]:
-    """Preview only current eligible revisions using authoritative joins."""
+    """Preview only current eligible revisions using authoritative joins.
+
+    Args:
+        conn: Read-only store connection.
+        fts: The FTS5 MATCH string.
+        ids: Scope ids of the searched project.
+        everywhere: Search all projects.
+        origin: Keep only the knowledge of this origin, or None for all.
+
+    Returns:
+        The newest previews, each with its origin and origin label.
+    """
     with knowledge_read.read_snapshot(conn):
         found = {
             view.id: view
@@ -230,19 +255,53 @@ def knowledge(
             for view in knowledge_read.current_knowledge(
                 conn, scope, time.time(), fts
             )
+            if origin is None or oid.of_id(view.id) == origin
         }
         views = sorted(
             found.values(),
             key=lambda view: (view.created_at, view.id),
             reverse=True,
         )
-        return [knowledge_preview(view) for view in views[:KNOWLEDGE_HITS]]
+        names = origins.labels(conn)
+    return [
+        knowledge_preview(view) | _origin_fields(view.id, names)
+        for view in views[:KNOWLEDGE_HITS]
+    ]
+
+
+def _origin_fields(ident: str, names: dict[str, str]) -> Answer:
+    """Return the origin and label of a knowledge id.
+
+    Args:
+        ident: The knowledge id, with an ``@ORIGIN`` end when imported.
+        names: Origin id to label.
+
+    Returns:
+        The ``origin`` and ``origin_label`` fields.
+    """
+    found = oid.of_id(ident)
+    return {"origin": found, "origin_label": names.get(found, found)}
 
 
 def expired_omitted(
-    conn: sqlite3.Connection, fts: str, ids: list[int], everywhere: bool
+    conn: sqlite3.Connection,
+    fts: str,
+    ids: list[int],
+    everywhere: bool,
+    origin: str | None = None,
 ) -> int:
-    """Count otherwise eligible current matches omitted by supported expiry."""
+    """Count otherwise eligible current matches omitted by supported expiry.
+
+    Args:
+        conn: Read-only store connection.
+        fts: The FTS5 MATCH string.
+        ids: Scope ids of the searched project.
+        everywhere: Search all projects.
+        origin: Count only the knowledge of this origin, or None for all.
+
+    Returns:
+        The number of omitted entries.
+    """
     omitted: set[str] = set()
     now = time.time()
     with knowledge_read.read_snapshot(conn):
@@ -258,6 +317,7 @@ def expired_omitted(
                     view.expiry is not None
                     and view.expiry.at is not None
                     and view.expiry.at <= now
+                    and (origin is None or oid.of_id(view.id) == origin)
                 ):
                     omitted.add(view.id)
     return len(omitted)

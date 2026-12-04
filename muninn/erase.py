@@ -44,6 +44,7 @@ from muninn.knowledge_erase import (
     erase_attempt_material,
     erase_support_closure,
 )
+from muninn.origin import LOCAL, split
 from muninn.store_maint import maintenance_connection
 from muninn.tombstone_names import TOMBSTONE_FILE
 from muninn.tombstones import append_tombstones, reapply_tombstones
@@ -142,9 +143,10 @@ def _apply(conn: sqlite3.Connection, target: Target) -> ErasureSummary:
     """Write the plan; the caller wraps this in one transaction."""
     conn.executemany(
         "INSERT INTO tombstone(created_at, provider, level, session_root,"
-        " thread_id, line, line_sha256) VALUES (:created_at, :provider,"
-        " :level, :session_root, :thread_id, :line, :line_sha256)",
-        target.tombstones,
+        " thread_id, line, line_sha256, origin) VALUES (:created_at,"
+        " :provider, :level, :session_root, :thread_id, :line,"
+        " :line_sha256, :origin)",
+        [{"origin": LOCAL, **row} for row in target.tombstones],
     )
     conn.executemany(  # the event_ad trigger removes the FTS rows
         "DELETE FROM event WHERE id = ?", [(i,) for i in target.events]
@@ -355,7 +357,7 @@ def run_erase_request(
     """
     _pick_mode(request.session, request.event_ref, request.match)
     if request.event_ref is not None:
-        query.parse_ref(request.event_ref)
+        query.parse_ref(split(request.event_ref)[0])
     with ExitStack() as resources:
         try:
             if request.dry_run:

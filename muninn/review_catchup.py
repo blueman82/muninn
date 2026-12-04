@@ -162,13 +162,14 @@ def _pending_source(
 ) -> tuple[int, sqlite3.Row | None]:
     """Skip a bounded batch of idle sources before reading one original."""
     ids = conn.execute(
-        "SELECT id FROM source WHERE id>? ORDER BY id LIMIT 256",
+        "SELECT id FROM source WHERE origin='local' AND id>? "
+        "ORDER BY id LIMIT 256",
         (after_id,),
     ).fetchall()
     if not ids and after_id:
         after_id = 0
         ids = conn.execute(
-            "SELECT id FROM source ORDER BY id LIMIT 256"
+            "SELECT id FROM source WHERE origin='local' ORDER BY id LIMIT 256"
         ).fetchall()
     if not ids:
         return 0, None
@@ -176,7 +177,8 @@ def _pending_source(
     source = conn.execute(
         "SELECT s.* FROM source s LEFT JOIN review_source r "
         "ON r.provider=s.provider AND r.thread_id=s.thread_id "
-        "WHERE s.id>? AND s.id<=? AND s.provider IN ('codex','claude') "
+        "WHERE s.id>? AND s.id<=? AND s.origin='local' "
+        "AND s.provider IN ('codex','claude') "
         "AND s.status='active' AND s.thread_class='primary' "
         "AND s.replay_mode='none' AND s.parent_thread_id IS NULL "
         "AND s.forked_from_id IS NULL AND s.cursor_line>"
