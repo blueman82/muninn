@@ -142,16 +142,13 @@ def decisions(
     return len(rows)
 
 
-def search_index(conn: sqlite3.Connection, forms: Forms, apply: bool) -> int:
-    """Count and change the knowledge search rows that hold a form.
+def search_index(conn: sqlite3.Connection, forms: Forms, apply: bool) -> None:
+    """Change the knowledge search rows that hold a form (not counted).
 
     Args:
         conn: Writer connection inside the caller's transaction.
         forms: The forms of the text to scrub.
         apply: True changes the rows.
-
-    Returns:
-        The number of rows that hold a form.
     """
     rows = conn.execute(
         f"SELECT rowid, knowledge_id, revision, text FROM knowledge_fts"
@@ -165,7 +162,6 @@ def search_index(conn: sqlite3.Connection, forms: Forms, apply: bool) -> int:
             " VALUES (?,?,?,?)",
             (rowid, ident, revision, replace_forms(text, forms)),
         )
-    return len(rows)
 
 
 def left_over(conn: sqlite3.Connection, forms: Forms) -> list[str]:
