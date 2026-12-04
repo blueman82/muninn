@@ -400,8 +400,12 @@ The decoded canonical `text` stays unchanged.
 Candidate, question, and proof content stay out of logs, doctor output, and automatic startup notices.
 
 Hook database errors keep `error: store_unavailable` and use finite `detail` codes.
-Known `detail` codes are `cutover_required`, `store_access_refused`, `store_open_failed`, `store_corrupt`, and `store_read_failed`.
+Known `detail` codes are `cutover_required` (also for the old store text below), `store_access_refused`, `store_open_failed`, `store_corrupt`, and `store_read_failed`.
 An unknown `detail` code is `store_detail_unknown`.
+
+The code knows only schema 4. A schema 2 or schema 3 store must first install release `cfd04b4`, and only then a release with this change.
+Such a store gets the refusal `cutover_required. Install release cfd04b4 first, then install this release.` from each command, from `doctor` and from the installer. The store file stays unchanged.
+Any other store that is not schema 4 gets the bare text `cutover_required`.
 Raw `exception` text is not kept.
 
 `context_unavailable` identifies a different context-generation error with no recorded cause code.
@@ -568,7 +572,7 @@ Other arguments go to `install.installer`: `--repo`, `--sha`, `--fresh`, `--upgr
 A new install finishes transcript indexing (and Cursor history when available) before it activates the release.
 Each install shows the prompt mode and asks for it (see "Switch behavior"). Learning starts off.
 `--upgrade` keeps `learning.json`.
-Before an upgrade replaces a store that needs a new format, the installer keeps a private copy named `muninn.sqlite.pre-upgrade-<sha>` (mode 0600).
+An upgrade makes no copy of the store. An upgrade over a schema 2 or schema 3 store stops with the refusal text above. The earlier release stays installed.
 Each `FAILED: <code>` line is followed by `What happened:`, `Why:` and `What to do:`, taken from a fixed table that prints no path, file content or exception text.
 After an upgrade the previous release is erased, and there is no way back to it (ADR 0001).
 
@@ -924,7 +928,7 @@ Learning can continue when its checks pass.
 - `tombstones.jsonl` has erase records.
 - `learning.json` holds the four learning settings (see Learning settings).
 - `muninn.sqlite.unreadable-*` and `muninn.sqlite.recovery-*` are kept unreadable and rebuild copies.
-- `muninn.sqlite.pre-upgrade-<sha>` is the private copy made before an upgrade that changes the store format (mode 0600).
+- `muninn.sqlite.pre-upgrade-<sha>` is a private copy (mode 0600) that an older release made before an upgrade. No release makes new ones.
   The copies can hold erased text that `erase` cannot scrub; `erase` lists them in `aside_files`, and `doctor` warns while they exist.
   Muninn removes none of them. Remove one yourself after you have checked that you no longer need it.
 - `muninn.sqlite-journal` is SQLite's rollback journal. A remaining journal fails `unowned_journal`.

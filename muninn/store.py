@@ -19,7 +19,7 @@ from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-from muninn import file_sync, platform_io, store_migrate
+from muninn import file_sync, platform_io
 from muninn.platform_lock import try_lock
 from muninn.store_schema import SCHEMA_SQL, SCHEMA_VERSION, execute_script
 
@@ -54,13 +54,23 @@ def data_home(env: Mapping[str, str] = os.environ) -> Path:
 # A store that could not be read is kept beside the new one under this
 # prefix plus a UTC timestamp (see ``muninn rebuild``).
 UNREADABLE_PREFIX = "muninn.sqlite.unreadable-"
-# The installer copies the store here before an upgrade that migrates its
-# schema, and keeps the copy after the upgrade succeeds. The installer
-# is not importable from the runtime, so install/snapshot.py repeats the
-# string and a test keeps the two equal.
+# Copies that older releases made before an upgrade keep this prefix. No
+# release makes them now, but doctor, erase and uninstall still handle them.
+# The installer is not importable from the runtime, so install/constants.py
+# repeats the string and a test keeps the two equal.
 PRE_UPGRADE_PREFIX = "muninn.sqlite.pre-upgrade-"
 # A rebuild keeps a durable old copy until replacement succeeds.
 RECOVERY_PREFIX = "muninn.sqlite.recovery-"
+
+
+# The refusal text of a marked schema 2 or schema 3 store. A period joins the
+# code and the step, because the call log allows no colon in a detail.
+OLD_STORE_TEXT = (
+    "cutover_required. Install release cfd04b4 first, then install this"
+    " release."
+)
+# The schema versions that the refusal text covers.
+OLD_VERSIONS = (2, 3)
 
 
 def db_path(home: Path) -> Path:
@@ -125,6 +135,19 @@ def _ensure_dir(path: Path) -> None:
         ensure_private_dir(path)
 
 
+def _old_marked(conn: sqlite3.Connection, version: int) -> bool:
+    """Tell whether a store is a schema 2 or 3 store with its own marker."""
+    if version not in OLD_VERSIONS:
+        return False
+    try:
+        rows = conn.execute(
+            "SELECT singleton, format, version FROM store_meta"
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return False
+    return [tuple(row) for row in rows] == [(1, "muninn-knowledge", version)]
+
+
 def assert_store_format(conn: sqlite3.Connection) -> None:
     """Require the distinct format marker and matching schema pragma.
 
@@ -132,10 +155,14 @@ def assert_store_format(conn: sqlite3.Connection) -> None:
         conn: Open connection checked before normal store access.
 
     Raises:
-        StoreUnavailableError: If an explicit cutover is required.
+        StoreUnavailableError: If an explicit cutover is required. A marked
+            schema 2 or 3 store gets the text with the step to take.
         sqlite3.OperationalError: If SQLite cannot read the marker.
     """
-    if conn.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version != SCHEMA_VERSION:
+        if _old_marked(conn, version):
+            raise StoreUnavailableError(OLD_STORE_TEXT)
         raise StoreUnavailableError("cutover_required")
     try:
         rows = conn.execute(
@@ -152,9 +179,9 @@ def assert_store_format(conn: sqlite3.Connection) -> None:
 
 
 def initialize_store(conn: sqlite3.Connection) -> None:
-    """Initialize an empty database or migrate a known older store.
+    """Initialize an empty database or check the format of a store.
 
-    Other existing stores must already have the current format.
+    An existing store must already have the current format.
 
     Args:
         conn: Autocommit writer connection with its pragmas applied.
@@ -167,18 +194,13 @@ def initialize_store(conn: sqlite3.Connection) -> None:
     try:
         empty = conn.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone()
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if store_migrate.known_v2(conn):
-            store_migrate.migrate(conn)
-        elif store_migrate.known_v3(conn):
-            store_migrate.migrate_v3(conn)
-        elif empty is not None or version != 0:
+        if empty is not None or version != 0:
             assert_store_format(conn)
             # Read-only validation need not exclude readers.
             conn.execute("ROLLBACK")
             return
-        else:
-            execute_script(conn, SCHEMA_SQL)
-            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        execute_script(conn, SCHEMA_SQL)
+        conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         assert_store_format(conn)
         conn.execute("COMMIT")
     except BaseException:
@@ -187,7 +209,7 @@ def initialize_store(conn: sqlite3.Connection) -> None:
 
 
 def connect_rw(path: Path, fullfsync: bool = True) -> sqlite3.Connection:
-    """Open the store for writing: make an empty file, migrate schema 2 or 3.
+    """Open the store for writing; an empty file gets the schema.
 
     Autocommit connection (callers issue BEGIN IMMEDIATE); rows are
     sqlite3.Row.

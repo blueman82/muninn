@@ -6,7 +6,7 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - `muninn/` is the runtime package (Python 3.13+ with the pinned validation closure). Each module has one purpose.
 
-- Related modules share a prefix. `cli*` has the parser, handlers, output, poller and `cli_rebuild`. `store*` has `store_schema`, `store_copy`, `store_fingerprint`, `store_migrate` and `store_text`.
+- Related modules share a prefix. `cli*` has the parser, handlers, output, poller and `cli_rebuild`. `store*` has `store_schema`, `store_copy`, `store_fingerprint` and `store_text`.
 
 - `ingest*` has plan, parse, lines, model and backfill. `classify` works with `claude_events`, `codex_events`, `event_model` and `tool_errors`. `scrub` has `scrub_store`, `scrub_rows` and `scrub_spans`. `tool_output_switch` holds the tool output switch.
 
@@ -26,7 +26,7 @@ These are instructions for coding agents that work in this repository. Also use 
 
 - `install/` also holds `trust.py`, `rollback.py`, `record.py`, `probe.py`, `context.py`, `errors.py` and `constants.py`.
 
-- `snapshot.py` in `install/` keeps the store archives of an upgrade. `pre_upgrade.py` copies a schema-2 store before the migration.
+- `snapshot.py` in `install/` keeps the store archives of an upgrade.
 
 - `install/` also holds `uninstall.py`, `configedit.py`, and `tomledit.py`. The directory has the full module list.
 
@@ -143,7 +143,7 @@ These are in `docs/adr/`:
 
 - Codex ChatGPT-handoff sessions are primary (0010).
 
-- The schema migration goes in one direction. An upgrade first makes a snapshot of the store (0011).
+- The schema migration goes in one direction. An upgrade first makes a snapshot of the store (0011). ADR 0032 records that no migration exists now.
 
 - Content tombstones are plain SHA-256 tags of role and text. Muninn has no secret key (0029).
 

@@ -13,7 +13,6 @@ from muninn import (
     knowledge_read,
     review_state,
     store,
-    store_migrate,
     store_text,
 )
 from muninn.knowledge_models import Scope
@@ -64,11 +63,10 @@ GOVERNED_TABLES = (
 )
 # The marked current format keeps an exact DDL identity.
 _SHAPES = {
-    # A fresh store, and stores migrated from an older layout.
+    # A fresh store, and stores that an earlier release moved to schema 4.
     4: frozenset(
         {"d61cabea7dbfe5561140b0bf7d37a897ec79ea6f2cc94b0dba17996e7e5b5a07"}
     ),
-    2: store_migrate.V2_SHAPES,
     1: frozenset(
         {
             "535cd228a984e4d5cd6f98787a33c657359bf780753c73ec33885a2ed62ddc3c",
@@ -93,6 +91,26 @@ _LEGACY_VIRTUAL = {"event_fts", "knowledge_fts"}
 _LEGACY_VERSION = 3
 # The copy plan names a legacy source with this number.
 _LEGACY = 0
+
+
+def fingerprint(conn: sqlite3.Connection) -> str:
+    """Hash the schema text of a store.
+
+    Args:
+        conn: Any connection to the store.
+
+    Returns:
+        The hex SHA-256 of the ordered schema rows.
+    """
+    rows = [
+        tuple(row)
+        for row in conn.execute(
+            "SELECT type,name,tbl_name,sql FROM sqlite_schema "
+            "WHERE sql IS NOT NULL ORDER BY type,name"
+        )
+    ]
+    encoded = json.dumps(rows, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def _legacy(conn: sqlite3.Connection) -> bool:
@@ -129,9 +147,7 @@ def _shape(conn: sqlite3.Connection) -> int:
         ):
             raise ValueError("cutover_source_mismatch")
         return version
-    if store_migrate.fingerprint(conn) not in _SHAPES.get(
-        version, frozenset()
-    ):
+    if fingerprint(conn) not in _SHAPES.get(version, frozenset()):
         raise ValueError("cutover_source_mismatch")
     if version == 1:
         marker = conn.execute("SELECT * FROM store_meta").fetchall()
@@ -347,8 +363,8 @@ def validate_source(conn: sqlite3.Connection) -> int:
         conn: Caller-owned readable connection to a supported source.
 
     Returns:
-        One for marked-v1, two for marked-v2, or three for legacy or the
-        current format.
+        One for a marked schema 1 source, three for an unmarked legacy
+        source, or four for the current format.
 
     Raises:
         ValueError: If source shape, foreign keys or integrity are invalid.

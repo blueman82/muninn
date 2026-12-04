@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from muninn.review_state import STATE_SQL
 
-# The format marker. A migration replaces it with this exact text.
+# The format marker. Its CHECK names the schema version.
 STORE_META_SQL = r"""
 CREATE TABLE store_meta (
   singleton INTEGER PRIMARY KEY NOT NULL CHECK(singleton=1),

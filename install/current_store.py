@@ -7,7 +7,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-from install import pre_upgrade, record, snapshot_io
+from install import record, snapshot_io
 from install.context import Ctx, StepFailedError
 from install.record import Record
 from muninn import (
@@ -46,10 +46,6 @@ def prepare_current(ctx: Ctx, rec: Record) -> Path:
         snapshot_io.validated(path) as revalidate,
     ):
         try:
-            if pre_upgrade.keep_copy(ctx, rec, path):
-                # The first writer open migrates the copied store.
-                with closing(store.connect_rw(path)):
-                    revalidate()
             with closing(store.connect_ro(path)) as conn:
                 revalidate()
                 store.assert_store_format(conn)

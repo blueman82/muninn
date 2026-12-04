@@ -23,10 +23,12 @@ def explain(detail: str) -> list[str]:
 
     Args:
         detail: The text after ``FAILED: ``. Only the part before the
-            first colon selects the explanation.
+            first colon or period selects the explanation.
 
     Returns:
         The explanation lines, without the ``FAILED:`` line.
     """
     key = detail.split(":", 1)[0].strip()
+    # The old store text joins its code and its step with a period.
+    key = key.split(". ", 1)[0]
     return list(TABLE.get(key, DEFAULT))

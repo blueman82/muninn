@@ -57,5 +57,5 @@ def start_again(ctx: Ctx) -> None:
 
 
 def snapshot_store(ctx: Ctx, rec: Record) -> None:
-    """Prepare the governed store without numeric-version migration guesses."""
+    """Prepare the governed store. A schema 2 or 3 store stops the upgrade."""
     prepare_store(ctx, rec)
