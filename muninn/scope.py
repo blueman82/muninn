@@ -218,6 +218,13 @@ def _resolve(
     key, kind, method = resolve_key(
         cwd, commit_hint, repos=repos, commit_facts=commit_facts
     )
+    # An import under a new home folder maps the new key to the old scope.
+    alias = conn.execute(
+        "SELECT scope_id FROM scope_path WHERE cwd = ? AND method = 'alias'",
+        (key,),
+    ).fetchone()
+    if alias is not None:
+        return alias[0], key, kind, "alias"
     if method == "cwd" and Path(key).is_absolute() and not Path(key).is_dir():
         sid = _prefix_scope(conn, key)  # the cwd is gone
         if sid is not None:

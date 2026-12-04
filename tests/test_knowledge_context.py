@@ -163,7 +163,7 @@ class KnowledgeContextTests(KnowledgeContextCase):
                     (original, self.evidence[0].id),
                 )
         self.conn.execute("UPDATE source SET status='missing'")
-        self.assertEqual(self.context_view().notes, [])
+        self.assertEqual(len(self.context_view().notes), 1)
         self.conn.execute("UPDATE source SET status='active'")
         evidence = self.evidence[0]
         self.conn.execute(

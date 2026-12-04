@@ -163,7 +163,7 @@ def _evidence(
         raise ValueError("knowledge_ineligible")
     source = conn.execute(
         "SELECT * FROM source WHERE provider=? AND thread_id=? "
-        "AND status='active' AND thread_class='primary' AND session_root=? "
+        "AND thread_class='primary' AND session_root=? "
         "AND replay_mode!='unverified'",
         (row["provider"], row["thread_id"], row["session_root"]),
     ).fetchone()
@@ -186,7 +186,11 @@ def _evidence(
         "AND part=?",
         (source["id"], row["line"], row["part"]),
     ).fetchone()
-    if indexed is not None and indexed[0] != row["line_sha256"]:
+    # A missing transcript cannot be re-read, so the stored line must prove
+    # the evidence instead.
+    if (indexed is None and source["status"] != "active") or (
+        indexed is not None and indexed[0] != row["line_sha256"]
+    ):
         raise ValueError("knowledge_ineligible")
     return row
 
