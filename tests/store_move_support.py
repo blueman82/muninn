@@ -34,6 +34,7 @@ LATER_WORD = "otterplank"
 SCRUB_WORD = "tokenwillow"
 REF = f"codex:{KEEP}:3.1"
 ROOTS = ("codex-sessions", "codex-archived", "claude-projects")
+GIT_NAME = "Ada Example"
 
 
 def sha(path: Path) -> str:
@@ -95,6 +96,11 @@ class MoveCase(CliCase):
         self.repo = self.tmp / "homeA" / "proj"
         (self.repo / ".git").mkdir(parents=True)
         self.env["HOME"] = str(self.tmp / "homeA")
+        # A fixed git name keeps the default export label the same on
+        # each computer.
+        gitconfig = self.tmp / "gitconfig"
+        gitconfig.write_text(f"[user]\n\tname = {GIT_NAME}\n")
+        self.env["GIT_CONFIG_GLOBAL"] = str(gitconfig)
         self.bundle = self.tmp / "bundle"
         self.write(rollout(KEEP), self.keep_records())
         self.write(rollout(GONE), self.gone_records())

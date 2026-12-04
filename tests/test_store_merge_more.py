@@ -11,7 +11,7 @@ from unittest import mock
 from muninn import cli
 from tests.cli_support import fake_run
 from tests.store_merge_support import MINE, MINE_WORD, MergeCase
-from tests.store_move_support import KEEP, WORD, rows
+from tests.store_move_support import GIT_NAME, KEEP, WORD, rows
 
 STORE_CHECKS = (
     "data_dir_mode",
@@ -75,7 +75,7 @@ class MergeMoreTests(MergeCase):
         listed = self.ok("origins")["origins"]
         labels = {item["origin"]: item["label"] for item in listed}
         self.assertEqual(set(labels), {"local", owner, colleague})
-        self.assertEqual(labels[owner], "homeA")
+        self.assertEqual(labels[owner], GIT_NAME)
         self.assertEqual(self.origins_of(WORD), {owner})
         self.assertEqual(self.origins_of(MINE_WORD), {colleague})
 
