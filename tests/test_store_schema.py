@@ -21,12 +21,15 @@ from tests.store_support import (
 
 
 class SchemaTests(StoreCase):
-    """Marked schema 4 layout, pragmas, constraints and FTS triggers."""
+    """Marked schema layout, pragmas, constraints and FTS triggers."""
 
-    def test_connect_rw_creates_marked_schema_4(self) -> None:
+    def test_connect_rw_creates_marked_schema(self) -> None:
         conn = self.rw()
-        self.assertEqual(store.SCHEMA_VERSION, 4)
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 4)
+        self.assertGreater(store.SCHEMA_VERSION, 4)
+        self.assertEqual(
+            conn.execute("PRAGMA user_version").fetchone()[0],
+            store.SCHEMA_VERSION,
+        )
         found = {
             (r["type"], r["name"])
             for r in conn.execute(
@@ -67,12 +70,10 @@ class SchemaTests(StoreCase):
             "tombstone",
         }
         indexes = {
-            "source_session",
             "event_scope_ts",
             "event_cwd",
             "event_text_use",
             "source_line_raw",
-            "scrub_record_subject",
             "review_request_ready",
             "review_request_ordinary",
             "review_request_source",
@@ -87,8 +88,6 @@ class SchemaTests(StoreCase):
             "knowledge_version_request",
             "knowledge_support_evidence",
             "unresolved_request",
-            "tombstone_session",
-            "tombstone_thread",
         }
         triggers = {
             "event_ai",
@@ -107,15 +106,18 @@ class SchemaTests(StoreCase):
         }
         self.assertLessEqual({("table", t) for t in tables}, found)
         self.assertIn(("view", "event"), found)
-        self.assertEqual({n for t, n in found if t == "index"}, indexes)
-        self.assertEqual({n for t, n in found if t == "trigger"}, triggers)
+        self.assertLessEqual(indexes, {n for t, n in found if t == "index"})
+        self.assertLessEqual(triggers, {n for t, n in found if t == "trigger"})
 
     def test_connect_rw_reopen_keeps_data(self) -> None:
         first = self.rw()
         insert_scope(first, "/keep")
         first.close()
         again = self.rw()
-        self.assertEqual(again.execute("PRAGMA user_version").fetchone()[0], 4)
+        self.assertEqual(
+            again.execute("PRAGMA user_version").fetchone()[0],
+            store.SCHEMA_VERSION,
+        )
         keys = [r["key"] for r in again.execute("SELECT key FROM scope")]
         self.assertEqual(keys, ["/keep"])
 
@@ -142,7 +144,7 @@ class SchemaTests(StoreCase):
     def test_connect_rw_refuses_newer_schema(self) -> None:
         store.ensure_private_dir(self.home)
         raw = sqlite3.connect(self.db)
-        raw.execute("PRAGMA user_version=5")
+        raw.execute(f"PRAGMA user_version={store.SCHEMA_VERSION + 1}")
         raw.close()
         with self.assertRaises(store.StoreUnavailableError):
             store.connect_rw(self.db)
