@@ -14,6 +14,7 @@ import time
 import zlib
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 
 from muninn import classify, ingest_saved, scrub_spans, store_text
 
@@ -64,7 +65,9 @@ def events(
             continue
         new = replace_forms(text, forms)
         for row in rows:
-            event = dict(zip(store_text.EVENT_COLUMNS, row[1:], strict=True))
+            event: dict[str, object] = dict(
+                zip(store_text.EVENT_COLUMNS, row[1:], strict=True)
+            )
             conn.execute("DELETE FROM event WHERE id = ?", (row[0],))
             store_text.add_event(conn, event, new, row[0])
     return len(found), count, sources
@@ -252,10 +255,10 @@ def _previews(value: object) -> Iterator[str]:
         if value.lstrip().startswith(ingest_saved.PREVIEW):
             yield value
     elif isinstance(value, list):
-        for part in value:
+        for part in cast(list[object], value):
             yield from _previews(part)
     elif isinstance(value, dict):
-        for part in value.values():
+        for part in cast(dict[str, object], value).values():
             yield from _previews(part)
 
 
@@ -299,11 +302,29 @@ def saved_files(
 
 def _call_id(record: object) -> str | None:
     """Return the id of the call that a tool result answers."""
-    if isinstance(record, dict):
-        for part in record.get("message", {}).get("content", []):
-            if isinstance(part, dict) and part.get("type") == "tool_result":
-                return part.get("tool_use_id")
+    for part in _blocks(record):
+        if part.get("type") == "tool_result":
+            return str(part.get("tool_use_id"))
     return None
+
+
+def _blocks(record: object) -> list[dict[str, object]]:
+    """Return the content blocks of a Claude transcript record."""
+    if not isinstance(record, dict):
+        return []
+    message = cast(dict[str, object], record).get("message")
+    content = (
+        cast(dict[str, object], message).get("content")
+        if isinstance(message, dict)
+        else None
+    )
+    if not isinstance(content, list):
+        return []
+    return [
+        cast(dict[str, object], block)
+        for block in cast(list[object], content)
+        if isinstance(block, dict)
+    ]
 
 
 def files(
