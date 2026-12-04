@@ -13,13 +13,14 @@ from dataclasses import dataclass, field
 from muninn.erase_collect import collect_event, collect_match, collect_session
 from muninn.erase_select import (
     Keep,
+    SelectError,
     kept_sessions,
     resolve_origin,
     sessions_of,
     tail_origin,
 )
 from muninn.erase_target import Target
-from muninn.origin import join, of_id
+from muninn.origin import LOCAL, join, of_id
 
 __all__ = ["BundleRequest", "Plan", "make_plan"]
 
@@ -179,6 +180,8 @@ def make_plan(conn: sqlite3.Connection, request: BundleRequest) -> Plan:
         if request.origin is None
         else resolve_origin(conn, request.origin)
     )
+    if origin == LOCAL:
+        raise SelectError("origin_local")
     target = Target()
     if request.keep:
         plan = Plan("keep", origin=origin)

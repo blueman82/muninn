@@ -11,7 +11,7 @@ allow_implicit_invocation: false
 DIR must not exist or must be an empty folder. Otherwise the answer is `export_target_exists`.
 
 - The bundle holds `manifest.json`, `muninn.sqlite`, `tombstones.jsonl` and the setting files that exist. It holds no logs.
-- `--label TEXT` names the store in the manifest. The default is the global git name, then the full name of the user account, then the name of the home folder. A person who merges the bundle sees this label.
+- `--label TEXT` names the store in the manifest. The default is the global git name. If that is empty, it is the full name of the user account, then the home folder name. A person who merges the bundle sees this label.
 - The answer has `to`, `files`, `counts` and `raw_backfill`.
 - Export takes the writer lock. Exit code 3 means it is held. Wait and retry.
 - Exit code 4 means there is no usable store.

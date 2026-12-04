@@ -640,7 +640,7 @@ A ref, a session or a knowledge id of imported data ends with `@ORIGIN`. A ref w
 `search --origin ID` and `know list --origin ID` give only the data of that origin. The plain text of `search` names the label of each imported hit.
 `muninn origins` lists the origins.
 SessionStart and `know context` show the imported knowledge of a matching project, with no new command and no setting. UserPromptSubmit adds no memory text.
-The imported part comes after all lines of the local block, before the closing frame line. It has one frame line that says that these items are guidance of a different person, not of the local user.
+The imported part comes after all lines of the local block, before the closing frame line. One frame line says that these items are guidance of a different person. It is not guidance of the local user.
 Each imported item shows its full id with the `@ORIGIN` end and the text `from LABEL`. The label passes through the same cleaning as other stored text, so it stays on one line.
 Imported knowledge matches when an event of its evidence has the scope of the current project. It passes the same eligibility checks as local knowledge, with the stored scope of the item.
 The imported part uses only the bytes left under the block limit. An item that does not fit is left out whole. With no matching item, the block is the same as before.

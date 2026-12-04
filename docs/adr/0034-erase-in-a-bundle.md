@@ -39,7 +39,7 @@ A colleague could not remove the data of one imported person by name. Imported k
 - The erase in a bundle writes no tombstone. A tombstone is a list of removed content, so the receiver would learn what the sender removed. The sender gives a smaller bundle and nothing else.
 - ADR 0033 D7 changes. The default label is the git name, then the account name, then the home folder name. `--label TEXT` still overrides it.
 - ADR 0033 D9 changes. SessionStart and `know context` show imported knowledge of a matching project. It has its own part after the local part. Each item names its person. The frame text says that these items are guidance of a different person, not of the local user. A colleague who does not want it runs `muninn erase --origin LABEL`.
-- ADR 0033 D23 changes. A bundle after an erase holds no tombstones of removed sessions. A bundle with no erase still holds the tombstone hashes of its owner.
+- ADR 0033 D23 changes. A bundle after an erase holds no tombstones of removed sessions. A bundle with no erase still holds the tombstone hashes of the exporting store.
 - The live store stays as it is during an erase in a bundle. The erase takes no writer lock and never opens the live store.
 - A bundle that fails its SHA-256 check gives `bundle_invalid`, and no file changes.
 - The erase writes the store, the journal and the manifest in this order. An error before the first replace leaves each bundle file as it was.
