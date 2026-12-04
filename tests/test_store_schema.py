@@ -25,7 +25,7 @@ class SchemaTests(StoreCase):
 
     def test_connect_rw_creates_marked_schema(self) -> None:
         conn = self.rw()
-        self.assertGreater(store.SCHEMA_VERSION, 4)
+        self.assertEqual(store.SCHEMA_VERSION, 5)
         self.assertEqual(
             conn.execute("PRAGMA user_version").fetchone()[0],
             store.SCHEMA_VERSION,
@@ -68,12 +68,17 @@ class SchemaTests(StoreCase):
             "memory_decision",
             "memory_candidate_support",
             "tombstone",
+            "origin",
         }
         indexes = {
             "event_scope_ts",
             "event_cwd",
             "event_text_use",
             "source_line_raw",
+            "source_session",
+            "tombstone_session",
+            "tombstone_thread",
+            "scrub_record_subject",
             "review_request_ready",
             "review_request_ordinary",
             "review_request_source",
@@ -106,8 +111,8 @@ class SchemaTests(StoreCase):
         }
         self.assertLessEqual({("table", t) for t in tables}, found)
         self.assertIn(("view", "event"), found)
-        self.assertLessEqual(indexes, {n for t, n in found if t == "index"})
-        self.assertLessEqual(triggers, {n for t, n in found if t == "trigger"})
+        self.assertEqual(indexes, {n for t, n in found if t == "index"})
+        self.assertEqual(triggers, {n for t, n in found if t == "trigger"})
 
     def test_connect_rw_reopen_keeps_data(self) -> None:
         first = self.rw()
