@@ -225,6 +225,7 @@ class MergeSchemaTests(MergeCase):
                     after = conn.execute(
                         f"PRAGMA table_info({name})"
                     ).fetchall()
+                    after = [tuple(row) for row in after]
                     self.assertEqual(after[: len(columns)], columns)
 
     def test_the_upgrade_marks_the_new_version(self) -> None:
