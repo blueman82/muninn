@@ -117,7 +117,7 @@ A historical `review` can select its recorded revision with `--revision N`.
 | `tool_call` | A tool invocation. Default queries exclude it, and it cannot be a cited source. |
 | `harness` | Provider-injected text. |
 | `delegation` | A parent message to a subagent thread. |
-| `tool_output` | The full output of a tool call. Its tag is the tool name. `muninn search` lists it in `tool_output_hits`. A primary `tool_output` can be a cited source. |
+| `tool_output` | The full output of a tool call. Its tag is the tool name. `muninn search` lists it in `tool_output_hits`, and `--kind tool_output` finds it. Both include subagent threads with no flag. A primary or subagent `tool_output` can be a cited source. |
 | `reasoning` | The reasoning text of the assistant. |
 
 Muninn indexes queued input only with `origin` equal to `human`.
