@@ -10,7 +10,12 @@ from typing import Any
 
 from muninn.cli_hook_contract import PROVIDERS
 from muninn.query.answers import BadArgumentError
-from muninn.query.constants import ALL_KINDS, DEFAULT_KINDS, HELD_BACK_FLAGS
+from muninn.query.constants import (
+    ALL_KINDS,
+    DEFAULT_KINDS,
+    HELD_BACK_FLAGS,
+    TOOL_OUTPUT,
+)
 from muninn.query.guard import guarded
 
 # SQL fragments and the parameters that belong to them, in matching order.
@@ -193,7 +198,12 @@ def eligible(
     if subagents:
         clauses = ["s.thread_class IN ('primary', 'subagent')"]
     else:
-        clauses = ["s.thread_class = 'primary'", f"NOT {AGENT_REPORT}"]
+        # Subagent threads add only their tool output.
+        # The kind clause below drops it unless the caller asked for it.
+        clauses = [
+            f"((s.thread_class = 'primary' AND NOT {AGENT_REPORT})"
+            f" OR (s.thread_class = 'subagent' AND e.kind = '{TOOL_OUTPUT}'))"
+        ]
     kind_clauses, params = _kind_clause(kinds, subagents)
     # These flags hold an event back from answers: flagged content, and a
     # replay of the history of a parent thread.
