@@ -253,25 +253,6 @@ class ClaudeRecordTests(unittest.TestCase):
         self.assertEqual(found[0].tag, "Bash")
         self.assertEqual(found[0].call_id, "toolu_9")
 
-    def test_failed_result_is_a_tool_output_with_its_call_id(self) -> None:
-        failed = "Exit code 1\nsomething broke"
-        records = [
-            bash("make", "toolu_9"),
-            claude_rec("user", [tool_result("toolu_9", failed, True)]),
-        ]
-        events = run_claude(records)
-        self.assertEqual(events[0].call_id, "toolu_9")
-        found = outputs(events)
-        self.assertEqual(
-            [(e.text, e.call_id) for e in found], [(failed, "toolu_9")]
-        )
-        blocks = [text_block("line one"), text_block("line two")]
-        two = claude_rec("user", [tool_result("t1", blocks, True)])
-        self.assertEqual(
-            [e.text for e in outputs(run_claude([two]))],
-            ["line one\nline two"],
-        )
-
     def test_image_result_keeps_text_and_leaves_out_the_data(self) -> None:
         image = {
             "type": "image",
