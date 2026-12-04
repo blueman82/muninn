@@ -5,7 +5,7 @@ from __future__ import annotations
 from unittest import mock
 
 from muninn import decision_candidates, store
-from muninn.decision_models import CandidateInput
+from muninn.decision_models import CandidateInput, QuestionDisposition
 from tests.decision_support import DecisionCase
 
 
@@ -101,6 +101,55 @@ class StagingSafetyTests(DecisionCase):
             mock.patch.object(store, "connect_rw", side_effect=AssertionError),
         ):
             self.assertEqual(self.stage().state, "waiting_verification")
+
+    def test_disposition_binds_historical_question(
+        self,
+    ) -> None:
+        question = {
+            "claim": "Unknown",
+            "question": "Which condition applies?",
+            "affected": [],
+            "evidence_refs": [],
+        }
+        ident = self.save(self.result([], [question])).unresolved_ids[0]
+        value = CandidateInput(
+            request_id=self.context.request_id,
+            result=self.result([self.note()]),
+            disposition=QuestionDisposition(
+                unresolved_id=ident,
+                answer="Use token=synthetic-secret",
+                affected=(),
+                complete=False,
+            ),
+        )
+        view = self.transaction(
+            lambda: decision_candidates.stage_candidate(
+                self.conn, self.home, value, 14.0
+            )
+        )
+        assert (
+            view.candidate is not None
+            and view.candidate.disposition is not None
+        )
+        self.assertEqual(
+            view.candidate.disposition.answer, "Use token=synthetic-secret"
+        )
+        self.assertEqual(
+            self.row("SELECT origin_unresolved_id FROM memory_candidate")[0],
+            ident,
+        )
+        self.assertEqual(self.row("SELECT state FROM unresolved")[0], "open")
+        empty = CandidateInput(
+            request_id=self.context.request_id,
+            result=self.result([], [question]),
+            disposition=None,
+        )
+        with self.assertRaisesRegex(ValueError, "^rejected_validation$"):
+            self.transaction(
+                lambda: decision_candidates.stage_candidate(
+                    self.conn, self.home, empty, 14.0
+                )
+            )
 
     def test_corrupt_retained_payload_never_renders_complete_display(
         self,
