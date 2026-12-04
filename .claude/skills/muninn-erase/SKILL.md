@@ -22,6 +22,8 @@ Erasure is permanent.
 It secure-deletes rows and full-text entries.
 It writes tombstones with IDs and hashes only to prevent reimport from sources and fork copies.
 `--match` searches `event` text, governed knowledge, `reason` values, expiry conditions, claims, `evidence`, and unresolved content.
+It also searches the archived raw lines, also for the text in escaped JSON form. Erase removes a line that matches only there as a whole line.
+When archived raw lines still hold erased text, `residue` also lists `raw_line:N` with their count.
 
 Erasure follows prior revisions and `support`/read links.
 It removes affected `guides` from current use and fences `review` `requests`.
@@ -63,7 +65,7 @@ Do not claim that all possible provenance strings are content-free.
 14. Run `muninn doctor --pretty` after erasure.
 
 Erasure takes the writer lock.
-A poller pass in progress makes it exit 3 (busy).
+If a poller pass runs at that time, it exits 3 (busy).
 Dry runs can make an empty database when no database is on disk.
 Live erasure of a missing database refuses with exit 4 and `store_unavailable`, without making one.
 
@@ -72,8 +74,8 @@ These bounded checks do not prove that all forensic signs are gone.
 They do not erase provider or remote copies.
 Tombstones are written before any content is scrubbed.
 They replay first on the next start.
-Keep the journal `tombstones.jsonl` and `tombstone.key`.
+Keep the journal `tombstones.jsonl`.
 
 Exits stay 3 for busy.
-They stay 4 for hot journals, tombstone keys, and unavailable databases.
+They stay 4 for hot journals and unavailable databases.
 They stay 2 for bad arguments.
