@@ -214,12 +214,13 @@ class MergeKnowledgeTests(CliLearningCase):
             "INSERT INTO scope(key, label, kind)"
             " VALUES ('/elsewhere', 'elsewhere', 'dir')"
         ).lastrowid
-        self.conn.execute(
-            "UPDATE event_row SET scope_id = ? WHERE source_id IN"
-            " (SELECT id FROM source WHERE origin = ?)",
-            (scope, self.origin),
-        )
+        moved = self.conn.execute(
+            "UPDATE scope_path SET scope_id = ? WHERE scope_id ="
+            " (SELECT id FROM scope WHERE key = ?)",
+            (scope, self.scope.project_id),
+        ).rowcount
         self.conn.commit()
+        self.assertGreater(moved, 0)
         self.assertNotIn(FROM, self.start_context())
         self.assertEqual(self.know_context()["imported_notes"], [])
 
