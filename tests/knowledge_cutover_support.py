@@ -8,11 +8,107 @@ import sqlite3
 from collections.abc import Iterable
 
 from tests.store_support import add_event
-from tests.store_v2_support import (
-    V2_SCOPE_SQL,
-    V2_SOURCES_SQL,
-    V2_TOMBSTONE_SQL,
-)
+
+# The legacy transcript DDL. Only these fixtures build a legacy store.
+
+LEGACY_SCOPE_SQL = r"""
+CREATE TABLE scope (id INTEGER PRIMARY KEY,
+  key TEXT NOT NULL UNIQUE,  -- main-worktree realpath | bare cwd | 'global'
+                             -- | 'loop:<id>' (kind 'dir')
+  label TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('git','dir','global')));
+"""
+
+LEGACY_SOURCES_SQL = r"""
+CREATE TABLE scope_path (cwd TEXT PRIMARY KEY,
+  scope_id INTEGER NOT NULL REFERENCES scope(id),
+  method TEXT NOT NULL
+    CHECK (method IN ('git','worktree','prefix','cwd','alias')));
+CREATE TABLE source (id INTEGER PRIMARY KEY,
+  provider TEXT NOT NULL CHECK (provider IN ('codex','claude','cursor')),
+  thread_id TEXT NOT NULL,     -- codex line-1 payload.id | claude sessionId
+  session_root TEXT NOT NULL,  -- codex payload.session_id | claude sessionId
+  parent_thread_id TEXT, forked_from_id TEXT,
+  thread_class TEXT NOT NULL
+    CHECK (thread_class IN ('primary','subagent','reviewer','other')),
+  class_reason TEXT NOT NULL,  -- 'thread_source=user' | 'path:subagents' | ...
+  replay_mode TEXT NOT NULL CHECK (replay_mode IN
+    ('none','ordinal','history_base','content_prefix','unverified')),
+  replay_before INTEGER,       -- codex subagent_history_start_ordinal
+  root TEXT NOT NULL
+    CHECK (root IN ('codex-sessions','codex-archived','claude-projects',
+                    'cursor-imports')),
+  path TEXT NOT NULL,          -- relative to root; mutable (archive moves)
+  first_line_sha256 TEXT NOT NULL, ino INTEGER NOT NULL,
+  size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL,
+  cursor_bytes INTEGER NOT NULL DEFAULT 0,
+  cursor_line INTEGER NOT NULL DEFAULT 0,  -- after last \n-terminated line
+  anchor_offset INTEGER, anchor_sha256 TEXT,  -- last committed line
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','missing')),
+  skipped_lines INTEGER NOT NULL DEFAULT 0,
+  classifier_version INTEGER NOT NULL,
+  first_seen REAL NOT NULL, last_seen REAL NOT NULL,
+  parse_state TEXT,  -- ingest resume state (JSON ids and paths, no text)
+  UNIQUE (provider, thread_id), UNIQUE (root, path));
+CREATE INDEX source_session ON source(provider, session_root);
+CREATE TABLE usage (  -- muninn invocations seen at ingest; counts only
+  source_id INTEGER PRIMARY KEY REFERENCES source(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL CHECK (provider IN ('codex','claude','cursor')),
+  session_root TEXT NOT NULL,
+  calls INTEGER NOT NULL DEFAULT 0,
+  errors INTEGER NOT NULL DEFAULT 0,  -- codex outputs with a failed exit
+  last_ts TEXT);
+CREATE TABLE source_issue (
+  source_id INTEGER NOT NULL REFERENCES source(id) ON DELETE CASCADE,
+  line INTEGER NOT NULL, at REAL NOT NULL,  -- codes only, never text
+  code TEXT NOT NULL
+    CHECK (code IN ('line_too_large','invalid_json','too_deep','not_object')),
+  PRIMARY KEY (source_id, line));
+CREATE TABLE event (id INTEGER PRIMARY KEY,
+  source_id INTEGER NOT NULL REFERENCES source(id),
+  line INTEGER NOT NULL, part INTEGER NOT NULL,  -- 1-based JSONL line; 1-based
+                                                 -- event index within the line
+  byte_offset INTEGER NOT NULL,      -- start of the line in the file
+  line_sha256 TEXT NOT NULL,         -- sha256(line w/o \r\n): record_hash
+  seq INTEGER NOT NULL,              -- codex record 'ordinal' (else line)
+  ts TEXT,                           -- provider UTC timestamp
+  role TEXT NOT NULL CHECK (role IN ('user','assistant')),
+  kind TEXT NOT NULL CHECK (kind IN
+    ('prompt','reply','tool_call','harness','delegation','tool_error')),
+  tag TEXT,                          -- harness tag or tool name
+  scope_id INTEGER NOT NULL REFERENCES scope(id),
+  cwd TEXT,                          -- exact cwd string in effect
+  parent_event_id INTEGER,           -- tool_error -> its tool_call; no FK
+  flags INTEGER NOT NULL DEFAULT 0,  -- 1 injected-block marker, 2 redacted,
+                                     -- 4 truncated (>64 KiB)
+  text TEXT NOT NULL, UNIQUE (source_id, line, part));
+CREATE INDEX event_scope_ts ON event(scope_id, ts);
+CREATE INDEX event_cwd ON event(cwd);
+CREATE VIRTUAL TABLE event_fts USING fts5(text,
+  content='event', content_rowid='id',
+  tokenize='unicode61 remove_diacritics 2');
+INSERT INTO event_fts(event_fts, rank) VALUES ('secure-delete', 1);
+CREATE TRIGGER event_ai AFTER INSERT ON event BEGIN
+  INSERT INTO event_fts(rowid, text) VALUES (new.id, new.text); END;
+CREATE TRIGGER event_ad AFTER DELETE ON event BEGIN
+  INSERT INTO event_fts(event_fts, rowid, text)
+    VALUES ('delete', old.id, old.text); END;
+CREATE TRIGGER event_immutable BEFORE UPDATE ON event BEGIN
+  SELECT RAISE(ABORT, 'event is immutable'); END;
+"""
+
+LEGACY_TOMBSTONE_SQL = r"""
+CREATE TABLE tombstone (id INTEGER PRIMARY KEY,
+  created_at REAL NOT NULL, provider TEXT NOT NULL,
+  level TEXT NOT NULL CHECK (level IN ('session','thread','line')),
+  session_root TEXT, thread_id TEXT, line INTEGER, line_sha256 TEXT,
+  CHECK ((level = 'session' AND session_root IS NOT NULL)
+      OR (level = 'thread' AND thread_id IS NOT NULL)
+      OR (level = 'line' AND thread_id IS NOT NULL AND line IS NOT NULL
+          AND line_sha256 IS NOT NULL)));
+CREATE INDEX tombstone_session ON tombstone(provider, session_root);
+CREATE INDEX tombstone_thread ON tombstone(provider, thread_id);
+"""
 
 # The legacy knowledge DDL. Only these fixtures build a legacy store.
 KNOWLEDGE_TABLE = r"""CREATE TABLE {name} (
@@ -103,8 +199,8 @@ def digest(conn: sqlite3.Connection, tables: Iterable[str]) -> dict[str, str]:
 def legacy_schema() -> str:
     """Freeze the inventoried legacy composition without its old writer."""
     return (
-        V2_SCOPE_SQL
-        + V2_SOURCES_SQL
+        LEGACY_SCOPE_SQL
+        + LEGACY_SOURCES_SQL
         + KNOWLEDGE_TABLE.format(name="knowledge")
         + ";\n"
         + FTS_SQL
@@ -112,13 +208,13 @@ def legacy_schema() -> str:
         + ";\n"
         + CITATION_SQL
         + LOG_SQL
-        + V2_TOMBSTONE_SQL
+        + LEGACY_TOMBSTONE_SQL
         + "\nPRAGMA user_version=3;"
     )
 
 
-# The schema-2 event columns, which a legacy store also has.
-V2_EVENT_COLUMNS = (
+# The event columns of a legacy store.
+LEGACY_EVENT_COLUMNS = (
     "id, source_id, line, part, byte_offset, line_sha256, seq, ts, role,"
     " kind, tag, scope_id, cwd, parent_event_id, flags, text"
 )
@@ -134,7 +230,7 @@ def legacy_rows(conn: sqlite3.Connection, table: str) -> list[sqlite3.Row]:
     Returns:
         The rows.
     """
-    columns = V2_EVENT_COLUMNS if table == "event" else "*"
+    columns = LEGACY_EVENT_COLUMNS if table == "event" else "*"
     return conn.execute(f"SELECT {columns} FROM {table}").fetchall()
 
 

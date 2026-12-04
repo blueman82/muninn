@@ -1,7 +1,7 @@
-"""Archive the old lines of a source that a migration left unarchived.
+"""Archive the old lines of a source that has a backfill row.
 
-The migration reads no transcript, so the first append pass of each active
-source archives its lines up to the cursor. The plan already checked the
+The ``raw_backfill`` table names each such source. The first append pass of
+the source archives its lines up to the cursor. The plan already checked the
 first line hash and the anchor, so the file still holds those lines.
 """
 

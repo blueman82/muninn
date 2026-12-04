@@ -118,8 +118,7 @@ CREATE TABLE event_row (id INTEGER PRIMARY KEY,
   UNIQUE (source_id, line, part));
 """
 
-# The full-text index keeps the schema-2 definition, so a migrated store
-# keeps its index rows.
+# The full-text index is external-content over the event table.
 EVENT_FTS_SQL = r"""
 CREATE VIRTUAL TABLE event_fts USING fts5(text,
   content='event', content_rowid='id',

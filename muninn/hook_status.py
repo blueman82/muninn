@@ -6,6 +6,7 @@ import sqlite3
 from collections.abc import Mapping
 from typing import cast
 
+from muninn import store
 from muninn.hook_banner import Item
 from muninn.hook_frame import frame
 from muninn.knowledge_models import KnowledgeContext
@@ -84,6 +85,7 @@ def store_reason(message: str) -> str:
     """Map exact known store failures without exposing arbitrary text."""
     known = {
         "cutover_required": "cutover_required",
+        store.OLD_STORE_TEXT: "cutover_required",
         "store access control is unsafe or absent": "store_access_refused",
         "cannot read the store (SQLITE_CANTOPEN)": "store_open_failed",
         "cannot read the store (SQLITE_NOTADB)": "store_corrupt",
