@@ -43,15 +43,17 @@ Redaction missed some secrets.
 - The store holds the secrets that a transcript holds. Its file keeps mode 0600.
 - `erase` removes events. `scrub` keeps the events and changes only TEXT.
 - The `scrub` answer lists the older copies in `aside_files`. It cannot change them.
-- The store grows. The numbers below come from a copy of the owner store.
-  The copy was a schema 3 store of 4.5 GB with 300,851 events.
+- The store grows approximately 1.7 times. This is a cost of keeping everything.
+  The numbers below come from a copy of the owner store, measured on 4 December 2026.
+  The copy was a schema 3 store of 4,505,509,888 bytes with 300,851 events.
 
 ## Measured cost
 
 - Migration from schema 3 to schema 4 took 1 second.
-- The first ingest did not finish in 20 minutes on the copy.
-- In that time the store grew from 4.5 GB to 7.6 GB and kept growing.
-- Peak disk use reached 12.0 GB, with the store, one pre-upgrade copy and
-  the journal. The final peak is not known.
-- The first ingest reads each active source again. Plan for a long first run
-  and for the free disk space that the growth needs.
+- The first ingest took 1,180 seconds (19.7 minutes).
+- It read 6,209 files and 6,203 had changed. 4 files were gone during the run.
+- It added 636,861 events and removed 259,164 events.
+- The store after the first ingest was 7,803,510,784 bytes (7.8 GB).
+- Peak disk use was 7.9 GB in the store folder, with the store and the journal.
+- With the 4.5 GB pre-upgrade copy, an upgrade needs approximately 12.4 GB.
+- The first ingest reads each active source again. Plan for free disk space.
