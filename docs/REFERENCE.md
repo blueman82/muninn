@@ -39,7 +39,7 @@ Muninn runs only on macOS (ADR 0026).
 | Command | What it does | Primary fields in the answer |
 |---|---|---|
 | `muninn search QUERY` | Ranked knowledge and `events` for this repo. Worktrees use the primary repo scope. A person at a terminal gets plain text: numbered hits with date, provider, kind, ref and snippet. An error stays JSON. | `hits[]`, `tool_output_hits[]`, `knowledge[]` (current typed previews), `has_more`, `page`, `limit`, `stages`, `scope`, `other_scopes` |
-| `muninn open REF` | One `event` in full with neighbors. REF is an `event` id or `provider:thread_id:line.part` | `text`, `neighbours[]`, `provenance`, `hash_ok`, `next_offset`. With `--raw` it adds `raw`, the whole archived line, when the archive has it. |
+| `muninn open REF` | One `event` in full with neighbors. REF is an `event` id or `provider:thread_id:line.part` | `text`, `neighbours[]`, `provenance`, `hash_ok`, `next_offset`. With `--raw` it adds `raw`, the full archived line, when the archive has it. |
 | `muninn sessions` | Sessions in scope, newest first | `sessions[]` (`session`, `provider`, `events`, `threads`, `forks`, `first_ts`, `last_ts`, `kinds`, `preview`) |
 | `muninn session ROOT` | One session's `events` across its threads, in sequence. ROOT is the `session` value from `sessions`. | `events[]` includes `id`, `ref`, `kind`, `role`, `ts`, `preview`, `answer_citable`, and `tag`. The answer also has `total`, `provider`, and `next_from`. Use `next_from` as `--from` for the next page. |
 | `muninn quote-check REF QUOTE` | Checks if QUOTE appears verbatim in that `event`. | The equality-check result. |
@@ -65,8 +65,7 @@ Continue after an empty page if `has_more` is `true`.
 `--offset N` continue with `next_offset`.
 `--raw` the raw JSONL line with `line_sha256`.
 It comes from the store's archive, also when the transcript is gone.
-Without an archived line, `open` reads the transcript.
-Ingest does not archive a line with a secret.
+Without an archived line, `--raw` gives an error.
 **sessions/session flags:** `--all-projects`, `--since`, `--limit`.
 
 `session --from N` continue with `next_from`.
