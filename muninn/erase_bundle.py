@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from muninn import store
+from muninn.erase_bundle_count import count_removed
 from muninn.erase_bundle_plan import BundleRequest, Plan, make_plan
 from muninn.erase_bundle_rows import delete_rows, needle_texts
 from muninn.erase_residue import (
@@ -168,6 +169,8 @@ def run_bundle_erase(
     manifest = read_manifest(bundle)
     check_bundle(bundle)
     staged: list[Path] = []
+    counted: dict[str, int] = {}
+    texts: list[str] = []
     try:
         if not dry_run:
             staged.append(_stage(bundle))  # fails first, if no write access
@@ -177,14 +180,15 @@ def run_bundle_erase(
             closing(_open(copy)) as conn,
         ):
             plan = make_plan(conn, request)
-            texts = needle_texts(conn, plan)
-            before = _snapshot(conn)
-            conn.execute("BEGIN IMMEDIATE")
-            delete_rows(conn, plan)
-            after = _snapshot(conn)
             if dry_run:
-                conn.execute("ROLLBACK")
+                counted = count_removed(conn, plan)
+                before = after = {}
             else:
+                texts = needle_texts(conn, plan)
+                before = _snapshot(conn)
+                conn.execute("BEGIN IMMEDIATE")
+                delete_rows(conn, plan)
+                after = _snapshot(conn)
                 conn.execute("COMMIT")
                 conn.execute(
                     "INSERT INTO event_fts(event_fts) VALUES('rebuild')"
@@ -195,7 +199,16 @@ def run_bundle_erase(
                 )
                 conn.execute("VACUUM INTO ?", (str(staged[0]),))
         kept, dropped = _journal(bundle, manifest, plan)
-        out = _answer(bundle, plan, before, after)
+        if dry_run:
+            kept_count = counted.pop("kept_sessions")
+            out: dict[str, Any] = {
+                "mode": plan.mode,
+                "bundle": str(bundle),
+                "removed": counted,
+                "kept_sessions": kept_count,
+            }
+        else:
+            out = _answer(bundle, plan, before, after)
         out["removed"]["journal_lines"] = dropped
         out["dry_run"] = dry_run
         if dry_run:

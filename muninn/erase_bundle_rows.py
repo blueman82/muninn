@@ -10,12 +10,18 @@ from __future__ import annotations
 import bisect
 import sqlite3
 from collections import defaultdict
+from collections.abc import Iterable
 
-from muninn import store_text
 from muninn.erase_bundle_plan import Plan
 from muninn.origin import of_id
 
-__all__ = ["delete_rows", "needle_texts"]
+__all__ = [
+    "delete_rows",
+    "fill_plan",
+    "gone_knowledge",
+    "gone_tombstones",
+    "needle_texts",
+]
 
 _MATCH_KNOWLEDGE = (
     "SELECT DISTINCT v.knowledge_id FROM knowledge_version v"
@@ -249,25 +255,85 @@ def _delete_evidence(conn: sqlite3.Connection, removed: set[str]) -> None:
     )
 
 
-def _delete_events(conn: sqlite3.Connection, plan: Plan) -> None:
-    """Delete the sources, the lines, the events and the archived lines."""
-    for source in sorted(plan.sources):
-        store_text.clear_source(conn, source)
-        for table in ("source_issue", "usage", "raw_backfill"):
-            conn.execute(f"DELETE FROM {table} WHERE source_id = ?", (source,))
-        conn.execute("DELETE FROM source WHERE id = ?", (source,))
+def _fill_rows(
+    conn: sqlite3.Connection,
+    table: str,
+    columns: str,
+    width: int,
+    rows: Iterable[tuple[int, ...]],
+) -> None:
+    """Put the rows into a fresh temporary table."""
+    conn.execute(f"DROP TABLE IF EXISTS temp.{table}")
+    conn.execute(f"CREATE TEMP TABLE {table}({columns})")
+    marks = ",".join("?" * width)
     conn.executemany(
-        "DELETE FROM source_line WHERE source_id = ? AND line = ?",
+        f"INSERT OR IGNORE INTO temp.{table} VALUES ({marks})", rows
+    )
+
+
+def fill_plan(conn: sqlite3.Connection, plan: Plan) -> None:
+    """Put the ids of the plan into temporary tables.
+
+    Args:
+        conn: Connection to the working copy.
+        plan: The plan.
+    """
+    key = "id INTEGER PRIMARY KEY"
+    _fill_rows(conn, "gone_src", key, 1, [(i,) for i in sorted(plan.sources)])
+    _fill_rows(
+        conn,
+        "gone_line",
+        "source_id INTEGER, line INTEGER, PRIMARY KEY (source_id, line)",
+        2,
         sorted(plan.lines),
     )
-    conn.executemany(
-        "DELETE FROM event_row WHERE id = ?", [(i,) for i in plan.events]
+    _fill_rows(conn, "gone_ev", key, 1, [(i,) for i in plan.events])
+
+
+def _delete_events(conn: sqlite3.Connection, plan: Plan) -> None:
+    """Delete the sources, lines, events and archived lines in sets.
+
+    The row triggers of ``event_row`` and ``source_line`` are off for the
+    deletes. The caller rebuilds the FTS index after the commit.
+    """
+    fill_plan(conn, plan)
+    triggers = [
+        row[0]
+        for row in conn.execute(
+            "SELECT sql FROM sqlite_schema WHERE type = 'trigger'"
+            " AND name IN ('event_ad', 'source_line_ad') ORDER BY name"
+        ).fetchall()
+    ]
+    conn.execute("DROP TRIGGER IF EXISTS event_ad")
+    conn.execute("DROP TRIGGER IF EXISTS source_line_ad")
+    gone = "(SELECT id FROM temp.gone_src)"
+    conn.execute(f"DELETE FROM source_line WHERE source_id IN {gone}")
+    conn.execute(
+        "DELETE FROM source_line WHERE EXISTS (SELECT 1 FROM temp.gone_line g"
+        " WHERE g.source_id = source_line.source_id"
+        " AND g.line = source_line.line)"
     )
+    conn.execute(f"DELETE FROM event_row WHERE source_id IN {gone}")
+    conn.execute(
+        "DELETE FROM event_row WHERE id IN (SELECT id FROM temp.gone_ev)"
+    )
+    for table in ("source_issue", "usage", "raw_backfill"):
+        conn.execute(f"DELETE FROM {table} WHERE source_id IN {gone}")
+    conn.execute(f"DELETE FROM source WHERE id IN {gone}")
+    conn.execute(
+        "DELETE FROM event_text"
+        " WHERE id NOT IN (SELECT text_id FROM event_row)"
+    )
+    conn.execute(
+        "DELETE FROM raw_line WHERE id NOT IN (SELECT raw_id FROM source_line)"
+    )
+    for sql in triggers:
+        conn.execute(sql)
 
 
-def _delete_tombstones(conn: sqlite3.Connection, plan: Plan) -> None:
-    """Delete the tombstone rows of removed data, and write none."""
-    gone: list[tuple[int]] = []
+def gone_tombstones(conn: sqlite3.Connection, plan: Plan) -> list[int]:
+    """Return the ids of the tombstone rows of removed data."""
+    gone: list[int] = []
     for row in conn.execute(
         "SELECT id, provider, level, session_root, thread_id, origin"
         " FROM tombstone"
@@ -278,8 +344,22 @@ def _delete_tombstones(conn: sqlite3.Connection, plan: Plan) -> None:
             else row["thread_id"]
         )
         if plan.removed_name(row["origin"], row["provider"], ident):
-            gone.append((row["id"],))
-    conn.executemany("DELETE FROM tombstone WHERE id = ?", gone)
+            gone.append(row["id"])
+    return gone
+
+
+def gone_knowledge(conn: sqlite3.Connection, plan: Plan) -> set[str]:
+    """Return the ids of the knowledge entries that go."""
+    removed, kept = _evidence_marks(conn, plan)
+    return _gone_knowledge(conn, plan, removed, kept)
+
+
+def _delete_tombstones(conn: sqlite3.Connection, plan: Plan) -> None:
+    """Delete the tombstone rows of removed data, and write none."""
+    conn.executemany(
+        "DELETE FROM tombstone WHERE id = ?",
+        [(i,) for i in gone_tombstones(conn, plan)],
+    )
     if plan.mode == "origin":
         conn.execute(
             "DELETE FROM scrub_record WHERE origin = ?", (plan.origin,)
