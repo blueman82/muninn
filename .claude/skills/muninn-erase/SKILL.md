@@ -44,6 +44,7 @@ The procedure to give a colleague one subject is: export, erase in the bundle, t
 `--keep-scope SCOPE`, `--keep-session ID` (both can occur more than once) and `--keep-match TEXT` keep full sessions and remove each other session.
 Keep selectors need `--bundle` or `--origin`. They do not mix with `--session`, `--event` or `--match`.
 The erase in a bundle writes no tombstone and removes the tombstones of removed sessions. It writes the new SHA-256 values into `manifest.json`.
+The dry run in a bundle only counts and changes no file.
 The answer has `dry_run`, `mode`, `bundle`, `removed` (counts only), `kept_sessions` and `residue`.
 Errors (exit 2, no changed file): `selector_missing`, `selector_conflict`, `keep_needs_bundle_or_origin`, `keep_scope_unknown`, `keep_session_unknown`, `keep_nothing` and `bundle_invalid`.
 Follow the same procedure: dry run, approval, then `--yes`.
