@@ -3,6 +3,7 @@
 ## Status
 
 Accepted 2026-12-04. It changes ADR 0033 D7, D9 and D23.
+- D22. The dry run counts with SELECT queries and changes no row. The erase with `--yes` drops the triggers `event_ad` and `source_line_ad`, deletes in set statements and creates the triggers again before the commit. The FTS rebuild after the commit stays.
 
 ## Context
 

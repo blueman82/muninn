@@ -683,7 +683,7 @@ The erase writes the new SHA-256 of each changed file into `manifest.json`, and 
 
 Without `--yes`, or with `--dry-run`, nothing changes and the answer has `dry_run: true`. Without `--yes` and `--dry-run`, the answer also has `note`.
 The answer has `dry_run`, `mode` (`keep`, `session`, `event`, `match` or `origin`), `bundle` (the absolute path), `removed` and `kept_sessions`. A real erase also gives `residue`: 0, or the list of bundle files that hold removed text.
-`removed` has the counts `sessions`, `sources`, `events`, `raw_lines`, `knowledge`, `tombstones` and `journal_lines`. A dry run gives the same counts as the run with `--yes`.
+`removed` has the counts `sessions`, `sources`, `events`, `raw_lines`, `knowledge`, `tombstones` and `journal_lines`. A dry run gives the same counts as the run with `--yes`. In a bundle, a dry run only counts with SELECT queries and changes no file.
 The answers and the call log hold counts, codes, ids and paths only.
 
 Errors, all with exit 2 and no changed file: `selector_missing`, `selector_conflict`, `keep_needs_bundle_or_origin`, `keep_scope_unknown`, `keep_session_unknown`, `keep_match_short`, `keep_nothing` and `bundle_invalid`. `bundle_invalid` means that the manifest, a SHA-256 value or the store fails its check.
