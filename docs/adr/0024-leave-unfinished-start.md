@@ -4,7 +4,7 @@
 
 Replaced by [ADR 0026](0026-simple-learning.md).
 
-Previous status: Proposed, 2026-11-19. The owner must accept or change the take-over rule below.
+Previous status: Proposed, 2026-11-19. The take-over rule below still needs acceptance or a change.
 
 ## Context
 
@@ -43,7 +43,7 @@ happened or what to do.
   `install.review_policy.pending` finds, on macOS or Linux.
 - A fresh start record, a legacy record (ADR 0016), a host renewal record
   or Windows gets `leave_record_unsupported`. A Codex interface record
-  follows the part "Codex interface change before its owner control"
+  follows the part "Codex interface change before user control"
   below.
   After a fresh start, neither `--fresh` nor `--upgrade` can continue.
 - Take-over rule: a link or provider entry that the start wrote, and that a
@@ -87,8 +87,8 @@ happened or what to do.
 The first proof refused each store with a policy or admission. A person
 who had learning on, or whose start committed its policy, could not
 install or upgrade. This part changes the `leave_policy_active` rule of
-the proof and the consequence "Learning stays off". The owner must accept
-or change the case B rule below.
+the proof and the consequence "Learning stays off". The case B rule below
+still needs acceptance or a change.
 
 - Method, read-only and with no model call: Muninn compares the
   `review_control` row of the store with the control snapshot of the
@@ -128,7 +128,7 @@ or change the case B rule below.
   file). A restored or copied store has a new inode with the same row.
   The link, release and provider proofs stay.
 
-## Codex interface change before its owner control (2026-11-20, proposed)
+## Codex interface change before user control (2026-11-20, proposed)
 
 A Codex interface change (ADR 0019) binds its retained operation to the
 repository and the commit of its record. When the change stops and the

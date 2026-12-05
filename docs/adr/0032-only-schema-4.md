@@ -2,12 +2,12 @@
 
 ## Status
 
-Accepted 2026-12-04 by the owner.
+Accepted 2026-12-04.
 
 ## Context
 
 Earlier releases moved a schema 2 or schema 3 store to schema 4 at its first open. The installer copied the store first. Three test modules kept the frozen old layouts.
-By 4 December 2026 the owner has two stores. The store on this computer uses schema 4, and a copy is kept. The other computer still holds a schema 3 store.
+By 4 December 2026 there are two stores. The store on this computer uses schema 4, and a copy is kept. The other computer still holds a schema 3 store.
 
 ## Decision
 

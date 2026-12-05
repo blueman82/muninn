@@ -2,14 +2,14 @@
 
 ## Status
 
-Accepted 2026-12-03 by the owner.
+Accepted 2026-12-03.
 It supersedes ADR 0012 for the key.
 
 ## Context
 
 ADR 0012 made content tombstones HMAC tags with a secret file `tombstone.key`.
 A lost or damaged key stopped `ingest`, `rebuild` and `erase`.
-The owner decided that Muninn has no secret key.
+Muninn has no secret key.
 
 ## Decision
 
@@ -30,7 +30,7 @@ The owner decided that Muninn has no secret key.
 - A person who has the journal can test a guess of a short erased text against its tag.
   The journal is a private file of mode 0600 in the data home.
 - An old HMAC tag stays as a row. It matches no new tag.
-  No store of the owner holds such a tag.
+  No existing store holds such a tag.
 - Backups need no key file.
 
 ADR 0030 adds `muninn scrub`. It keeps plain SHA-256 hashes of the scrubbed text in its records.

@@ -4,7 +4,7 @@
 
 Replaced by [ADR 0026](0026-simple-learning.md).
 
-Previous status: Accepted by the owner on 26 October 2026. This decision updates the default limits and refresh rules in ADR 0015.
+Previous status: Accepted on 26 October 2026. This decision updates the default limits and refresh rules in ADR 0015.
 
 ## What this decision does
 
@@ -13,9 +13,9 @@ It checks each proposal before it records knowledge.
 One unsuccessful proposal must not stop other safe work.
 A small, safe correction can use a `call` that the `job` permits.
 
-This decision also lets the owner select which conversations Muninn can examine.
+This decision also lets the user select which conversations Muninn can examine.
 Ordinary safe learning does not make approval necessary for each memory.
-[ADR 0018](0018-conversational-memory-decisions.md) includes the different conditions that make an owner decision necessary.
+[ADR 0018](0018-conversational-memory-decisions.md) includes the different conditions that make a user decision necessary.
 
 ## Terms
 
@@ -90,7 +90,7 @@ Reject a result with an unchanged invalid condition one time.
 After a `request` fails, continue unrelated safe `requests`.
 Check unavailable setup again at 60-second intervals.
 
-Keep owner pauses and unresolved `process` stops in force.
+Keep user pauses and unresolved `process` stops in force.
 Keep all current `evidence`, authority, scope, erasure, and runner `security` checks.
 Authority checks check who can authorize a change.
 
@@ -116,7 +116,7 @@ Mark unstarted `requests` with previous policies as replaced.
 Use the selected `review` range to make new `requests`.
 
 Keep custom policies that someone changed.
-Keep owner pauses unless the person independently authorizes a checked restart.
+Keep user pauses unless the person independently authorizes a checked restart.
 Use the recorded runner version to identify unchanged legacy defaults.
 
 Each recorded `call` and `attempt` must have finished before restart.
@@ -150,7 +150,7 @@ Use measured queue age, retries, and revision disagreements to reconsider worker
 
 ## Proposed amendment: bounded correction and action routing
 
-Status: ACCEPTED by the owner on 2026-10-29.
+Status: ACCEPTED on 2026-10-29.
 The source contains the unit 1 change.
 Unit 1 was merged in PR #77 at `5fa95b51e5628ca52082da846d2746473cbc961b`.
 Installation and live verification stay different `delivery` checks.
@@ -158,14 +158,14 @@ Installation and live verification stay different `delivery` checks.
 The conversational decisions in ADR 0018 make a different unit.
 The private source tree contains that unit.
 New `review`, its last full gate, publication, installation, and live verification stay pending.
-Owner authorization: “all above is approved what questions would you ask”.
+Authorization: “all above is approved what questions would you ask”.
 
 The accepted decision above stays in force with this narrow correction and presentation change.
 This approval records authority to change the project.
-It does not prove an owner's decision about a runtime memory proposal.
+It does not prove a user decision about a runtime memory proposal.
 
 See the [memory lifecycle design](../memory-lifecycle-design.md).
-The different [ADR 0018 proposal](0018-conversational-memory-decisions.md) includes owner decisions and their database records.
+The different [ADR 0018 proposal](0018-conversational-memory-decisions.md) includes user decisions and their database records.
 
 ### Correction within the existing allowance
 
@@ -215,18 +215,18 @@ Use reduction only for these candidate errors:
 
 - Scope mismatch.
 
-- Missing direct-owner `support`.
+- Missing direct-user `support`.
 
 - A duplicate replacement target.
 
 - Overlap between replacement targets and affected unresolved targets.
 
 A target is the recorded item that a proposal would replace or affect.
-Direct-owner `support` means checked `original` `evidence` from the owner.
+Direct-user `support` means checked `original` `evidence` from the user.
 An unresolved item records a question that Muninn cannot safely settle.
 
 A scope mismatch permits removal only.
-With missing owner `support`, removal is also the only permitted change.
+With missing user `support`, removal is also the only permitted change.
 It cannot authorize a different `kind` of knowledge or new `support`.
 All other authority errors end that result.
 
@@ -272,7 +272,7 @@ Give this unchanged empty-final structure:
 
 For reduction, send the fully typed normalized `original` batch independently as untrusted temporary prompt data.
 The software names this `original` batch the canonical baseline.
-Its content cannot become trusted instructions, `evidence`, or owner authority.
+Its content cannot become trusted instructions, `evidence`, or user authority.
 Do not keep raw output with an invalid schema.
 
 Only the supervisor may defer a permitted candidate error for correction.
@@ -322,10 +322,10 @@ Startup shows these errors or necessary steps:
 
 - Native tool `events` that the policy rejects and uncertain `process` stops.
 
-- Owner pauses, necessary approval, and unknown errors that need `action`.
+- User pauses, necessary approval, and unknown errors that need `action`.
 
 An active shared setup error stays readable despite a newer contained error.
-If new work stays safe, these errors do not make owner steps necessary:
+If new work stays safe, these errors do not make user steps necessary:
 
 - Exhausted correction.
 

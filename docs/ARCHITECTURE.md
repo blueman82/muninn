@@ -11,7 +11,7 @@ The sources of the two pictures are `diagrams/muninn-overview.html` and `diagram
   DELETE, so a crash leaves a journal that the next writer rolls back.
 - **Prompt hook.** The hook has two modes, advisory and off. Advisory gives a fixed search
   instruction. The hook reads no store and adds no memory text to a prompt (ADR 0027).
-- **Learning.** Each new part of a session with an owner message gets
+- **Learning.** Each new part of a session with a user message gets
   one headless run. The poller starts it with Claude or Codex. The run reads with the Muninn read commands.
   Muninn code checks each item and writes it.
 - **Native poller.** macOS uses launchd. It runs `muninn serve --interval 60`.
@@ -22,7 +22,7 @@ The sources of the two pictures are `diagrams/muninn-overview.html` and `diagram
   - Gates: setup, config validation, installed-hook verification.
   - Evidence: installed desktop apps; never leftover configs/transcripts.
   - History import/existing index: independent.
-- **Maintenance and publication.** Rebuild retains an actual maintenance owner
+- **Maintenance and publication.** Rebuild retains one maintenance lock holder
   across sequential writer regions and closes each SQLite connection before leaving
   its region. Fixed Git preparation runs outside the writer. Full source/key/intent
   fingerprints reject intervening changes; final replay, checks and publication

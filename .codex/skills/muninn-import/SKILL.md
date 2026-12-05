@@ -9,12 +9,12 @@ allow_implicit_invocation: false
     muninn import DIR --pretty
     muninn import DIR --merge [--label TEXT] --pretty
 
-Without `--merge`, run `bin/muninn-install` first. Import replaces a store that holds no owner data.
+Without `--merge`, run `bin/muninn-install` first. Import replaces a store that holds no user data.
 
 Before a merge, run `muninn export --to OWN_DIR` first. It is a copy of the own store. The merge makes no copy.
 `--merge` adds the data of the bundle and keeps all local data. `--label TEXT` replaces the label of that origin.
 
-- `store_exists` (exit 2): a plain import found owner data. Nothing changed.
+- `store_exists` (exit 2): a plain import found user data. Nothing changed.
 - `bundle_invalid` (exit 2): the folder, the manifest, a file name, a SHA-256, the schema or the store is bad. Nothing changed. A schema 2 or schema 3 bundle adds `release` (`cfd04b4`). Install that release first.
 - `bundle_is_local` (exit 2): the bundle is of the local store. Nothing changed.
 - Exit code 3 means the writer lock is held. Wait and retry.

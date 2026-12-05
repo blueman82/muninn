@@ -64,7 +64,7 @@ Codex; they do not install hooks. `erase` and `rebuild` need an explicit request
   events across its threads.
 - `muninn know list|show|search|context`: current supported notes and guide navigation, with UUIDs and revisions. Use `know show K_ID --revision N` for a historical revision. Context omits ineligible guidance.
 - `muninn learn on|off|list|show|retry|explain|request`: learning controls; retry restarts the same request.
-- `muninn know propose --input FILE`: checked request-bound proposal, with no model call or owner-authority bypass.
+- `muninn know propose --input FILE`: checked request-bound proposal, with no model call or user-authority bypass.
   `know retract K_ID --expected-revision N --reason TEXT` withdraws a current item; correction uses replacement.
 - `muninn quote-check REF QUOTE`: check a quote against an event.
 - `muninn origins`: list each origin with its label and counts. `search --origin ID` and `know list --origin ID` keep one origin.
@@ -135,7 +135,7 @@ is flagged in the hook block; every CLI answer carries the poller's state.
   then at most 3 earlier prompt/reply events from this repo, excluding the caller's session. UTF-8 caps:
   1,500 bytes (Codex 900). Prompts with fewer than 3 query terms or starting `/` are skipped.
 - SessionEnd and PreCompact (`muninn hook session-end|pre-compact --provider claude|codex|cursor`) enqueue bounded
-  parts while learning is on (`muninn learn on`). The poller then starts one headless model run for each part that has an owner message. Agents see one clean sentence for each learned item.
+  parts while learning is on (`muninn learn on`). The poller then starts one headless model run for each part that has a user message. Agents see one clean sentence for each learned item.
 
   A busy enqueue returns a safe envelope, with a content-free diagnostic.
   Recovery cannot prove the exact missed cutoff. Cursor resume/postcompact injection remains unproven:

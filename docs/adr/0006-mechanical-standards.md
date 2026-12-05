@@ -33,7 +33,7 @@ The rules in `docs/STANDARDS.md` are checked by code, in layers that each fail c
   Synchronous Git pre-commit and pre-merge hooks remain the commit enforcement point.
   Hook execution requires enabled Codex hooks, project trust and approval of the exact
   definition. Without those, the agent must run and report the final gate manually.
-  Hook approval and a live trusted turn are owner checks.
+  Hook approval and a live trusted turn are user checks.
 - There is no `noqa`, no `# type: ignore` and no exemption list. A rule is changed in
   `tools/` or `pyproject.toml`, with an ADR, never bypassed in the code it governs.
 

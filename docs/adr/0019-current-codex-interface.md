@@ -4,17 +4,17 @@
 
 Replaced by [ADR 0026](0026-simple-learning.md).
 
-Previous status: Accepted for source implementation, 2026-11-04. Initial owner activation stays a different affirmative installer decision. Source `review`, last gate, `delivery`, installation and live `acceptance` are different milestones.
+Previous status: Accepted for source implementation, 2026-11-04. Initial activation stays a different affirmative installer decision. Source `review`, last gate, `delivery`, installation and live `acceptance` are different milestones.
 
 ## Context
 
 The file at a recorded executable path can be removed when the Codex manager updates.
 Keeping obsolete packages or rewriting policy for each version makes learning depend on a changing software version.
-Ignoring a previous grant's hash would silently change what the owner approved.
+A grant hash that is ignored silently changes the approved scope.
 
 ## Decision
 
-Add an explicit managed interface selection for the owner's fixed local Codex manager on Darwin/arm64.
+Add an explicit managed interface selection for the user's fixed local Codex manager on Darwin/arm64.
 Resolve `current` only in its canonical `releases` subtree.
 Check the complete bounded package and primary Apple signature.
 Negotiate necessary advertised arguments with three fixed, isolated model-free probes.
@@ -102,7 +102,7 @@ Help output proves advertised arguments, not future model behavior or full `isol
 Usual result validation, containment and all prior limits stay.
 Private kept recovery copies keep their current limits on erasure and restoration.
 
-## Setup notice by meaning, and leave before owner control (2026-11-20, proposed)
+## Setup notice by meaning, and leave before user control (2026-11-20, proposed)
 
 The running service can write the `review_issue` row `setup` again with
 the same code, stage, cause and action and only a new `created_at`. The
@@ -126,7 +126,7 @@ store with `host_renewal_state_changed`.
   its record. The same digest continues it only from the same commit. A
   plan of an older version holds the full-row digest, so the new code
   cannot prove that a rewritten row has the same meaning.
-- A change that stopped at phase `approved_intent`, with no owner control
+- A change that stopped at phase `approved_intent`, with no user control
   and no contained state, did not change the rule. The person can leave
   it with `bin/muninn-install --leave-unfinished` (ADR 0024), then make a
   new preview and give a new approval.

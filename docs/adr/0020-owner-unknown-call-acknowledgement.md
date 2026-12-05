@@ -2,7 +2,7 @@
 
 Status: Replaced by [ADR 0026](0026-simple-learning.md).
 
-Previous status: accepted for the owner-authorized recovery command.
+Previous status: accepted for the user-authorized recovery command.
 
 An interrupted call can have an unknown result and no recorded launch identity.
 An ended failed attempt does not prove that the native process stopped or that
@@ -10,13 +10,13 @@ provider charges stopped. The ordinary installer and supervisor must continue to
 refuse unacknowledged uncertainty.
 
 `muninn learn recover-unknown --attempt A_ID --round N --accept-uncertainty`
-records the owner's acceptance of that uncertainty for one exact historical
+records the acceptance of that uncertainty for one exact historical
 call. It requires an unknown call without any recorded launch, an ended failed
 attempt, a failed request without a retry, and a valid existing supported v3
 Codex policy. Existing managed grants and the policy bridge must validate. It
 creates no grant, executes no model and retries no failed request.
 
-The command retains the maintenance owner and writer barriers, opens a fresh
+The command retains the maintenance lock holder and writer barriers, opens a fresh
 autocommit connection, captures the selected records and authority, then calls
 `verify_current`. Inside one immediate transaction it compares the snapshots,
 checks other unfinished work, advances the generation and opens admission. It

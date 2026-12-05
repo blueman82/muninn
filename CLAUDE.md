@@ -19,7 +19,7 @@ Line length is 79 (black and ruff, set in `pyproject.toml`). Run the CLI from so
 
     bin/muninn-install --check       # plain-sentence preview, writes no files
     bin/muninn-install               # clean install or upgrade, installs HEAD
-    bin/muninn-uninstall --dry-run   # previews the removal, only the owner can uninstall
+    bin/muninn-uninstall --dry-run   # previews the removal, only the user can uninstall
 
 ## Architecture
 
