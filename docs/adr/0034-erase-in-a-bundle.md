@@ -34,6 +34,7 @@ A colleague could not remove the data of one imported person by name. Imported k
 - D19. `know context` lists imported knowledge in the new keys `imported_notes` and `imported_guides`. `--page` does not change.
 - D20. The default label reads `git config --global --get user.name`. Then it reads the first comma field of the account full name. Then it takes the name of the home folder.
 - D21. This ADR records the decisions of this change. It changes ADR 0033 D7, D9 and D23.
+- D23. An erase in a bundle removes each `scope` row and `scope_path` row that no kept event uses. The `remotes` of `manifest.json` keep only the scopes that stay. A path or a remote URL names a project, so a removed project must not stay in the bundle (D11).
 
 ## Consequences
 
