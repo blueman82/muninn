@@ -552,6 +552,7 @@ Muninn does not redact. A note sentence can hold any text that a run read.
 | `muninn scrub TEXT [--yes]` | Changes TEXT to `[scrubbed]`. Without `--yes` it is a dry run. See below. |
 | `muninn tool-output on\|off\|status` | Turns new tool output events on or off. Answer `tool_output`: `on` or `off`. |
 | `muninn hook ...` | Provider hooks: payload on stdin, compact JSON on stdout, exit 0 always. |
+| `muninn metrics serve [--host H] [--port N]` | The local exporter for Prometheus. See "`muninn metrics serve`" below. |
 
 ```text
 muninn erase [--bundle DIR] [--origin ID_OR_LABEL]
@@ -572,6 +573,37 @@ Index counters describe work across the whole invocation.
 `failed` and `errors` include failed read attempts even when a later attempt succeeded.
 Each pass takes the writer lock on its own; Git lookups run while it is free, each with a ten second timeout.
 The poller publishes its heartbeat and clears its last error only after a pass that completes without an error.
+
+## `muninn metrics serve`
+
+```text
+muninn metrics serve [--host 127.0.0.1] [--port 9479]
+```
+
+The command serves numbers for a local Prometheus. The launchd job `com.muninn.metrics` runs it (`launchd/com.muninn.metrics.plist`).
+
+- `--host` is `127.0.0.1` by default. It accepts no other value, also not `localhost` or `::1`.
+- `--port` is `9479` by default. It accepts 1 to 65535.
+- It answers `GET /metrics` with the Prometheus text format. Another path gets 404. Another method gets 405.
+- The page holds numbers, fixed names and short codes only. It holds no text of a log line.
+- The command reads `status.json`, the call logs, the poller logs and `~/.local/lib/muninn/install.log`. It also reads the size of the store and the free disk space.
+- It starts at the end of each log. Its counters start at zero after each restart.
+- It reads the files one time before it answers, and then every 15 s. A request reads only these values in memory.
+- It runs `muninn stats` at most one time a day, with `MUNINN_NO_CALLLOG=1`.
+  It does not run it during a poller pass, during an install or for 900 s after an install. It does not run it when the poller is stale.
+- It never runs `doctor`, takes no writer lock and opens no store connection.
+- After each read, it writes `alerts.json` in the data directory. See "Files in the data directory".
+- It adds no line to `calls.jsonl`. It writes no access log.
+
+Exit codes:
+
+| Exit | Cause |
+|---|---|
+| 0 | SIGTERM or SIGINT stopped it. It prints nothing. |
+| 2 | The host is not `127.0.0.1` (`error`: `refused`), or the port is not 1 to 65535. The command opens no socket. |
+| 3 | Another socket holds the port (`error`: `busy`). |
+
+The alert rules are `poller_stale`, `poller_crash`, `reads_failing`, `pass_failed`, `poller_restart`, `hash_mismatch`, `hook_slow`, `reads_waiting`, `search_slow` and `exporter_down`. ADR 0035 gives their limits.
 
 ## Installing and removing (from a checkout)
 
@@ -1041,6 +1073,8 @@ Learning can continue when its checks pass.
 - `muninn.sqlite-journal` is SQLite's rollback journal. A remaining journal fails `unowned_journal`.
 - `recall-review.sqlite` and its journal are files of the removed `recall-review` command. Muninn does not write them.
   An old file can stay, and `doctor` accepts it. You can delete it.
+- `alerts.json` comes from `muninn metrics serve`, with mode 0600. It has two keys.
+  `at` is the time of the write. `alerts` is the sorted list of the active alert rule codes, or an empty list.
 - `recall.off` selects the off mode of the prompt hook. `recall.advisory` is a known file that changes nothing. Each must have mode 0600.
 
 Any other file fails `unexpected_files`.
