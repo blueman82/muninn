@@ -171,7 +171,7 @@ A single typed view keeps its fields at this JSON object's root, with the same n
 | `muninn know show K_ID [--revision N]` | `KnowledgeView` fields (with `origin`) plus `evidence_sources` and `proof` (the full user proofs). This maps each `E_` ID to the transcript `ref` and `line_sha256` for that revision. Unavailable sources have null locators. Historical revisions need `--revision`. Explicit show can keep withdrawn content. |
 | `muninn know show --proof K_ID [--revision N]` | Only `id`, `revision` and `proof` (the full user messages), with no stored text. Agents use it when the user's own words are necessary. |
 | `muninn know context [--task TASK]` | `KnowledgeContext`: `schema_version`, complete note views in `notes`, compact `guides` (`id`, `revision`, `title`, `scope`), `unresolved_ids`, `truncated`. Bound by installed policy's `context_bytes`. It also has `imported_notes`, `imported_guides` and `imported_truncated`: the knowledge of other users for the current project. Each entry has the fields of a local entry, plus `origin` and `origin_label`. The imported lists have their own byte cap, equal to `context_bytes`. With no imported item, each list is empty. |
-| `muninn know context --page N [--provider claude\|codex\|cursor]` | Plain text, not JSON: page N of the session-start memories in the same untrusted-data frame and layout as the start block, with control characters replaced. The header says `page N · X of Y`, and `page N of N · X of Y` on the last page. Page 1 is the start block's list. Each page continues where the last one stopped, so each memory appears one time. `--provider` (default `claude`) sets the page size: Claude and Cursor 4,000 bytes, Codex 2,800. Errors: `page_task_unsupported` for `--page` with `--task`, `provider_needs_page` for `--provider` without `--page`, and `page_unavailable` for page 0 or a missing page. |
+| `muninn know context --page N [--provider claude\|codex\|cursor]` | Plain text, not JSON. It shows page N of the session-start memories, in the frame and layout of the start block, without control characters. The header says `page N · X of Y`, and `page N of N · X of Y` on the last page. Page 1 is the list of the start block, and each page continues where the last one stopped. `--provider` (default `claude`) sets the page size: Claude and Cursor 4,000 bytes, Codex 2,800. Errors: `page_task_unsupported` for `--page` with `--task`, `provider_needs_page` for `--provider` without `--page`, and `page_unavailable` for page 0 or a missing page. |
 | `muninn know propose --input FILE` | Strict `ProposalInput`, then a checked current local `attempt` and `Receipt`. No model invocation. |
 | `muninn know retract K_ID --expected-revision N --reason TEXT` | Checked withdrawal of that current revision. Reports `KnowledgeView`. |
 | `muninn learn request --session REF [--task TASK]` | Queues the activation or uncompleted boundary through the latest complete record, as one `request` for each part. Reports the `RequestView` of the first part. `--task` binds them to one task in the source project. |
@@ -207,7 +207,7 @@ Each accepted claim has `text` and `evidence_refs`.
 Each guide step has `key`, `claim`, and `depends_on`.
 Dependencies can refer only to steps before that step.
 
-A preference, a decision, a global change, or a replacement of a preference or decision needs evidence from the user (ADR 0022).
+The user must give evidence for a preference, a decision or a global change (ADR 0022). The user must also give evidence to replace a preference or decision.
 In a proposal, the model cites evidence by ID only. Muninn does not compare the claim text with the evidence.
 This user evidence needs a cited `direct_owner` user message with a full-field selector (`start` and `end` null).
 A span that is not the full field gives no user evidence.
@@ -356,7 +356,7 @@ Each locator has `source` (`provider`, `thread_id`), `line`, `part`, and `line_s
 Each selector has `json_pointer`, `start`, and `end`.
 The verifier needs the complete accepted `original` fields, not a selected substring.
 Only current eligible primary sources and user messages with `direct_owner` provenance can supply proof.
-The display must be the last assistant message directly before the user reply, with no message, tool call, or tool result between them.
+The display must be the last assistant message before the user reply. No message, tool call or tool result can be between them.
 
 The display must be the exact `know decision show` text of the target proposal.
 One user reply backs one decision: a second intent with the same `owner_locator` is refused with `owner_proof`.
@@ -680,6 +680,7 @@ Exit codes:
 |---|---|
 | 0 | SIGTERM or SIGINT stopped it. It prints nothing. |
 | 2 | The host is not `127.0.0.1` (`error`: `refused`), or the `--port` value is not 1 to 65535. The command opens no socket. |
+| 2 | A different bind error occurs (`error`: `refused`). |
 | 2 | The command cannot write `alerts.json` (`error`: `refused`). It closes its socket. |
 | 3 | A different socket holds the `--port` number (`error`: `busy`). |
 
@@ -760,7 +761,7 @@ The merge keeps scrub records. A scrubbed text stays scrubbed, also in `open --r
 The merge does not replace a line that the store has.
 
 The merge maps each scope in this sequence. A local git scope with the same remote URL of `origin` comes first.
-Then it uses a local scope at the same path in the local home folder, and then a local scope with the same key.
+Then it uses a local scope at the same path in the local home folder. After that, it uses a local scope with the same key.
 If none of these is found, the scope keeps its key, and the merge adds an alias row. Two URLs match after Muninn trims spaces, a last `/` and a last `.git`, and lowercases them.
 
 ## Origins
