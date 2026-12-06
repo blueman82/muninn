@@ -16,7 +16,7 @@ from muninn import cli_core, store, store_schema
 from muninn.store_bundle import read_manifest
 from tests.classify_support import codex_meta, reply, user_msg
 from tests.ingest_support import rollout
-from tests.store_merge_support import OLD_WORD, old_bundle
+from tests.store_merge_support import OLD_WORD, git_repo, old_bundle
 from tests.store_move_support import GONE, KEEP, WORD, MoveCase, rows, sha
 
 OTHER = "0199cccc-0000-4000-8000-000000000004"
@@ -34,7 +34,7 @@ class BundleCase(MoveCase):
     def setUp(self) -> None:
         super().setUp()
         self.other_repo = self.tmp / "homeA" / "other"
-        (self.other_repo / ".git").mkdir(parents=True)
+        git_repo(self.other_repo, "https://example.invalid/acme/other.git")
         records = [
             codex_meta("user", OTHER, cwd=str(self.other_repo)),
             user_msg(1, f"look at {OTHER_WORD} first"),
@@ -165,6 +165,26 @@ class EraseBundleTests(BundleCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.sessions(), {OTHER})
         self.assertNotIn(WORD.encode(), self.data())
+
+    def test_keep_drops_the_paths_of_removed_projects(self) -> None:
+        other = str(self.other_repo)
+        self.assertIn(other, read_manifest(self.bundle)["remotes"])
+        self.assertIn(other.encode(), self.data())
+        code, out = self.erase_bundle("--keep-scope", str(self.repo), "--yes")
+        self.assertEqual(code, 0, out)
+        unused = (
+            "SELECT count(*) FROM scope"
+            " WHERE id NOT IN (SELECT scope_id FROM event_row)"
+        )
+        self.assertEqual(self.count(unused), 0)
+        orphan = (
+            "SELECT count(*) FROM scope_path"
+            " WHERE scope_id NOT IN (SELECT id FROM scope)"
+        )
+        self.assertEqual(self.count(orphan), 0)
+        self.assertEqual(self.count("SELECT count(*) FROM scope"), 1)
+        self.assertNotIn(other, read_manifest(self.bundle)["remotes"])
+        self.assertNotIn(other.encode(), self.data())
 
     def export_again(self) -> None:
         """Write a new bundle of computer A in the place of the old one."""

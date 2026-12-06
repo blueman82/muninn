@@ -80,6 +80,15 @@ def _journal(
     return kept, len(lines) - len(kept)
 
 
+def _kept_remotes(manifest: dict[str, Any], keys: set[str]) -> dict[str, Any]:
+    """Keep in the manifest only the remotes of the scopes that stay."""
+    raw: object = manifest.get("remotes")
+    if not isinstance(raw, dict):
+        return manifest
+    named = cast("dict[str, object]", raw)
+    return manifest | {"remotes": {k: named[k] for k in named if k in keys}}
+
+
 def _stage(bundle: Path, data: bytes | None = None) -> Path:
     """Make a private file in the bundle folder, with the bytes if given."""
     fd, name = tempfile.mkstemp(dir=bundle, prefix=".erase-")
@@ -189,6 +198,8 @@ def run_bundle_erase(
                 conn.execute("BEGIN IMMEDIATE")
                 delete_rows(conn, plan)
                 after = _snapshot(conn)
+                keys = {r[0] for r in conn.execute("SELECT key FROM scope")}
+                manifest = _kept_remotes(manifest, keys)
                 conn.execute("COMMIT")
                 conn.execute(
                     "INSERT INTO event_fts(event_fts) VALUES('rebuild')"
