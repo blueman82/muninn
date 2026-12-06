@@ -38,3 +38,4 @@ Each `exception` or deferred decision has an explicit status.
 | [0032](0032-only-schema-4.md) | Remove the schema 2 and schema 3 migration. The code knows only schema 4. Accepted 2026-12-04. It changes ADR 0011 and ADR 0028. |
 | [0033](0033-merge-origins-schema-5.md) | Merge the store of a different person with `import --merge`. Schema 5 adds the origin. Accepted 2026-12-04. It changes ADR 0031 and ADR 0032. |
 | [0034](0034-erase-in-a-bundle.md) | Erase in an export bundle with keep selectors, and imported knowledge at session start. The default label is the git name. Accepted 2026-12-04. It changes ADR 0033 D7, D9 and D23. |
+| [0035](0035-optional-local-monitoring.md) | Optional local monitoring with an exporter on 127.0.0.1, Prometheus, Grafana and alert codes in the hooks. Accepted 2026-12-06. It changes ADR 0001, ADR 0002 and ADR 0004. |
