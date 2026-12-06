@@ -58,21 +58,6 @@ class Facts:
     last_scrape: float
 
 
-def _p95(values: list[float]) -> float | None:
-    """Return the 95th percentile of enough values.
-
-    Args:
-        values: The run times in milliseconds.
-
-    Returns:
-        The p95, or None for fewer than ``MIN_CALLS`` values.
-    """
-    if len(values) < MIN_CALLS:
-        return None
-    ordered = sorted(values)
-    return ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]
-
-
 def _above(values: list[float], limit: float) -> bool:
     """Tell if the p95 of enough values is above a limit.
 
@@ -81,10 +66,13 @@ def _above(values: list[float], limit: float) -> bool:
         limit: The limit in milliseconds.
 
     Returns:
-        True when the p95 is known and above the limit.
+        True when there are at least ``MIN_CALLS`` values and their p95 is
+        above the limit.
     """
-    p95 = _p95(values)
-    return p95 is not None and p95 > limit
+    if len(values) < MIN_CALLS:
+        return False
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))] > limit
 
 
 class Rules:
