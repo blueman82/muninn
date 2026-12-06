@@ -24,17 +24,18 @@ Each `exception` or deferred decision has an explicit status.
 | [0017](0017-learning-scope-and-recovery.md) | Select learning scope and recover bounded `review` errors. Replaced by ADR 0026. |
 | [0018](0018-conversational-memory-decisions.md) | Connect user decisions to unchanged memory candidates. Accepted 2026-10-29, changed by ADR 0026 (user-decision rules only). |
 | [0019](0019-current-codex-interface.md) | Follow the current trusted Codex interface with one initial checked rule. Replaced by ADR 0026. |
-| [0020](0020-owner-unknown-call-acknowledgement.md) | Accept one named historical uncertainty while preserving its state, charge and generation fence. Replaced by ADR 0026. |
+| [0020](0020-owner-unknown-call-acknowledgement.md) | Accept one named historical uncertainty, and keep its condition, charge and generation fence. Replaced by ADR 0026. |
 | [0022](0022-provenance-trust.md) | Trust user lines by provenance, not wording. The proof is the full cited user message, plus the assistant reply directly before an agreement. Accepted 2026-11-15, revised 2026-11-16. Changed 2026-11-25: agents see the clean sentence and get the full user message only with `muninn know show --proof`. |
 | [0023](0023-no-read-limit-before-the-window.md) | Lines before the window start do not count against the source read limits. Accepted 2026-11-16, changed by ADR 0026. |
-| [0024](0024-leave-unfinished-start.md) | Leave an unfinished first-policy upgrade start with one record mark. Replaced by ADR 0026. |
+| [0024](0024-leave-unfinished-start.md) | Keep an unfinished first-policy upgrade start as it is, with one record mark. Replaced by ADR 0026. |
 | [0025](0025-own-budget-for-each-window.md) | Each window gets its own read budget. Replaced by ADR 0026. |
-| [0026](0026-simple-learning.md) | Simple learning: macOS only, `muninn learn on/off`, one settings file, one learner, one constant policy, one sentence per failure. Accepted 2026-11-24. ADR 0021 was never used. |
+| [0026](0026-simple-learning.md) | Simple learning: macOS only, `muninn learn on/off`, one settings file, one learner, one constant policy, one sentence for each error. Accepted 2026-11-24. No ADR has the number 0021. |
 | [0027](0027-prompt-recall-advisory-or-off.md) | The prompt hook has two modes, advisory and off. It removes automatic recall and `recall-review`. Accepted 2026-12-02. It replaces ADR 0007. |
 | [0028](0028-text-store-and-raw-line-archive.md) | Keep each event text one time and archive each raw transcript line, with plain hash keys and a migration from schema 2. Accepted 2026-12-03. |
 | [0029](0029-plain-hash-keys.md) | Content tombstones and store keys are plain SHA-256 hashes. Muninn has no secret key. Accepted 2026-12-03. It supersedes ADR 0012 for the key. |
 | [0030](0030-keep-everything-no-redaction-and-scrub.md) | Keep all text, no redaction, no cut. Add `tool_output`, `reasoning` and `muninn scrub`. Accepted 2026-12-03. It changes ADR 0028 and ADR 0029. |
 | [0031](0031-portable-store-bundle.md) | Move the store with `muninn export` and `muninn import` through one bundle folder. Accepted 2026-12-04. |
 | [0032](0032-only-schema-4.md) | Remove the schema 2 and schema 3 migration. The code knows only schema 4. Accepted 2026-12-04. It changes ADR 0011 and ADR 0028. |
-| [0033](0033-merge-origins-schema-5.md) | Merge the store of a different person with `import --merge`. Schema 5 adds the origin. Accepted 2026-12-04. It changes ADR 0031 and ADR 0032. |
+| [0033](0033-merge-origins-schema-5.md) | Merge the store of a different person with `import --merge`. Schema 5 adds the `origin` of each record. Accepted 2026-12-04. It changes ADR 0031 and ADR 0032. |
 | [0034](0034-erase-in-a-bundle.md) | Erase in an export bundle with keep selectors, and imported knowledge at session start. The default label is the git name. Accepted 2026-12-04. It changes ADR 0033 D7, D9 and D23. |
+| [0035](0035-optional-local-monitoring.md) | Optional local monitoring with an exporter on 127.0.0.1, Prometheus, Grafana and alert codes in the hooks. Accepted 2026-12-06. It changes ADR 0001, ADR 0002 and ADR 0004. |
