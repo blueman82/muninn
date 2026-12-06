@@ -675,6 +675,7 @@ The keep selectors keep full sessions and remove each other session. They do not
 Keep selectors need `--bundle` or `--origin`. They do not mix with `--session`, `--event` or `--match`.
 
 The erase removes the sources, events, texts, raw lines and full-text rows of removed data. It removes the learning rows of each removed thread and the decision rows of removed requests.
+It removes each `scope` row and `scope_path` row that no kept event uses. The `remotes` of `manifest.json` keep only the scopes that stay. Thus the bundle holds no path or remote URL of a project with no kept event.
 A knowledge entry goes with all its rows when it has evidence in removed data and none in kept data. In keep mode it goes when it has no evidence in a kept session. With `--match`, it also goes when its text holds the match.
 A knowledge entry with evidence in kept data stays, and the evidence rows of removed data lose their excerpt.
 The erase writes no tombstone into the bundle, so the receiver gets no list of removed content. It removes each tombstone row and journal line of a removed session or thread. In keep mode it removes each one that names no kept session and no thread of a kept session.

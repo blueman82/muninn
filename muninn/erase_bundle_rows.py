@@ -291,7 +291,7 @@ def fill_plan(conn: sqlite3.Connection, plan: Plan) -> None:
 
 
 def _delete_events(conn: sqlite3.Connection, plan: Plan) -> None:
-    """Delete the sources, lines, events and archived lines in sets.
+    """Delete the sources, lines, events, archived lines and scopes in sets.
 
     The row triggers of ``event_row`` and ``source_line`` are off for the
     deletes. The caller rebuilds the FTS index after the commit.
@@ -327,6 +327,10 @@ def _delete_events(conn: sqlite3.Connection, plan: Plan) -> None:
     conn.execute(
         "DELETE FROM raw_line WHERE id NOT IN (SELECT raw_id FROM source_line)"
     )
+    # A scope row holds the path of a project: it goes with its last event.
+    used = "(SELECT DISTINCT scope_id FROM event_row)"
+    conn.execute(f"DELETE FROM scope_path WHERE scope_id NOT IN {used}")
+    conn.execute(f"DELETE FROM scope WHERE id NOT IN {used}")
     for sql in triggers:
         conn.execute(sql)
 
