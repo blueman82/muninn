@@ -14,6 +14,7 @@ from muninn.cli_core import (
     unresolved_argument,
 )
 from muninn.cli_hook_contract import HOOK_EVENTS, PROVIDERS
+from muninn.obs_metrics_names import DEFAULT_PORT
 
 __all__ = ["HELP", "build_parser"]
 
@@ -321,6 +322,18 @@ def _add_hook(cmd: _Commands) -> None:
         )
 
 
+def _add_metrics(cmd: _Commands) -> None:
+    """Register ``metrics serve``, the loopback page for Prometheus."""
+    metrics = _Commands(
+        cmd.add("metrics", "numbers for a local Prometheus"),
+        "metrics_cmd",
+        required=True,
+    )
+    p = metrics.add("serve", "serve GET /metrics on 127.0.0.1")
+    p.add_argument("--host", default="127.0.0.1", help="only 127.0.0.1")
+    p.add_argument("--port", type=int, default=DEFAULT_PORT)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the parser for ``muninn``.
 
@@ -341,4 +354,5 @@ def build_parser() -> argparse.ArgumentParser:
     _add_knowledge(cmd)
     _add_learning(cmd)
     _add_hook(cmd)
+    _add_metrics(cmd)
     return top

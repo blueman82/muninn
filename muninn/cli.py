@@ -7,8 +7,8 @@ unavailable (doctor: 0 healthy, 1 not).  Readers never write the store; each
 call appends one allowlisted line to calls.jsonl.
 
 The handlers live in ``cli_read``, ``cli_know``, ``cli_maint``,
-``cli_rebuild`` and ``cli_serve``; the parser in ``cli_parser``. The
-launcher and the launchd job call ``main``.
+``cli_rebuild``, ``cli_serve`` and ``obs_metrics_http``; the parser in
+``cli_parser``. The launcher and the launchd jobs call ``main``.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from muninn import (
     cli_rebuild,
     cli_serve,
     obs,
+    obs_metrics_http,
     store,
 )
 from muninn.cli_core import Env, Handler, Out, Record, Result
@@ -75,6 +76,7 @@ _HANDLERS: dict[str, Handler] = {
     "know": cli_know.know,
     "learn": cli_learn.learn,
     "origins": cli_origins.origins,
+    "metrics": obs_metrics_http.serve_command,
 }
 
 

@@ -26,6 +26,7 @@ DATA_FILES = frozenset(
         "status.json",
         "calls.jsonl",
         "calls.jsonl.1",
+        "alerts.json",
         "poller.log",
         "poller.log.1",
         "tombstones.jsonl",
