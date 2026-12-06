@@ -14,7 +14,7 @@ from muninn.cli_core import (
     unresolved_argument,
 )
 from muninn.cli_hook_contract import HOOK_EVENTS, PROVIDERS
-from muninn.obs_metrics_names import DEFAULT_PORT
+from muninn.obs_metrics_names import DEFAULT_PORT, LOOPBACK
 
 __all__ = ["HELP", "build_parser"]
 
@@ -329,8 +329,8 @@ def _add_metrics(cmd: _Commands) -> None:
         "metrics_cmd",
         required=True,
     )
-    p = metrics.add("serve", "serve GET /metrics on 127.0.0.1")
-    p.add_argument("--host", default="127.0.0.1", help="only 127.0.0.1")
+    p = metrics.add("serve", f"serve GET /metrics on {LOOPBACK}")
+    p.add_argument("--host", default=LOOPBACK, help=f"only {LOOPBACK}")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
 
 

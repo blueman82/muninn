@@ -16,6 +16,7 @@ __all__ = [
     "DEFAULT_PORT",
     "ERRORS",
     "LABELS",
+    "LOOPBACK",
     "METRICS",
     "MISSES",
     "PASS_EDGES",
@@ -24,6 +25,8 @@ __all__ = [
 ]
 
 DEFAULT_PORT = 9479
+# The only address that the exporter listens on (ADR 0035).
+LOOPBACK = "127.0.0.1"
 
 LABELS = frozenset(
     {"cmd", "exit", "error", "provider", "state", "event", "rule", "le"}

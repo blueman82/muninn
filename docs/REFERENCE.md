@@ -680,6 +680,7 @@ Exit codes:
 |---|---|
 | 0 | SIGTERM or SIGINT stopped it. It prints nothing. |
 | 2 | The host is not `127.0.0.1` (`error`: `refused`), or the `--port` value is not 1 to 65535. The command opens no socket. |
+| 2 | The command cannot write `alerts.json` (`error`: `refused`). It closes its socket. |
 | 3 | A different socket holds the `--port` number (`error`: `busy`). |
 
 The alert rules are `poller_stale`, `poller_crash`, `reads_failing`, `pass_failed`, `poller_restart`, `hash_mismatch`, `hook_slow`, `reads_waiting`, `search_slow` and `exporter_down`. ADR 0035 gives their limits.

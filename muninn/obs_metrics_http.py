@@ -20,10 +20,10 @@ from typing import cast
 
 from muninn.cli_core import Env, Record, Result
 from muninn.obs_metrics import Exporter, run_stats
+from muninn.obs_metrics_names import LOOPBACK
 
 __all__ = ["make_server", "serve_command"]
 
-LOOPBACK = "127.0.0.1"
 PATH = "/metrics"
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 COLLECT_EVERY_S = 15.0
@@ -140,8 +140,9 @@ def serve_command(
         record: Call-log entry (unused; this command logs no call).
 
     Returns:
-        Exit 0 after a stop signal, 2 for a refused host or port, 3 for a
-        port that another socket holds. The command prints no answer of its
+        Exit 0 after a stop signal, 2 for a refused host or port or an
+        ``alerts.json`` that cannot be written, 3 for a port that another
+        socket holds. The command prints no answer of its
         own, so no call log line is written.
     """
     if a.host != LOOPBACK:
@@ -165,19 +166,22 @@ def serve_command(
         if exc.errno == errno.EADDRINUSE:
             return _stop(3, "busy", "another socket holds the port")
         return _stop(2, "refused", "the port cannot be bound")
-    # The first answer waits for this collect, so no scrape sees an empty
-    # page.
-    exporter.collect(time.time())
     thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
     try:
+        # The first answer waits for this collect, so no scrape sees an
+        # empty page.
+        exporter.collect(time.time())
+        thread.start()
         due = time.monotonic() + COLLECT_EVERY_S
         while not stopping:
             time.sleep(TICK_S)
             if time.monotonic() >= due:
                 exporter.collect(time.time())
                 due = time.monotonic() + COLLECT_EVERY_S
+    except OSError:
+        return _stop(2, "refused", "alerts.json cannot be written")
     finally:
-        server.shutdown()
+        if thread.is_alive():
+            server.shutdown()
         server.server_close()
     return 0, None
