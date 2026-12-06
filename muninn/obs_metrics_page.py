@@ -59,7 +59,7 @@ class Hist:
 
 
 def _text(found: Value) -> str:
-    """Write a sample value; a count stays a whole number.
+    """Write a sample value. A count stays a whole number.
 
     Args:
         found: The value.

@@ -48,7 +48,7 @@ def parse(raw: bytes) -> Record | None:
         data = json.loads(raw)
     except ValueError:
         return None
-    # json.loads gives Any; JSON object keys are always strings.
+    # json.loads gives Any. JSON object keys are always strings.
     return cast("Record", data) if isinstance(data, dict) else None
 
 

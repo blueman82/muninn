@@ -24,7 +24,7 @@ MIN_CALLS = 20
 PROMPT_LIMIT_MS = 200.0
 START_LIMIT_MS = 1000.0
 SEARCH_LIMIT_MS = 4000.0
-# The reader busy timeout is 5000 ms; a lookup this slow waited for a lock.
+# The reader busy timeout is 5000 ms. A lookup this slow waited for a lock.
 WAIT_MS = 4900.0
 WAIT_SHARE = 0.01
 PROMPT = "hook prompt"

@@ -27,7 +27,7 @@ __all__ = ["make_server", "serve_command"]
 PATH = "/metrics"
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 COLLECT_EVERY_S = 15.0
-# The stop flag is checked this often; a signal only sets it.
+# The loop reads the stop flag this often. A signal only sets it.
 TICK_S = 0.2
 MAX_PORT = 65535
 
@@ -40,14 +40,14 @@ class _Server(HTTPServer):
 
         Args:
             exporter: The exporter that gives the page.
-            port: The port; 0 lets the system choose one.
+            port: The port. 0 lets the system choose one.
         """
         self.exporter = exporter
         super().__init__((LOOPBACK, port), _Handler)
 
 
 class _Handler(BaseHTTPRequestHandler):
-    """Answer GET /metrics; give 404 or 405 to each other request."""
+    """Answer GET /metrics. Give 404 or 405 to each other request."""
 
     def _send(self, code: int, body: bytes) -> None:
         """Send one complete answer.
@@ -91,7 +91,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(code, f"{code}\n".encode())
 
     def log_message(self, format: str, *args: object) -> None:
-        """Write no access log line; a request path is not a code."""
+        """Write no access log line. A request path is not a code."""
 
 
 def make_server(exporter: Exporter, host: str, port: int) -> HTTPServer:
@@ -99,14 +99,15 @@ def make_server(exporter: Exporter, host: str, port: int) -> HTTPServer:
 
     Args:
         exporter: The exporter that gives the page.
-        host: The address; only ``127.0.0.1`` passes.
-        port: The port; 0 lets the system choose one.
+        host: The address. Only ``127.0.0.1`` passes.
+        port: The port. 0 lets the system choose one.
 
     Returns:
-        A server that is bound and listens.
+        A server that holds its port and listens.
 
     Raises:
-        ValueError: If the host is not ``127.0.0.1``. No socket is bound.
+        ValueError: If the host is not ``127.0.0.1``.
+            The function binds no socket.
     """
     if host != LOOPBACK:
         raise ValueError("the exporter listens on 127.0.0.1 only")
@@ -137,13 +138,13 @@ def serve_command(
         a: Parsed arguments: ``host`` and ``port``.
         env: Process environment, for ``HOME``.
         home: Data directory.
-        record: Call-log entry (unused; this command logs no call).
+        record: Call-log entry. This command logs no call.
 
     Returns:
         Exit 0 after a stop signal, 2 for a refused host or port or an
-        ``alerts.json`` that cannot be written, 3 for a port that another
+        ``alerts.json`` that it cannot write, 3 for a port that another
         socket holds. The command prints no answer of its
-        own, so no call log line is written.
+        own, so it writes no call log line.
     """
     if a.host != LOOPBACK:
         return _stop(2, "refused", "the host must be 127.0.0.1")

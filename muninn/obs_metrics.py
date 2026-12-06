@@ -115,7 +115,7 @@ def run_stats(home: Path) -> Mapping[str, object] | None:
         answer = json.loads(done.stdout)
     except (subprocess.SubprocessError, OSError, ValueError):
         return None
-    # json.loads gives Any; JSON object keys are always strings.
+    # json.loads gives Any. JSON object keys are always strings.
     return (
         cast("dict[str, object]", answer) if isinstance(answer, dict) else None
     )
@@ -182,7 +182,7 @@ class Exporter:
         stats_runner: StatsRunner,
         now: float,
     ) -> None:
-        """Note the ends of the logs; read and run nothing else.
+        """Note the ends of the logs. Read and run nothing else.
 
         Args:
             home: The data dir.
@@ -375,7 +375,7 @@ class Exporter:
         """Read the size of the store and the free space of the data dir.
 
         Returns:
-            The rows of the two gauges; a missing value gives no row.
+            The rows of the two gauges. A missing value gives no row.
         """
         size: int | None = None
         free: int | None = None

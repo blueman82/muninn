@@ -146,8 +146,8 @@ Muninn records its opening message, copied conversation, and ChatGPT-composed `r
 This result changes with the working directory, and `--all-projects` could find them.
 
 `miss_noterms` (search only) means no searchable terms, and `stages` then has only this key.
-A flag is set only when the call found no hit and no knowledge.
-A flag is not set when the call had an error.
+Muninn sets a flag only when the call found no hit and no knowledge.
+Muninn sets no flag when the call had an error.
 The prompt hook reads no store, so a new `hook prompt` line has no `stages`.
 
 A `hook prompt` line from an earlier release can have `stages`, and `stats` also counts it.
@@ -359,8 +359,9 @@ Only current eligible primary sources and user messages with `direct_owner` prov
 The display must be the last assistant message before the user reply. No message, tool call or tool result can be between them.
 
 The display must be the exact `know decision show` text of the target proposal.
-One user reply backs one decision: a second intent with the same `owner_locator` is refused with `owner_proof`.
-The user reply line and the display line must be indexed `prompt` and `reply` events, so a fork or replay copy cannot back a decision.
+One user reply backs one decision: a second intent with the same `owner_locator` gets the refusal `owner_proof`.
+The user reply line and the display line must be indexed `prompt` and `reply` events.
+Thus a fork or replay copy cannot back a decision.
 
 Input files, labels, claimed IDs, and commands cannot supply proof.
 
@@ -374,8 +375,8 @@ The `states` have these meanings:
 
 | `State` | Meaning |
 |---|---|
-| `waiting_verification` | The `original` reply has not been checked. |
-| `approved_pending` | Approval is checked. The memory has not been recorded. |
+| `waiting_verification` | Muninn has not checked the `original` reply. |
+| `approved_pending` | Muninn checked the approval. It has not recorded the memory. |
 | `saved` | All application changes committed together and have a durable receipt. |
 | `rejected` | A checked user `reject` decision commits no knowledge through this decision. |
 | `blocked` | A necessary check refused `progress`. Examine its finite `code`. |
@@ -556,7 +557,7 @@ Muninn does not redact. Each text that a run read can go into a note sentence.
 
 | Command | What it does |
 |---|---|
-| `muninn ingest [--full]` | Catch up with Claude and Codex transcripts immediately. `--full` rescans everything and imports Cursor history from `MUNINN_CURSOR_DB`, or `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`. Cursor data is read-only and not polled. Answer: `files_seen`, `files_changed`, `events_added`, `events_removed`, `skipped_files`, `unreadable_files`, `skipped_lines`, `failed`, `errors`, `missing`, `duration_s` |
+| `muninn ingest [--full]` | Catch up with Claude and Codex transcripts immediately. `--full` rescans everything and imports Cursor history from `MUNINN_CURSOR_DB`, or `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`. Muninn only reads Cursor data and does not poll it. Answer: `files_seen`, `files_changed`, `events_added`, `events_removed`, `skipped_files`, `unreadable_files`, `skipped_lines`, `failed`, `errors`, `missing`, `duration_s` |
 | `muninn serve [--interval S]` | The managed poller loop (default 60 s). Prints nothing. It is also the only learner. |
 | `muninn stats [--usage]` | Counts, see below |
 | `muninn doctor` | Health checks, see below. Exit 1 if an error-level check is `false`. |
@@ -647,7 +648,7 @@ Errors: `bundle_invalid` (exit 2), `store_exists` (2), `busy` (3), `store_unavai
 It also comes from a newer schema or an unusable store.
 Nothing changes after an error.
 
-A schema 4 bundle is accepted.
+Muninn accepts a schema 4 bundle.
 Muninn upgrades a private copy of its store and leaves the bundle files unchanged.
 A marked schema 2 or schema 3 bundle gives `bundle_invalid` with the field `release` (`cfd04b4`).
 That field gives the release to install first.
@@ -715,7 +716,7 @@ To go back to schema 4, stop Muninn. Then replace `muninn.sqlite` with the copy 
 
 Each `FAILED: <code>` line comes before a `What happened:`, a `Why:` and a `What to do:` line.
 These lines come from a fixed table that prints no path, file content or `exception` text.
-After an upgrade the previous release is erased, and you cannot go back to it (ADR 0001).
+An upgrade erases the previous release, and you cannot go back to it (ADR 0001).
 
 The uninstall command stops the poller and removes the launchd plist.
 It removes Muninn hooks from Claude's `settings.json` and Cursor's `hooks.json`, and Muninn sections from Codex's `config.toml` and plugin cache.
@@ -739,7 +740,7 @@ It checks the manifest, the file names and the SHA-256 of each file before a cha
 A bad bundle gives exit 2 with `bundle_invalid`. A bundle of the local store gives exit 2 with `bundle_is_local`.
 A bundle with a newer schema gives `bundle_invalid`. A marked schema 2 or schema 3 bundle gives `bundle_invalid` with `release`.
 
-A schema 4 bundle is upgraded on a private temp copy in the data home. Muninn removes the copy at the end, also after an error.
+Muninn upgrades a schema 4 bundle on a private temp copy in the data home. Muninn removes the copy at the end, also after an error.
 The merge reads and changes no settings file. The tool output switch has no effect on the merge.
 
 Answer fields: `origin`, `label`, `files`, `added`, `removed`, `scopes` and `counts`.
@@ -844,11 +845,12 @@ A knowledge entry with evidence in kept data stays, and the evidence rows of rem
 The erase writes no tombstone into the bundle, so the receiver gets no list of removed content. It removes each tombstone row and journal line of a removed session or thread. In keep mode it removes each one that names no kept session and no thread of a kept session.
 
 A bundle store of schema 4 becomes a schema 5 store. The new store file has mode 0600. A journal with no line left goes from the bundle and from the `files` of the manifest.
-The erase writes the new SHA-256 of each changed file into `manifest.json`, and `muninn import DIR` accepts the bundle. An error before the files are replaced leaves each bundle file as it was.
+The erase writes the new SHA-256 of each changed file into `manifest.json`, and `muninn import DIR` accepts the bundle. An error before Muninn replaces the files leaves each bundle file as it was.
 
 Without `--yes`, or with `--dry-run`, nothing changes and the answer has `dry_run: true`. Without `--yes` and `--dry-run`, the answer also has `note`.
 The answer has `dry_run`, `mode` (`keep`, `session`, `event`, `match` or `origin`), `bundle` (the absolute path), `removed` and `kept_sessions`.
-An erase that is not a dry run also gives `residue`: 0, or the list of bundle files that hold removed text.
+An erase that is not a dry run also gives `residue`.
+It is 0, or the list of bundle files that hold removed text.
 
 `removed` has the counts `sessions`, `sources`, `events`, `raw_lines`, `knowledge`, `tombstones` and `journal_lines`. A dry run gives the same counts as the run with `--yes`. In a bundle, a dry run only counts with SELECT queries and changes no file.
 The answers and the call log hold counts, codes, ids and paths only.
@@ -857,14 +859,16 @@ Errors, all with exit 2 and no changed file: `selector_missing`, `selector_confl
 
 ## `muninn erase`
 
-Select one session, one event locator, or a literal match of a minimum of four characters after whitespace is trimmed.
+Select one session, one event locator, or a literal match.
+The match has four characters or more without the whitespace at the ends.
+
 `--match` searches event text and governed knowledge content, conditions, claims, evidence excerpts and unresolved content.
 It also examines the archived raw lines, also for the text in escaped JSON format.
 Erase removes a line that matches only there as a full line.
 Erasure follows `support` links and review-read links through earlier revisions.
 Erasure withdraws affected guides, clears explanations and fences affected requests.
 
-Candidates, decision revisions and pending decision locators are cleared too, so an erased candidate cannot be shown or applied.
+Erase also clears candidates, decision revisions and pending decision locators. Thus nobody can show or apply an erased candidate.
 IDs, statuses, digests and timestamps stay for audit.
 Removed text does not go into the call log.
 
@@ -885,7 +889,7 @@ Exit codes: busy 3, hot journal or unavailable store 4, bad arguments 2.
 
 ## `muninn scrub`
 
-TEXT has four characters or more after whitespace is trimmed. If not, the command exits 2.
+TEXT has four characters or more without the whitespace at the ends. If not, the command exits 2.
 A dry run counts what holds TEXT and changes nothing.
 
 `--yes` changes TEXT, plain and JSON-escaped, to `[scrubbed]` in event texts, archived raw lines, knowledge, learning and decision rows.
@@ -1017,7 +1021,7 @@ Only success receipts (also no-change receipts) with current indexed provenance 
 `unresolved_items` counts open items.
 `usage` sums reported per-call usage, and unknown parts stay null.
 `observed_enqueue_busy` counts kept `review_enqueue_busy` log records, and `busy_count_complete` is always `false`.
-Stats read no transcript, so these are indexed observations, not live validation.
+Stats read no transcript, so these numbers come from the index and not from a live check.
 
 ## `muninn doctor`
 
@@ -1034,7 +1038,7 @@ Each check has four fields:
 A null `launchd_job` result does not prove that the service runs.
 It reports constant codes when observation fails: `launchctl_unavailable`, `launchctl_pid_unavailable`, `process_inspection_unavailable`, `process_inspection_timeout`, `process_inspection_failed` and `process_pid_unverified`.
 When `launchctl print` times out or fails, the result is `false` at error level, with `launchctl_timeout` or `launchctl_failed`.
-Each native command has a 60 second limit, and no native message or command line is reported.
+Each native command has a 60 second limit, and Muninn reports no native message or command line.
 
 Exit 0 means only that no error-level check is `false`.
 If doctor reports a stopped service, start it with the system service manager.
@@ -1083,7 +1087,7 @@ Doctor does not stop a service or change data files.
 | `review_abandoned` | `warn` | Recorded abandoned attempts |
 | `review_coverage_gaps` | `warn` | Eligible records without a success receipt with current matching provenance |
 | `review_capture_gaps` | `warn` | New indexed records after the eligible cursor, or eligible records without checked admission provenance |
-| `review_erasure_intent` | Info | A `tombstones.jsonl` journal exists. Its consistency is unverified. |
+| `review_erasure_intent` | Info | A `tombstones.jsonl` journal exists. Muninn does not check its consistency. |
 
 These checks do not prove provider access, scanning or learning success.
 Capture-gap counts do not identify refusal causes.
@@ -1193,7 +1197,7 @@ See `docs/adr/0027-prompt-recall-advisory-or-off.md`.
 | Check | `ls ~/.local/share/muninn/recall.off`, or read `recall_mode` in `muninn doctor`. |
 
 Mode files must be 0600, if not `muninn doctor` fails `file_modes`.
-Their contents are ignored.
+Muninn does not read their contents.
 The change takes effect on the next prompt.
 A new service start is not necessary.
 
