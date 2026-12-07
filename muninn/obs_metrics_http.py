@@ -49,8 +49,8 @@ class _Server(HTTPServer):
     def server_bind(self) -> None:
         """Bind the socket and note the name without a name lookup.
 
-        The base class calls ``socket.getfqdn``. That reverse lookup of
-        127.0.0.1 can take more than 30 s on some hosts, and the server
+        The base class calls ``socket.getfqdn``. On some hosts, that
+        reverse lookup of 127.0.0.1 takes more than 30 s. The server
         listens only after it.
         """
         socketserver.TCPServer.server_bind(self)
@@ -153,10 +153,10 @@ def serve_command(
         record: Call-log entry. This command logs no call.
 
     Returns:
-        Exit 0 after a stop signal, 2 for a refused host or port or an
-        ``alerts.json`` that it cannot write, 3 for a port that another
-        socket holds. The command prints no answer of its
-        own, so it writes no call log line.
+        Exit 0 after a stop signal. Exit 2 for a refused host or port,
+        or for an ``alerts.json`` that it cannot write. Exit 3 for a
+        port that another socket holds. The command prints no answer
+        of its own, so it writes no call log line.
     """
     if a.host != LOOPBACK:
         return _stop(2, "refused", "the host must be 127.0.0.1")

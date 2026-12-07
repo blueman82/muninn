@@ -14,7 +14,7 @@ from typing import cast
 
 __all__ = ["LogTail", "newest_install", "number", "parse"]
 
-# A run of the installer writes at most a few dozen short lines, so the
+# One installer run writes at most a few dozen short lines. Thus the
 # newest step is always in this tail.
 INSTALL_TAIL_BYTES = 64 * 1024
 
@@ -90,8 +90,8 @@ class LogTail:
     """Give the complete lines that a rolling log gets after a start point.
 
     The log rolls to the same name with ``.1``. After a roll, the reader
-    reads the rest of the old file from that name and then the new file
-    from its start, so each line counts one time.
+    reads the rest of the old file from that name. Then it reads the new
+    file from its start. Thus each line counts one time.
     """
 
     def __init__(self, path: Path) -> None:

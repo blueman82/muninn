@@ -1,7 +1,7 @@
 """The fixed names of the exporter: metrics, labels, commands and codes.
 
-Each name and each label value of the metrics page comes from these lists
-or is a short code, so the page cannot hold free text (ADR 0004).
+Each name and label value of the metrics page comes from these lists.
+Or it is a short code. Thus the page cannot hold free text (ADR 0004).
 """
 
 from __future__ import annotations
