@@ -238,13 +238,8 @@ class Exporter:
                 )
                 hist.observe(ms / 1000)
             if cmd in RETRIEVALS:
-                stages = record.get("stages")
-                flags = cast(
-                    "dict[str, object]",
-                    stages if isinstance(stages, dict) else {},
-                )
                 for state in ("all", *MISSES):
-                    if state == "all" or flags.get(state) == 1:
+                    if state == "all" or dig(record, "stages", state) == 1:
                         key = (("cmd", cmd), ("state", state))
                         self.lookups[key] = self.lookups.get(key, 0) + 1
             at = number(record.get("at"))
