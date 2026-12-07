@@ -17,13 +17,16 @@ ALIVE_AT = "alive_at"
 CLOCK_SKEW_S = 5
 
 
-def seconds_since(stamp: object, *, future_ok: bool = True) -> int | None:
+def seconds_since(
+    stamp: object, *, future_ok: bool = True, now: float | None = None
+) -> int | None:
     """Return whole seconds since ``stamp``, or None if it is unusable.
 
     Args:
         stamp: A Unix time from status.json.
         future_ok: Clamp a stamp from the future to zero seconds ago; when
             false, a stamp more than ``CLOCK_SKEW_S`` ahead is unusable.
+        now: The clock to measure from; None means the current time.
 
     Returns:
         The age, or None for a non-number, inf, nan or untrusted stamp.
@@ -31,7 +34,7 @@ def seconds_since(stamp: object, *, future_ok: bool = True) -> int | None:
     if not isinstance(stamp, (int, float)):
         return None
     try:
-        age = time.time() - stamp
+        age = (time.time() if now is None else now) - stamp
         if age < -CLOCK_SKEW_S and not future_ok:
             return None
         return max(0, int(age))
@@ -44,11 +47,56 @@ def _unknown() -> dict[str, Any]:
     return {"index_age_s": None, "poller": "stale"}
 
 
-def freshness(status: Mapping[str, Any] | None) -> dict[str, Any]:
+def heartbeat(
+    status: Mapping[str, Any], now: float | None = None
+) -> tuple[int | None, int | None, float]:
+    """Return the ages and the interval of the poller heartbeat.
+
+    Args:
+        status: Parsed status.json.
+        now: The clock to measure from; None means the current time.
+
+    Returns:
+        The age of the last finished pass, the age of a trusted
+        ``alive_at`` stamp and the poller interval. An unknown age is None.
+        An ``alive_at`` stamp from the future is not trusted.
+    """
+    age = seconds_since(status.get("last_pass_at"), now=now)
+    if age is not None and age > MAX_INDEX_AGE:
+        age = None
+    every = status.get("interval_s")
+    every = every if isinstance(every, (int, float)) and every > 0 else 60
+    alive = seconds_since(status.get(ALIVE_AT), future_ok=False, now=now)
+    return age, alive, float(every)
+
+
+def poller_age(
+    status: Mapping[str, Any], now: float | None = None
+) -> int | None:
+    """Return the age that decides if the poller is alive.
+
+    Args:
+        status: Parsed status.json.
+        now: The clock to measure from; None means the current time.
+
+    Returns:
+        The newer of the last finished pass and the ``alive_at`` stamp, or
+        None when the pass age is unknown.
+    """
+    age, alive, _ = heartbeat(status, now)
+    if age is None:
+        return None
+    return age if alive is None else min(age, alive)
+
+
+def freshness(
+    status: Mapping[str, Any] | None, now: float | None = None
+) -> dict[str, Any]:
     """Return index_age_s and poller ok|stale from a parsed status.json.
 
     Args:
         status: Parsed status.json, or None when the caller has none.
+        now: The clock to measure from; None means the current time.
 
     Returns:
         An empty dict without a status; otherwise the two fields, with the
@@ -59,15 +107,10 @@ def freshness(status: Mapping[str, Any] | None) -> dict[str, Any]:
     """
     if status is None:
         return {}
-    age = seconds_since(status.get("last_pass_at"))
-    if age is None or age > MAX_INDEX_AGE:
+    age, _, every = heartbeat(status, now)
+    seen = poller_age(status, now)
+    if age is None or seen is None:
         return _unknown()
-    every = status.get("interval_s")
-    every = every if isinstance(every, (int, float)) and every > 0 else 60
-    # The index is as old as its last finished pass, but the poller is alive
-    # if it either finished a pass or said so recently.
-    alive = seconds_since(status.get(ALIVE_AT), future_ok=False)
-    seen = age if alive is None else min(age, alive)
     return {
         "index_age_s": age,
         "poller": "ok" if seen <= 3 * every else "stale",

@@ -472,7 +472,7 @@ A subsequent read that goes above its allowance fails the request with `evidence
 | `review_policy_required` | The review policy changed while the request waited. Do not retry unchanged. |
 | `incomplete_window` | The indexed source no longer holds the full admitted window. Index it again or wait for the next window. |
 | `evidence_limit` | Original-source verification exceeded a read limit. Do not retry unchanged. |
-| `evidence_byte_limit`, `evidence_record_limit`, `evidence_work_limit`, `evidence_selection_limit` | The limit that was hit: physical bytes, physical records, database work, or selected content, in that sequence. For JSONL sources, lines before the window start do not count. Cursor sources count from the first record. |
+| `evidence_byte_limit`, `evidence_record_limit`, `evidence_work_limit`, `evidence_selection_limit` | Muninn hit this limit: physical bytes, physical records, database work, or selected content, in that sequence. For JSONL sources, lines before the window start do not count. Cursor sources count from the first record. |
 | `rejected_authority` | The proposed change has no checked user evidence. Muninn rejects it and continues. |
 | `rejected_revision` | Recorded knowledge changed during the review. Muninn runs it again. |
 | `rejected_validation` | The result is not in the required format. Muninn rejects it and continues. |

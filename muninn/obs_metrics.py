@@ -44,6 +44,7 @@ from muninn.obs_metrics_page import (
 )
 from muninn.obs_metrics_rules import Facts, Rules
 from muninn.obs_status import count_field, read_status
+from muninn.query.index_age import freshness, heartbeat, poller_age
 
 __all__ = [
     "COMMANDS",
@@ -63,9 +64,6 @@ STATS_EVERY_S = 86400.0
 STATS_TIMEOUT_S = 600
 INSTALL_ACTIVE_S = 120.0
 INSTALL_QUIET_S = 900.0
-DEFAULT_INTERVAL_S = 60.0
-# The poller counts as stale past this many intervals, as in doctor.
-STALE_INTERVALS = 3
 RETRIEVALS = ("search", "hook prompt")
 ALERTS = "alerts.json"
 UNKNOWN = float("inf")
@@ -144,31 +142,6 @@ def _labels(record: Mapping[str, object]) -> tuple[str, str, str]:
         "other" if code is None else str(code),
         fault,
     )
-
-
-def _beat(
-    status: Mapping[str, object], now: float
-) -> tuple[float, float, float]:
-    """Read the ages of the heartbeat.
-
-    Args:
-        status: The parsed ``status.json``.
-        now: The time of the collect.
-
-    Returns:
-        The interval, the pass age and the alive age. An unknown age is
-        ``inf``.
-    """
-    every = number(status.get("interval_s"))
-    if every is None or every <= 0:
-        every = DEFAULT_INTERVAL_S
-    last, alive = (
-        UNKNOWN if at is None else now - at
-        for at in map(
-            number, (status.get("last_pass_at"), status.get("alive_at"))
-        )
-    )
-    return every, last, alive
 
 
 class Exporter:
@@ -265,13 +238,13 @@ class Exporter:
             self.rules.event(now if at is None else at, name)
 
     def _stats_due(
-        self, now: float, beat: tuple[float, float, float], quiet: bool
+        self, now: float, status: Mapping[str, object], quiet: bool
     ) -> bool:
         """Tell if the daily ``stats`` run may start now.
 
         Args:
             now: The time of the collect.
-            beat: The interval, the pass age and the alive age.
+            status: The parsed ``status.json``.
             quiet: True during an install and its quiet time.
 
         Returns:
@@ -282,10 +255,9 @@ class Exporter:
             self.stats_at is not None and now - self.stats_at < STATS_EVERY_S
         ):
             return False
-        every, last, alive = beat
-        limit = STALE_INTERVALS * every
-        in_pass = alive < last and alive <= limit
-        return not in_pass and min(last, alive) <= limit
+        _, alive, _ = heartbeat(status, now)
+        fresh = freshness(status, now).get("poller") == "ok"
+        return alive is None and fresh
 
     def _write_alerts(self, now: float, active: list[str]) -> None:
         """Write the active rule codes to ``alerts.json`` in place.
@@ -331,17 +303,15 @@ class Exporter:
         installed = newest_install(self.lib)
         since = UNKNOWN if installed is None else now - installed
         quiet = since <= INSTALL_QUIET_S
-        beat = _beat(status, now)
-        if self._stats_due(now, beat, quiet):
+        if self._stats_due(now, status, quiet):
             self._run_stats(now)
-        _, last, alive = beat
+        last, _, _ = heartbeat(status, now)
         pid = count(status.get("pid"))
         pending = dig(self.stats, "reread", "pending")
-        seen = min(last, alive)
         with self.lock:
             last_scrape = self.last_scrape
         facts = Facts(
-            poller_age=None if seen == UNKNOWN else seen,
+            poller_age=poller_age(status, now),
             failed=count_field(status, "failed"),
             pid=pid,
             quiet=quiet,

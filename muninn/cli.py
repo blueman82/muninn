@@ -7,7 +7,7 @@ unavailable (doctor: 0 healthy, 1 not).  Readers never write the store; each
 call appends one allowlisted line to calls.jsonl.
 
 The handlers live in ``cli_read``, ``cli_know``, ``cli_maint``,
-``cli_rebuild``, ``cli_serve`` and ``obs_metrics_http``; the parser in
+``cli_rebuild``, ``cli_serve`` and ``obs_metrics_http``. The parser is in
 ``cli_parser``. The launcher and the launchd jobs call ``main``.
 """
 
