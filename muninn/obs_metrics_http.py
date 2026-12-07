@@ -9,6 +9,7 @@ from __future__ import annotations
 import errno
 import json
 import signal
+import socketserver
 import threading
 import time
 from argparse import Namespace
@@ -44,6 +45,17 @@ class _Server(HTTPServer):
         """
         self.exporter = exporter
         super().__init__((LOOPBACK, port), _Handler)
+
+    def server_bind(self) -> None:
+        """Bind the socket and note the name without a name lookup.
+
+        The base class calls ``socket.getfqdn``. That reverse lookup of
+        127.0.0.1 can take more than 30 s on some hosts, and the server
+        listens only after it.
+        """
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = LOOPBACK
+        self.server_port = int(self.server_address[1])
 
 
 class _Handler(BaseHTTPRequestHandler):

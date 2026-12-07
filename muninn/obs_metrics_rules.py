@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass
 
+from muninn.obs_log import START_CMD
+
 __all__ = ["Facts", "Rules"]
 
 # A crash, a failed read or a restart keeps its rule on this long.
@@ -28,7 +30,7 @@ SEARCH_LIMIT_MS = 4000.0
 WAIT_MS = 4900.0
 WAIT_SHARE = 0.01
 PROMPT = "hook prompt"
-START = "hook session-start"
+START = START_CMD
 SEARCH = "search"
 LOOKUPS = frozenset({"search", "open", "session", "sessions", "quote-check"})
 WATCHED = LOOKUPS | {PROMPT, START}
