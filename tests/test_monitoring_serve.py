@@ -68,25 +68,48 @@ def fetch(url: str, method: str = "GET") -> tuple[int, str, str]:
         return error.code, error.read().decode("utf-8"), kind
 
 
-def wait_for(url: str) -> tuple[int, str, str]:
+def ended(child: subprocess.Popen[bytes]) -> str:
+    """Read the exit code and the stderr of a child that ended.
+
+    Args:
+        child: The child process. It ended or the caller killed it.
+
+    Returns:
+        A short text with the exit code and the stderr of the child.
+    """
+    _, err = child.communicate(timeout=30)
+    text = (err or b"").decode("utf-8", "replace")
+    return f"exit {child.returncode}, stderr: {text!r}"
+
+
+def wait_for(url: str, child: subprocess.Popen[bytes]) -> tuple[int, str, str]:
     """Fetch a page again and again until the server answers.
+
+    The wait stops at once when the child ends before it answers.
 
     Args:
         url: The full address of the page.
+        child: The child process that serves the page.
 
     Returns:
         The status code, the body text and the content type.
 
     Raises:
-        TimeoutError: If the server gives no answer in 30 seconds.
+        AssertionError: If the child ends before it answers. The text
+            holds the exit code and the stderr of the child.
+        TimeoutError: If the server gives no answer in 30 seconds. The
+            text holds the stderr of the killed child.
     """
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
+        if child.poll() is not None:
+            raise AssertionError(f"{url}: child ended, {ended(child)}")
         try:
             return fetch(url)
         except OSError:
             time.sleep(0.1)
-    raise TimeoutError(url)
+    child.kill()
+    raise TimeoutError(f"{url}: no answer, {ended(child)}")
 
 
 def stop(child: subprocess.Popen[bytes]) -> None:
@@ -193,6 +216,27 @@ class ServerTests(ServerCase):
         for host in (*HOSTS, ""):
             with self.assertRaises(ValueError, msg=host):
                 obs_metrics_http.make_server(self.exporter, host, 0)
+
+    def test_server_makes_no_name_lookup(self) -> None:
+        names = ("getfqdn", "gethostbyaddr", "gethostbyname")
+        with contextlib.ExitStack() as stack:
+            lookups = [
+                stack.enter_context(
+                    mock.patch.object(
+                        socket, name, side_effect=AssertionError(name)
+                    )
+                )
+                for name in names
+            ]
+            server = obs_metrics_http.make_server(
+                self.exporter, "127.0.0.1", 0
+            )
+        self.addCleanup(server.server_close)
+        for lookup in lookups:
+            lookup.assert_not_called()
+        self.assertEqual(server.server_address[0], "127.0.0.1")
+        self.assertEqual(server.server_name, "127.0.0.1")
+        self.assertEqual(server.server_port, server.server_address[1])
 
     def test_thousand_scrapes_read_no_store_and_log_nothing(self) -> None:
         self.exporter.collect(time.time())
@@ -302,7 +346,7 @@ class CommandTests(unittest.TestCase):
         )
         self.addCleanup(stop, child)
         base = f"http://127.0.0.1:{port}"
-        status, body, _ = wait_for(base + "/metrics")
+        status, body, _ = wait_for(base + "/metrics", child)
         self.assertEqual(status, 200)
         self.assertIn("muninn_exporter_up 1", body.splitlines())
         self.assertEqual(fetch(base + "/x")[0], 404)
@@ -333,13 +377,14 @@ class CommandTests(unittest.TestCase):
             cwd=ROOT,
             env=self.env,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
         )
         self.addCleanup(stop, child)
-        status, body, _ = wait_for(f"http://127.0.0.1:{port}/metrics")
+        url = f"http://127.0.0.1:{port}/metrics"
+        status, body, _ = wait_for(url, child)
         self.assertEqual(status, 200)
         child.send_signal(signal.SIGTERM)
-        child.wait(timeout=30)
+        child.communicate(timeout=30)
         return body
 
     def test_command_reads_install_log_under_home(self) -> None:
