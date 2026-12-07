@@ -30,10 +30,9 @@ SEARCH_LIMIT_MS = 4000.0
 WAIT_MS = 4900.0
 WAIT_SHARE = 0.01
 PROMPT = "hook prompt"
-START = START_CMD
 SEARCH = "search"
 LOOKUPS = frozenset({"search", "open", "session", "sessions", "quote-check"})
-WATCHED = LOOKUPS | {PROMPT, START}
+WATCHED = LOOKUPS | {PROMPT, START_CMD}
 
 
 @dataclass(frozen=True)
@@ -174,7 +173,7 @@ class Rules:
         lookups = self._window(now, HOOK_WINDOW_S, LOOKUPS)
         waits = sum(1 for ms in lookups if ms >= WAIT_MS)
         prompts = self._window(now, HOOK_WINDOW_S, frozenset({PROMPT}))
-        starts = self._window(now, HOOK_WINDOW_S, frozenset({START}))
+        starts = self._window(now, HOOK_WINDOW_S, frozenset({START_CMD}))
         searches = self._window(now, SEARCH_WINDOW_S, frozenset({SEARCH}))
 
         def recent(at: float | None) -> bool:

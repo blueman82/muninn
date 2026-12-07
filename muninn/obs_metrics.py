@@ -270,13 +270,13 @@ class Exporter:
             self.rules.event(now if at is None else at, name)
 
     def _stats_due(
-        self, now: float, status: Mapping[str, object], quiet: bool
+        self, now: float, beat: tuple[float, float, float], quiet: bool
     ) -> bool:
         """Tell if the daily ``stats`` run may start now.
 
         Args:
             now: The time of the collect.
-            status: The parsed ``status.json``.
+            beat: The interval, the pass age and the alive age.
             quiet: True during an install and its quiet time.
 
         Returns:
@@ -287,7 +287,7 @@ class Exporter:
             self.stats_at is not None and now - self.stats_at < STATS_EVERY_S
         ):
             return False
-        every, last, alive = _beat(status, now)
+        every, last, alive = beat
         limit = STALE_INTERVALS * every
         in_pass = alive < last and alive <= limit
         return not in_pass and min(last, alive) <= limit
@@ -336,10 +336,12 @@ class Exporter:
         installed = newest_install(self.lib)
         since = UNKNOWN if installed is None else now - installed
         quiet = since <= INSTALL_QUIET_S
-        if self._stats_due(now, status, quiet):
+        beat = _beat(status, now)
+        if self._stats_due(now, beat, quiet):
             self._run_stats(now)
-        _, last, alive = _beat(status, now)
+        _, last, alive = beat
         pid = count(status.get("pid"))
+        pending = dig(self.stats, "reread", "pending")
         seen = min(last, alive)
         with self.lock:
             last_scrape = self.last_scrape
@@ -348,7 +350,7 @@ class Exporter:
             failed=count_field(status, "failed"),
             pid=pid,
             quiet=quiet,
-            pending=count(dig(self.stats, "reread", "pending")) or 0,
+            pending=count(pending) or 0,
             mismatches=count(self.stats.get("hash_mismatches")) or 0,
             last_scrape=last_scrape,
         )
@@ -359,7 +361,7 @@ class Exporter:
             ("poller_pid", [] if pid is None else [((), pid)]),
             ("install_active", [((), int(since <= INSTALL_ACTIVE_S))]),
             ("install_last_timestamp_seconds", _known(installed)),
-            ("reread_pending", single(dig(self.stats, "reread", "pending"))),
+            ("reread_pending", single(pending)),
             *self._disk(),
             ("stats_run_seconds", _known(self.stats_s)),
             *(
