@@ -360,7 +360,7 @@ The display must be the last assistant message before the user reply. No message
 
 The display must be the exact `know decision show` text of the target proposal.
 One user reply backs one decision: a second intent with the same `owner_locator` gets the refusal `owner_proof`.
-The user reply line and the display line must be indexed `prompt` and `reply` events.
+The user reply line and the display line must be `prompt` and `reply` events in the index.
 Thus a fork or replay copy cannot back a decision.
 
 Input files, labels, claimed IDs, and commands cannot supply proof.
@@ -466,7 +466,7 @@ A subsequent read that goes above its allowance fails the request with `evidence
 | Code | Meaning and response |
 |---|---|
 | `deadline` | The run exceeded its time limit. The third time-out with the current policy fails the request. |
-| `unavailable` | The model CLI was not found, failed or answered with an error. Muninn retries after 5 s, 30 s, then each hour, with no end. |
+| `unavailable` | Muninn did not find the model CLI, or the CLI failed or answered with an error. Muninn retries after 5 s, 30 s, then each hour, with no end. |
 | `config` | Muninn has no safe cause for this error. Run `muninn doctor --pretty`. |
 | `source_unavailable` | The source transcript is no longer an indexed active primary source. Index it again. Do not retry unchanged. |
 | `review_policy_required` | The review policy changed while the request waited. Do not retry unchanged. |
@@ -476,7 +476,7 @@ A subsequent read that goes above its allowance fails the request with `evidence
 | `rejected_authority` | The proposed change has no checked user evidence. Muninn rejects it and continues. |
 | `rejected_revision` | Recorded knowledge changed during the review. Muninn runs it again. |
 | `rejected_validation` | The result is not in the required format. Muninn rejects it and continues. |
-| `rejected_evidence` | Source evidence is not available, changed, or cannot be checked. |
+| `rejected_evidence` | Source evidence is not available or changed, or Muninn cannot check it. |
 | `rejected_scope` | The change is not in the admitted project scope. |
 | `rejected_erased` | An erase record excludes the evidence. |
 | `rejected_fenced` | A different worker took control of the request. Muninn excludes this result. |
@@ -763,7 +763,7 @@ The merge does not replace a line that the store has.
 
 The merge maps each scope in this sequence. A local git scope with the same remote URL of `origin` comes first.
 Then it uses a local scope at the same path in the local home folder. After that, it uses a local scope with the same key.
-If none of these is found, the scope keeps its key, and the merge adds an alias row. Two URLs match after Muninn trims spaces, a last `/` and a last `.git`, and lowercases them.
+If Muninn finds none of these, the scope keeps its key, and the merge adds an alias row. Two URLs match after Muninn trims spaces, a last `/` and a last `.git`, and lowercases them.
 
 ## Origins
 
@@ -789,7 +789,7 @@ Imported knowledge matches when an event of its evidence has the scope of the cu
 It goes through the same eligibility checks as local knowledge, with the recorded scope of the item.
 
 The imported part uses only the bytes that stay below the block limit.
-An item that does not fit is not shown, and Muninn does not cut it.
+Muninn does not show an item that does not fit, and does not cut it.
 With no matching item, the block is the same as before.
 To remove it, run `muninn erase --origin LABEL --yes`.
 
