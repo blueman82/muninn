@@ -1,4 +1,4 @@
-"""The loopback address of the exporter is written in one place only."""
+"""The package writes the loopback address in one place only."""
 
 from __future__ import annotations
 
