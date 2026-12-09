@@ -87,7 +87,19 @@ Read `detail` before taking a step.
 - `recall_mode` reports the prompt recall mode: `advisory` or `off`.
   The file `recall.off` in the data directory gives `off`.
   With no `recall.off`, the mode is `advisory`, with or without the file `recall.advisory`.
-  This is informational, and each value is a user choice.
+  This is informational. The user selects each value.
+
+## Monitoring checks
+
+- `monitor_alerts` reports the active alert codes of `alerts.json`.
+  With no file `monitoring.on`, monitoring is off and `detail` is `off`.
+  An active code gives `false`, and `detail` holds the codes, joined with `,`.
+  A file older than 5 min gives `monitor_stale`.
+  A missing or broken file gives null with `alerts_unreadable`.
+- `metrics_job` checks the `com.muninn.metrics` service.
+  It shows only when monitoring is on.
+  It uses the same steps and codes as `launchd_job`.
+- The two checks are warnings. They do not change the exit code.
 
 ## Learning checks
 
@@ -99,9 +111,9 @@ They read no transcript text.
 - `review_admission` reports `open` when learning is on and `closed` when it is off.
   This is informational.
 
-- `review_config` reports the number of past attempts with the error code `config`.
+- `review_config` reports the number of earlier attempts with the error code `config`.
 
-- `review_process_deadline` reports a recorded deadline error or an unfinished attempt past the deadline.
+- `review_process_deadline` reports a recorded deadline error or an unfinished attempt after the deadline.
   It does not prove that a related OS task is active or that it stopped.
 
 - `review_commit_delay` and `review_cancel_delay` report finalisation that did not finish on time.
@@ -112,6 +124,7 @@ They read no transcript text.
   Equal endpoints cannot prove that content between them did not change.
   Missing, changed, or erased source records leave coverage unproved.
   Capture-gap counts do not identify refusal causes.
+
   New capture and catch-up log entries keep `evidence_limit` for source-read refusals.
   Those limits include traversal of the counted records and selected text.
   For JSONL sources, records before the window start do not count.
