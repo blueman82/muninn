@@ -19,11 +19,9 @@ from muninn.platform_io import open_regular
 __all__ = [
     "ALERTS",
     "MONITORING_ON",
-    "STALE",
     "alert_codes",
     "monitor_alerts_check",
     "monitoring_on",
-    "read_alerts",
 ]
 
 ALERTS = "alerts.json"
@@ -47,7 +45,7 @@ def monitoring_on(home: Path) -> bool:
     return (home / MONITORING_ON).exists()
 
 
-def read_alerts(home: Path, now: float) -> tuple[str, ...] | None:
+def _read_alerts(home: Path, now: float) -> tuple[str, ...] | None:
     """Read the active codes of ``alerts.json``.
 
     A stale file gives only ``monitor_stale``, because its codes can be old.
@@ -93,7 +91,7 @@ def alert_codes(home: Path) -> tuple[str, ...]:
     """
     if not monitoring_on(home):
         return ()
-    return read_alerts(home, time.time()) or ()
+    return _read_alerts(home, time.time()) or ()
 
 
 def monitor_alerts_check(home: Path) -> tuple[str, bool | None, str, str]:
@@ -107,7 +105,7 @@ def monitor_alerts_check(home: Path) -> tuple[str, bool | None, str, str]:
     """
     if not monitoring_on(home):
         return ("monitor_alerts", True, "off", "warn")
-    codes = read_alerts(home, time.time())
+    codes = _read_alerts(home, time.time())
     if codes is None:
         return ("monitor_alerts", None, "alerts_unreadable", "warn")
     return ("monitor_alerts", not codes, ",".join(codes), "warn")

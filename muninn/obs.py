@@ -368,28 +368,26 @@ def _launchd_job(
     Returns:
         The check result.
     """
-
-    def result(ok: bool | None, detail: str) -> CheckResult:
-        return _result(name, ok, detail, level)
-
     try:
         job = run(["launchctl", "print", f"gui/{os.getuid()}/{label}"])
     except OSError:
-        return result(None, "launchctl_unavailable")
+        return _result(name, None, "launchctl_unavailable", level)
     if job.returncode:
         detail = {127: "launchctl_unavailable", 124: "launchctl_timeout"}
-        return result(
+        return _result(
+            name,
             None if job.returncode == 127 else False,
             detail.get(job.returncode, "launchctl_failed"),
+            level,
         )
     found = re.findall(rb"^\s*pid = (\d+)\s*$", job.stdout, re.MULTILINE)
     if len(found) != 1 or int(found[0]) <= 0:
-        return result(None, "launchctl_pid_unavailable")
+        return _result(name, None, "launchctl_pid_unavailable", level)
     pid = str(int(found[0]))
     try:
         process = run(["ps", "-o", "pid=", "-p", pid])
     except OSError:
-        return result(None, "process_inspection_unavailable")
+        return _result(name, None, "process_inspection_unavailable", level)
     verified = (
         process.returncode == 0 and process.stdout.strip() == pid.encode()
     )
@@ -398,9 +396,11 @@ def _launchd_job(
         127: "process_inspection_unavailable",
         124: "process_inspection_timeout",
     }
-    return result(
+    return _result(
+        name,
         True if verified else None,
         detail.get(process.returncode, "process_inspection_failed"),
+        level,
     )
 
 
