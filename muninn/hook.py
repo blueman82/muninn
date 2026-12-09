@@ -24,15 +24,17 @@ from muninn.hook_retrieval import (
     recall_mode,
 )
 from muninn.hook_start import render_block
-from muninn.hook_status import failure_notice as _notice
 from muninn.hook_status import (
+    alert_line,
     learning_status,
     start_trace,
     status_line,
     store_reason,
 )
+from muninn.hook_status import failure_notice as _notice
 from muninn.hook_status import scope_label as _label
 from muninn.knowledge_imported import imported_entries
+from muninn.obs_alerts import alert_codes
 from muninn.platform_io import open_regular
 from muninn.query.answers import knowledge_scopes
 from muninn.review_settings import is_enabled
@@ -46,6 +48,26 @@ __all__ = [
     "render_block",
     "session_start",
 ]
+
+# Cursor shows no human line from a hook (ADR 0035).
+ALERT_PROVIDERS = ("claude", "codex")
+
+
+def _alerts(env: Mapping[str, str], provider: str) -> str:
+    """Give the alert line for the provider, or an empty text.
+
+    Args:
+        env: Environment, for the data directory.
+        provider: Provider that invoked the hook.
+
+    Returns:
+        The line of the active alert codes, or ``""`` when none is active.
+    """
+    if provider not in ALERT_PROVIDERS:
+        return ""
+    codes = alert_codes(store.data_home(env))
+    return alert_line(codes) if codes else ""
+
 
 # Codex counts additionalContext in tokens. SessionStart gets 1500
 # (integrations/codex/hooks/hooks.json). Dense refs and timestamps cost
@@ -252,7 +274,8 @@ def _respond(
     """Answer SessionStart.
 
     Disabled or subagent gives ``{}``; otherwise ``build`` runs and its
-    text is wrapped in the provider's hook output.
+    text is wrapped in the provider's hook output. An active alert line
+    comes first in ``systemMessage``, also when the block has no text.
 
     Returns:
         The hook output, or ``{}`` when there is nothing to say.
@@ -265,9 +288,10 @@ def _respond(
     if _skip_as_subagent(data, provider):
         trace["skipped"] = "subagent"
         return {}
+    alerts = _alerts(env, provider)
     text = _build_text(build, data, env, trace)
     if not text:
-        return {}
+        return {"systemMessage": alerts} if alerts else {}
     out: dict[str, object] = {
         "hookSpecificOutput": {
             "hookEventName": "SessionStart",
@@ -275,9 +299,8 @@ def _respond(
         }
     }
     issue = trace.pop("learning_notice", None)
-    out["systemMessage"] = (
-        issue if isinstance(issue, str) else status_line(trace)
-    )
+    status = issue if isinstance(issue, str) else status_line(trace)
+    out["systemMessage"] = f"{alerts}\n{status}" if alerts else status
     return out
 
 
@@ -366,7 +389,8 @@ def prompt_submit(
 
     Advisory sends static search guidance. No mode reads the store, so a
     prompt never gets memory text or earlier event text. Empty, slash and
-    subagent prompts get nothing.
+    subagent prompts get no guidance. Each mode adds the alert line of
+    ``alerts.json`` as ``systemMessage`` when an alert is active.
 
     Args:
         payload: The provider's hook payload; non-objects count as empty.
@@ -382,10 +406,13 @@ def prompt_submit(
     if env.get("MUNINN_HOOK_DISABLE") == "1":
         trace["skipped"] = "disabled"
         return {}
+    # Recall off must not hide an alert (ADR 0035).
+    alerts = _alerts(env, provider)
+    shown: dict[str, object] = {"systemMessage": alerts} if alerts else {}
     if recall_mode(store.data_home(env)) == MODE_OFF:  # owner switch
         trace["skipped"] = "recall_off"
-        return {}
+        return shown
     trace["skipped"] = "recall_advisory"
     if _skip_as_subagent(as_payload(payload), provider):
-        return {}
-    return advisory_output(payload)
+        return shown
+    return advisory_output(payload) | shown

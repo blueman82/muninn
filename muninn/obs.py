@@ -18,6 +18,7 @@ from typing import TypedDict
 
 from muninn import ingest, platform_io, store
 from muninn.knowledge_read import read_snapshot
+from muninn.obs_alerts import monitor_alerts_check, monitoring_on
 from muninn.obs_log import ROTATE_BYTES, actor, log_call, log_poller
 from muninn.obs_stats import db_space, human_bytes, reread, review_stats, stats
 from muninn.obs_status import (
@@ -61,6 +62,7 @@ FREE_WARN_RATIO = 0.25
 FREE_WARN_BYTES = 64 * 1024**2
 
 LABEL = "com.muninn"
+METRICS_LABEL = "com.muninn.metrics"
 # The installer parks a superseded release under this prefix until it
 # deletes it (install/steps_release.py names the same string; the
 # installer is not importable from the runtime).
@@ -353,27 +355,41 @@ def _release_leftovers(env: Mapping[str, str]) -> CheckResult:
     return _result("release_leftovers", not left, ",".join(left), level="warn")
 
 
-def _launchd_job() -> CheckResult:
-    """Check whether launchd's positive PID is visible as a live process."""
+def _launchd_job(
+    name: str = "launchd_job", label: str = LABEL, level: str = "error"
+) -> CheckResult:
+    """Check whether launchd's positive PID is visible as a live process.
+
+    Args:
+        name: The name of the check.
+        label: The launchd label of the service.
+        level: The level of the check.
+
+    Returns:
+        The check result.
+    """
+
+    def result(ok: bool | None, detail: str) -> CheckResult:
+        return _result(name, ok, detail, level)
+
     try:
-        job = run(["launchctl", "print", f"gui/{os.getuid()}/{LABEL}"])
+        job = run(["launchctl", "print", f"gui/{os.getuid()}/{label}"])
     except OSError:
-        return _result("launchd_job", None, "launchctl_unavailable")
+        return result(None, "launchctl_unavailable")
     if job.returncode:
         detail = {127: "launchctl_unavailable", 124: "launchctl_timeout"}
-        return _result(
-            "launchd_job",
+        return result(
             None if job.returncode == 127 else False,
             detail.get(job.returncode, "launchctl_failed"),
         )
     found = re.findall(rb"^\s*pid = (\d+)\s*$", job.stdout, re.MULTILINE)
     if len(found) != 1 or int(found[0]) <= 0:
-        return _result("launchd_job", None, "launchctl_pid_unavailable")
+        return result(None, "launchctl_pid_unavailable")
     pid = str(int(found[0]))
     try:
         process = run(["ps", "-o", "pid=", "-p", pid])
     except OSError:
-        return _result("launchd_job", None, "process_inspection_unavailable")
+        return result(None, "process_inspection_unavailable")
     verified = (
         process.returncode == 0 and process.stdout.strip() == pid.encode()
     )
@@ -382,8 +398,7 @@ def _launchd_job() -> CheckResult:
         127: "process_inspection_unavailable",
         124: "process_inspection_timeout",
     }
-    return _result(
-        "launchd_job",
+    return result(
         True if verified else None,
         detail.get(process.returncode, "process_inspection_failed"),
     )
@@ -445,7 +460,10 @@ def doctor(home: Path, env: Mapping[str, str]) -> DoctorReport:
         _roots_readable(env),
         _roots_present(env),
         _result(*recall_mode_check(home)),
+        _result(*monitor_alerts_check(home)),
     ]
+    if monitoring_on(home):
+        checks.append(_launchd_job("metrics_job", METRICS_LABEL, "warn"))
     ok = all(c["ok"] is not False for c in checks if c["level"] == "error")
     report: DoctorReport = {"ok": ok, "checks": checks}
     return report

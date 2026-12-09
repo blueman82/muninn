@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import cast
 
 from muninn import platform_io, store
+from muninn.obs_alerts import ALERTS
 from muninn.obs_metrics_logs import LogTail, newest_install, number
 from muninn.obs_metrics_names import (
     CALL_EDGES,
@@ -67,7 +68,6 @@ DEFAULT_INTERVAL_S = 60.0
 # The poller counts as stale past this many intervals, as in doctor.
 STALE_INTERVALS = 3
 RETRIEVALS = ("search", "hook prompt")
-ALERTS = "alerts.json"
 UNKNOWN = float("inf")
 # The same start as bin/muninn: the package folder goes first on the path.
 _CHILD = """
