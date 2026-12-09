@@ -217,10 +217,9 @@ Answer (2026-11-16): accept the 2,000-byte cap for agent paths (hook recall, kno
   the provider's start-block limit (Claude and Cursor 4,000 bytes, Codex 2,800). Page 1
   is the start block; `muninn know context --page N [--provider P]` prints page N as
   text. A page shows a memory larger than itself alone, as "memory too long: run muninn
-  know show K_x". The footer "▓ k more memories. When the task needs project history,
-  run muninn know search "terms from the task" in the project directory. To browse more
-  notes, run muninn know context --page N+1" replaces the
-  old omission line; Codex adds `--provider codex`. The wording of this footer
-  changed on 2026-12-02 and on 2026-12-09, when it began to name a task search
-  before the next page. Page 1 now stops at the first memory
+  know show K_x". The footer ``▓ k more memories. To find the ones for this task, run
+  `muninn know search "<words>"`; for the next page, run `muninn know context --page
+  N+1` `` replaces the old omission line; Codex adds `--provider codex`. The wording of
+  this footer changed on 2026-12-02 and on 2026-12-09, when it began to name a memory
+  search before the next page. Page 1 now stops at the first memory
   that does not fit, where the old block skipped it and tried later ones.

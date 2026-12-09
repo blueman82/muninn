@@ -1123,12 +1123,14 @@ The file `recall.advisory` and no file give the same result.
 Empty prompts, slash commands and subagent prompts print `{}`.
 `MUNINN_HOOK_DISABLE=1` silences all hooks.
 
-The static instruction tells the model to use `search` on demand when project history is necessary.
-Start with `--kind prompt` for user decisions or `--kind reply` for assistant reports.
+The static instruction names two searches that the model runs on demand when project history is necessary.
+For recorded decisions, preferences and rules, it names `muninn know search`.
+`K_` IDs go through `muninn know show --proof`.
+For what earlier sessions said, tried or built, it names `muninn search`.
+Use `--kind prompt` for what the user said or `--kind reply` for assistant reports.
 Refine or widen as necessary.
 Open `original` refs before using earlier claims.
 
-`K_` IDs go through `muninn know show`.
 `E_` IDs are not open refs.
 Missing related `evidence` must be reported as unknown.
 
@@ -1152,7 +1154,7 @@ Each group shows the newest first. Global memories use the same sequence.
 
 Muninn takes memories in sequence until the next one does not fit. That one starts page 2.
 A memory larger than a full page shows `memory too long: run muninn know show K_ID`.
-When memories are left out, the footer `▓ <k> more memories. When the task needs project history, run muninn know search "terms from the task" in the project directory. To browse more notes, run muninn know context --page 2` points to the next page (Codex adds `--provider codex`).
+When memories are left out, the footer ``▓ <k> more memories. To find the ones for this task, run `muninn know search "<words>"`; for the next page, run `muninn know context --page 2` `` points to the next page (Codex adds `--provider codex`).
 
 The `usage` text tells agents to check current revisions and open cited `originals`.
 

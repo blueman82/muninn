@@ -99,9 +99,9 @@ class RenderTests(HookCase):
         self.assertLessEqual(len(block.encode()), hook.CODEX_BLOCK_LIMIT)
         self.assertGreaterEqual(block.count("\n▓ 1: K_"), 1)
         self.assertIn(
-            "more memories. When the task needs project history, run muninn"
-            ' know search "terms from the task" in the project directory.'
-            " To browse more notes, run muninn know context --page 2",
+            "more memories. To find the ones for this task, run `muninn know"
+            ' search "<words>"`; for the next page, run `muninn know context'
+            " --page 2",
             block,
         )
 
@@ -138,15 +138,14 @@ class RenderTests(HookCase):
         self.assertTrue(tiny.endswith(CLOSE))
         self.assertIn(hook_frame.USAGE, tiny)
         self.assertNotIn("▓ 1:", tiny)
-        small = hook.render_block(context, "repo", limit=len(OPEN) + 1010)[0]
+        small = hook.render_block(context, "repo", limit=len(OPEN) + 960)[0]
         # Too small for a memory: its look-up line stands in for it.
         self.assertIn("▓ MUNINN MEMORY · repo · 1 of 9", small)
         self.assertIn("1. memory too long: run muninn know show", small)
         self.assertIn(
-            "▓ 8 more memories. When the task needs project history, run"
-            ' muninn know search "terms from the task" in the project'
-            " directory. To browse more notes, run muninn know context"
-            " --page 2",
+            "▓ 8 more memories. To find the ones for this task, run"
+            ' `muninn know search "<words>"`; for the next page, run'
+            " `muninn know context --page 2`",
             small,
         )
 
