@@ -35,6 +35,11 @@ def parser() -> argparse.ArgumentParser:
         help="a new machine: no data, launchd job or release yet",
     )
     ap.add_argument("--home", type=Path)
+    ap.add_argument(
+        "--monitoring",
+        choices=("on", "off"),
+        help="turn local monitoring on or off with no question",
+    )
     return ap
 
 
@@ -73,6 +78,7 @@ def install_main(argv: Sequence[str] | None = None) -> int:
         fresh=args.fresh,
         upgrade=args.upgrade,
         default_home=default_home,
+        monitoring={"on": True, "off": False}.get(args.monitoring),
     )
     ctx.log_path = None if args.dry_run else ctx.lib / "install.log"
     return _run(ctx, args)
@@ -95,9 +101,12 @@ def _run(ctx: Ctx, args: argparse.Namespace) -> int:
         ctx.cursor_hooks = installer.choose_cursor_hooks(ctx)
         ctx.recall_mode = installer.choose_recall_mode(ctx)
         ctx.tool_output = installer.choose_tool_output(ctx)
+        ctx.monitoring = installer.choose_monitoring(ctx)
         installer.install(ctx, args.repo.resolve(), args.sha)
     except (StepFailedError, ce.RefusedError, ce.RacedError, OSError) as exc:
         return fail(str(exc))
+    # After the install: a missing or failed brew cannot fail it.
+    installer.offer_brew(ctx)
     return 0
 
 

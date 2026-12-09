@@ -78,6 +78,11 @@ from install.steps_config import (
     set_recall_mode,
     set_tool_output,
 )
+from install.steps_monitoring import (
+    choose_monitoring as choose_monitoring,
+)
+from install.steps_monitoring import offer_brew as offer_brew
+from install.steps_monitoring import set_monitoring
 from install.steps_release import (
     fresh,
     history_upgrade,
@@ -174,6 +179,7 @@ __all__ = [
     "run_real",
     "save",
     "set_line",
+    "set_monitoring",
     "snapshot_store",
     "start_new",
     "steps",
@@ -197,6 +203,7 @@ FRESH_STEPS: tuple[Step, ...] = (
     set_recall_mode,
     set_tool_output,
     start_new,
+    set_monitoring,
     verify,
     prune,
 )
@@ -213,6 +220,7 @@ UPGRADE_STEPS: tuple[Step, ...] = (
     set_recall_mode,
     set_tool_output,
     restart,
+    set_monitoring,
     verify,
     prune,
 )

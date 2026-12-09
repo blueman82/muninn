@@ -694,9 +694,10 @@ The alert rules are `poller_stale`, `poller_crash`, `reads_failing`, `pass_faile
 | `bin/muninn-install` | Installs a new release or upgrades the installed one at HEAD, restarts the poller and runs doctor. |
 | `bin/muninn-install --check` | Preview in plain sentences. Writes no files. |
 | `bin/muninn-install --status` | Compares the installed commit with HEAD. |
+| `bin/muninn-install --monitoring on\|off` | Installs or upgrades, and turns local monitoring on or off with no question. See "Local monitoring". |
 | `bin/muninn-uninstall [--dry-run] [--purge-data]` | Same as `bin/muninn-install --uninstall`. |
 
-Other arguments go to `install.installer`: `--repo`, `--sha`, `--fresh`, `--upgrade`, `--dry-run`, `--home`.
+Other arguments go to `install.installer`: `--repo`, `--sha`, `--fresh`, `--upgrade`, `--dry-run`, `--home`, `--monitoring`.
 
 A new install finishes transcript indexing (and Cursor history when available) before it activates the release.
 Each install shows the prompt mode and asks for it (see "Switch behavior"). Learning starts off.
@@ -719,6 +720,12 @@ These lines come from a fixed table that prints no path, file content or `except
 An upgrade erases the previous release, and you cannot go back to it (ADR 0001).
 
 The uninstall command stops the poller and removes the launchd plist.
+
+It also stops the service `com.muninn.metrics` and removes its plist, when that plist exists.
+It removes `alerts.json` and `monitoring.on` before it moves or deletes the data directory.
+It erases `~/.local/share/muninn-monitoring/`, also without `--purge-data`.
+Then it prints a line that tells you to remove the Homebrew changes by hand.
+
 It removes Muninn hooks from Claude's `settings.json` and Cursor's `hooks.json`, and Muninn sections from Codex's `config.toml` and plugin cache.
 It removes `~/.local/lib/muninn`, and `~/.local/bin/muninn` only when the link points into that directory.
 It moves the data directory to `~/.local/share/muninn-removed-<ts>/muninn`.
@@ -727,6 +734,61 @@ With `--purge-data`, it removes the data directory and does not move it.
 `--dry-run` writes nothing.
 It prints one line for each step and ends with `uninstall done`, `dry run only: nothing was removed`, or `muninn is not installed here` (exit 0).
 A configuration it cannot safely edit prints `FAILED: <why>` (exit 1).
+
+### Local monitoring
+
+Monitoring is optional, and it is off by default (ADR 0035).
+The file `monitoring.on` in the data directory holds the value. No file means off.
+
+Each install shows the current value and the question `Monitoring: [o]n or o[f]f (default: X)?`.
+X is `on` or `off`, the current value.
+The answers `o` and `on` select on. The answers `f` and `off` select off. Each other answer keeps the current value.
+
+The flag `--monitoring on` or `--monitoring off` sets the value with no question.
+With no flag and no terminal, or with `--check` or `--dry-run`, the install keeps the current value.
+
+With monitoring on, an install does these steps after the poller starts:
+
+1. It makes `monitoring.on` with mode 0600.
+2. It checks `launchd/com.muninn.metrics.plist` of the release and writes it to `~/Library/LaunchAgents/`.
+3. It starts the service `com.muninn.metrics`. An upgrade restarts it with `launchctl kickstart -k`.
+4. It writes the files below in `~/.local/share/muninn-monitoring/`. Each folder has mode 0700, and each file has mode 0600.
+
+| File | What it holds |
+|---|---|
+| `prometheus.args` | The Prometheus flags: `127.0.0.1:9090`, 365 days and a limit of 5 GB. |
+| `prometheus.yml` | One scrape target, `127.0.0.1:9479`, each 60 s. |
+| `grafana.ini` | `http_addr = 127.0.0.1`, `http_port = 3000` and the path of the password file. |
+| `provisioning/datasources/muninn.yaml` | The Prometheus data source at `http://127.0.0.1:9090`. |
+| `provisioning/dashboards/muninn.yaml` | The folder of the dashboard. |
+| `dashboards/muninn.json` | The Muninn dashboard. |
+| `grafana-admin-password` | The Grafana admin password, from `secrets.token_urlsafe(24)`. |
+
+The repository holds the templates in `integrations/monitoring/`.
+An install keeps each of these files when it is there, and it prints its path.
+The dashboard is different: each install replaces `dashboards/muninn.json`.
+
+The password goes to no output and no log. The install prints only the path of its file.
+Grafana reads the password from the file with `$__file{...}`.
+No file points Grafana at `muninn.sqlite`.
+
+After the install, it prints `brew install prometheus grafana` and the steps to do by hand.
+On a terminal, it then shows `Install Prometheus and Grafana now with Homebrew? [y/N]`.
+Only `y` or `yes` runs that command. `--check`, `--dry-run` and a run with no terminal do not run `brew`.
+When `brew` is not there or fails, the install prints a note and ends with exit 0.
+The installer does not read or write a Homebrew file.
+
+Do these steps by hand after the Homebrew install:
+
+1. Put the lines of `~/.local/share/muninn-monitoring/prometheus.args` in the `prometheus.args` file of Homebrew.
+2. Start Grafana with the config file `~/.local/share/muninn-monitoring/grafana.ini`.
+3. Start the two Homebrew services. Then open `http://127.0.0.1:3000` and log in as `admin`.
+
+With monitoring off, an install adds no file, no service and no listener, and it shows no `brew` question.
+An install that turns monitoring off stops `com.muninn.metrics` and removes its plist.
+It also removes `alerts.json` and `monitoring.on`.
+It keeps `~/.local/share/muninn-monitoring/` and the Homebrew packages.
+A rollback puts back the monitoring condition from before the run. It does not change the folder `muninn-monitoring`.
 
 ## Merging a bundle
 
@@ -1128,6 +1190,7 @@ For recorded decisions, preferences and rules, it names `muninn know search`.
 `K_` IDs go through `muninn know show --proof`.
 For what earlier sessions said, tried or built, it names `muninn search`.
 Use `--kind prompt` for what the user said or `--kind reply` for assistant reports.
+
 Refine or widen as necessary.
 Open `original` refs before using earlier claims.
 
@@ -1154,7 +1217,13 @@ Each group shows the newest first. Global memories use the same sequence.
 
 Muninn takes memories in sequence until the next one does not fit. That one starts page 2.
 A memory larger than a full page shows `memory too long: run muninn know show K_ID`.
-When memories are left out, the footer ``▓ <k> more memories. To find the ones for this task, run `muninn know search "<words>"`; for the next page, run `muninn know context --page 2` `` points to the next page (Codex adds `--provider codex`).
+When memories are left out, a footer points to the next page.
+Codex adds `--provider codex` to it.
+The footer is:
+
+```text
+▓ <k> more memories. To find the ones for this task, run `muninn know search "<words>"`; for the next page, run `muninn know context --page 2`
+```
 
 The `usage` text tells agents to check current revisions and open cited `originals`.
 

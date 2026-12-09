@@ -1,0 +1,10 @@
+# Prometheus reads the Muninn exporter on 127.0.0.1 each minute.
+global:
+  scrape_interval: 60s
+  evaluation_interval: 60s
+
+scrape_configs:
+  - job_name: muninn
+    scrape_interval: 60s
+    static_configs:
+      - targets: ["127.0.0.1:9479"]
