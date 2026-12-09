@@ -223,8 +223,10 @@ If `recall.off` exists in the data directory, the hook prints `{}`. Each install
 
 With no `recall.off`, the hook gives a short instruction to use `muninn search` (advisory). The file `recall.advisory` changes nothing.
 The mode does not change SessionStart. See `docs/REFERENCE.md`.
-With learning on and with memories to show, the SessionStart `systemMessage` is one line with counts.
+
+With learning on and with memories to show, the SessionStart `systemMessage` has one line with counts.
 While learning is off (the default), the learning notice replaces that line.
+With an active monitoring alert, a line with the alert codes comes before that line.
 
 `<muninn-memory` is the only marker of automatic context. Earlier chats can also hold `<muninn-recall`.
 The index flags each text that holds one of these markers or the CLI notice sentence. Usual prompts do not show such copied blocks.

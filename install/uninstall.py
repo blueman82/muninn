@@ -2,10 +2,10 @@
 
   python3.13 -E -s -B -m install.uninstall [--dry-run] [--purge-data]
 
-Stops the launchd jobs and removes their plists, takes our hooks out of
-Claude's and Cursor's settings, removes our sections from Codex's
-config.toml, deletes our Codex plugin cache, and removes the pinned releases
-and ``muninn`` link. It also deletes the monitoring marker files and the
+Stops the launchd jobs and removes their plists. Takes our hooks out of
+Claude's and Cursor's settings. Removes our sections from Codex's
+config.toml and deletes our Codex plugin cache. Removes the pinned releases
+and the ``muninn`` link. It also deletes the monitoring marker files and the
 folder ``~/.local/share/muninn-monitoring``.
 Nothing else in a provider config is touched: each edit is proved to change
 only our own keys, as the install does.

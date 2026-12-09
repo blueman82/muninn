@@ -301,7 +301,7 @@ def rollback_owned(ctx: Ctx, rec: Record) -> list[str]:
 
     Returns:
         Problems that could not be undone. Failures currently propagate as
-        exceptions, so the list is empty; the signature leaves room for
+        exceptions, so the list is empty. The signature leaves room for
         actions that should be survivable.
     """
     problems: list[str] = []
