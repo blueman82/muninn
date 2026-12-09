@@ -745,7 +745,9 @@ X is `on` or `off`, the current value.
 The answers `o` and `on` select on. The answers `f` and `off` select off. Each other answer keeps the current value.
 
 The flag `--monitoring on` or `--monitoring off` sets the value with no question.
-With no flag and no terminal, or with `--check` or `--dry-run`, the install keeps the current value.
+With no flag and no terminal, the install keeps the current value.
+With no flag, `--check` and `--dry-run` show the current value.
+With the flag, they show the value of the flag.
 
 With monitoring on, an install does these steps after the poller starts:
 

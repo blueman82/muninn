@@ -2,6 +2,7 @@
 # Install or upgrade muninn from this checkout at its HEAD.
 #   bin/muninn-install           fresh install, or upgrade when already installed
 #   bin/muninn-install --check   read-only preview; no runtime or Git-hook setup
+#   bin/muninn-install --check --monitoring on|off  preview with that value
 #   bin/muninn-install --status  installed commit against this checkout's HEAD
 #   bin/muninn-install --uninstall [--dry-run] [--purge-data]  remove muninn
 #   bin/muninn-install --monitoring on|off  install or upgrade, set monitoring
@@ -141,9 +142,19 @@ else
 fi
 
 check_mode=
+monitoring=
+monitoring_given=
+wants_value=
 for argument in "$@"; do
+  if [ -n "$wants_value" ]; then
+    monitoring=$argument
+    monitoring_given=1
+    wants_value=
+    continue
+  fi
   case "$argument" in
     --check | --dry-run) check_mode=--check ;;
+    --monitoring) wants_value=1 ;;
   esac
 done
 
@@ -157,7 +168,8 @@ Install or upgrade muninn from this checkout at its HEAD. It picks a fresh
 install or an upgrade by looking at what is on this machine.
 
   (no argument)  install or upgrade, restart the poller, run doctor
-  --check        read-only preview; no runtime or Git-hook setup
+  --check        read-only preview; no runtime or Git-hook setup; with
+                 --monitoring on|off, the preview shows that value
   --status       show the installed commit against this checkout's HEAD
   --uninstall    remove muninn (bin/muninn-uninstall); takes --dry-run and
                  --purge-data
@@ -223,6 +235,11 @@ HELP
     ;;
 esac
 
+if [ "$check_mode" = --check ] && [ -n "$wants_value" ]; then
+  echo "muninn-install: --monitoring needs a value: on or off" >&2
+  exit 2
+fi
+
 if [ "$mode" = half ]; then
   echo "muninn-install: half-installed: the data dir and the current" \
     "release link disagree; fix that by hand first" >&2
@@ -235,14 +252,19 @@ if [ "$check_mode" != --check ]; then
 fi
 
 cd "$root"
-if [ "${1:-}" = --check ]; then
+if [ "$check_mode" = --check ]; then
+  # The preview gets only the monitoring flag, so that it shows that value.
+  set --
+  if [ -n "$monitoring_given" ]; then
+    set -- --monitoring "$monitoring"
+  fi
   if [ "$mode" = upgrade ]; then
     echo "Upgrade: $(printf %s "$installed" | cut -c1-7) -> $short"
   else
     echo "Fresh install of $short"
   fi
   "$py" -E -s -B -m install.installer --repo "$root" --sha "$head" \
-    "--$mode" --dry-run
+    "--$mode" --dry-run "$@"
   echo "OK to run: bin/muninn-install"
 else
   "$py" -E -s -B -m install.installer --repo "$root" --sha "$head" "--$mode" "$@"
