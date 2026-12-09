@@ -17,9 +17,9 @@ from tests.test_cli_learning import CliLearningCase
 
 CODE = re.compile(r"^▓ (\d+): (K_[0-9a-f]{32})$", re.M)
 MORE = re.compile(
-    r"^▓ (\d+) more memories\. When the task needs project history, run"
-    r' muninn know search "terms from the task" in the project directory\.'
-    r" To browse more notes, run muninn know context --page (\d+)",
+    r"^▓ (\d+) more memories\. To find the ones for this task, run"
+    r' `muninn know search "<words>"`; for the next page, run'
+    r" `muninn know context --page (\d+)",
     re.M,
 )
 
@@ -97,7 +97,7 @@ class PageTests(HookCase):
                         (int(more[1]), int(more[2])),
                         (len(newest) - len(seen), number + 1),
                     )
-                    self.assertIn(flag + "\n", page[more.start() :])
+                    self.assertIn(flag + "`\n", page[more.start() :])
                     number += 1
                 self.assertEqual(seen, newest)
                 self.assertEqual(seen[: len(first)], first)
@@ -257,7 +257,7 @@ class PageCliManyTests(CliLearningCase):
                 # The decision comes first and shows its stored sentence.
                 self.assertIn("1. Model decision.", first)
                 self.assertNotIn("[owner]", first)
-                self.assertIn(f"--page 2{flag}\n", first)
+                self.assertIn(f"--page 2{flag}`\n", first)
                 second = self.page(2, "--provider", provider)
                 self.assertTrue(second.startswith(OPEN))
                 self.assertIn("· page 2", second)

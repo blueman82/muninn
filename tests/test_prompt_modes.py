@@ -34,19 +34,18 @@ S1 = "11111111-aaaa-7000-8000-000000000001"
 # The advisory instruction, character for character.
 HINT = (
     "<muninn-retrieval>\n"
-    "For project context/knowledge retrieval run `muninn search "
-    '"<terms>"`; refine or widen if needed. For owner decisions,'
-    " start with `--kind prompt`; for assistant reports, use"
-    " `--kind reply`.\n"
-    "open retrievals with `muninn open REF --context 3`. For K_ IDs,"
-    " use `muninn know show --proof K_ID` and open cited originals;"
-    " E_ IDs"
-    " are not open refs. Previews only help you navigate—support"
-    " past claims with opened originals.\n"
+    "For recorded decisions, preferences and rules, run `muninn know search"
+    ' "<words>"`; check a K_ ID with `muninn know show --proof K_ID` and'
+    " open its cited originals.\n"
+    "For what earlier sessions said, tried or built, run `muninn search"
+    ' "<words>"`; refine or widen if needed. For what the owner said,'
+    " use `--kind prompt`; for assistant reports, use `--kind reply`. Open a"
+    " hit with `muninn open REF --context 3`; E_ IDs are not open refs.\n"
     "For the exact words of a file or command output that a session saw,"
     " read `tool_output_hits` in the `search` answer, or use `--kind"
     " tool_output`.\n"
-    "If history doesn't matter, skip. If relevant evidence is"
+    "Previews only help you navigate: support past claims with opened"
+    " originals. If history doesn't matter, skip. If relevant evidence is"
     " missing, say unknown.\n"
     "</muninn-retrieval>"
 )
