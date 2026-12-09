@@ -145,17 +145,28 @@ check_mode=
 monitoring=
 monitoring_given=
 wants_value=
+value_missing=
 for argument in "$@"; do
+  case "$argument" in
+    --check | --dry-run)
+      # A check flag is never the value of --monitoring.
+      check_mode=--check
+      if [ -n "$wants_value" ]; then
+        value_missing=1
+        wants_value=
+      fi
+      continue
+      ;;
+  esac
   if [ -n "$wants_value" ]; then
     monitoring=$argument
     monitoring_given=1
     wants_value=
     continue
   fi
-  case "$argument" in
-    --check | --dry-run) check_mode=--check ;;
-    --monitoring) wants_value=1 ;;
-  esac
+  if [ "$argument" = --monitoring ]; then
+    wants_value=1
+  fi
 done
 
 case "${1:-}" in
@@ -235,7 +246,7 @@ HELP
     ;;
 esac
 
-if [ "$check_mode" = --check ] && [ -n "$wants_value" ]; then
+if [ "$check_mode" = --check ] && [ -n "$wants_value$value_missing" ]; then
   echo "muninn-install: --monitoring needs a value: on or off" >&2
   exit 2
 fi
