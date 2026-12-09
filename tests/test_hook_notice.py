@@ -57,8 +57,10 @@ class SessionStartNoticeTests(HookCase):
             *[f"{n}. zebra rule {9 - n}" for n in range(1, 10)],
             "",
             *[f"▓ {n}: {ident}" for n, ident in enumerate(shown, 1)],
-            "▓ 3 more memories. Before you start a task, run: muninn know"
-            " context --page 2",
+            "▓ 3 more memories. When the task needs project history, run"
+            ' muninn know search "terms from the task" in the project'
+            " directory. To browse more notes, run muninn know context"
+            " --page 2",
             bar,
             hook_frame.SEARCH_HINT,
             hook_frame.OPEN_HINT,

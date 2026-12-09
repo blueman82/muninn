@@ -16,7 +16,12 @@ from tests.hook_support import HookCase
 
 CODE = re.compile(r"^▓ \d+: (K_[0-9a-f]{32})$", re.M)
 OLD = "before you write code"
-WHEN = "Before you start a task, run: "
+WHEN = (
+    "When the task needs project history, run muninn know search"
+    ' "terms from the task" in the project directory. To browse more'
+    " notes, run "
+)
+TASK_SEARCH = 'muninn know search "terms from the task"'
 SEARCH = "muninn search"
 PAGE = "muninn know context --page"
 CODEX = " --provider codex"
@@ -27,7 +32,7 @@ PROVIDERS = (
 
 
 class MoreLineTests(unittest.TestCase):
-    """Name the page command for each task in one short line."""
+    """Name a task search, then the page command, in one short line."""
 
     def test_line_is_the_one_of_the_owner(self) -> None:
         line = more_line(5, 3, "")
@@ -39,11 +44,12 @@ class MoreLineTests(unittest.TestCase):
             with self.subTest(flag=flag):
                 self.assertNotIn(OLD, more_line(5, 3, flag).lower())
 
-    def test_line_has_no_search_command(self) -> None:
+    def test_line_names_task_search_before_the_page(self) -> None:
         for flag in ("", CODEX):
             with self.subTest(flag=flag):
                 line = more_line(5, 3, flag)
                 self.assertIn(WHEN + PAGE, line)
+                self.assertLess(line.index(TASK_SEARCH), line.index(PAGE))
                 self.assertNotIn(SEARCH, line)
 
     def test_codex_flag_ends_the_line(self) -> None:
