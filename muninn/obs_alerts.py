@@ -71,11 +71,16 @@ def _read_alerts(home: Path, now: float) -> tuple[str, ...] | None:
     if (
         isinstance(at, bool)
         or not isinstance(at, int | float)
-        or not math.isfinite(at)
         or not isinstance(alerts, list)
     ):
         return None
-    if now - at > STALE_AFTER_S:
+    try:
+        written = float(at)
+    except OverflowError:
+        written = math.inf
+    if not math.isfinite(written):
+        return None
+    if now - written > STALE_AFTER_S:
         return (STALE,)
     return tuple(code for code in RULES if code in alerts)
 
