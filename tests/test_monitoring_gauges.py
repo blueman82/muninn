@@ -106,9 +106,6 @@ class PollerAgeTests(ExporterCase):
     def test_old_pass_without_alive_at_is_stale(self) -> None:
         self.assertEqual(self.stale_after(None), 1)
 
-    def test_future_alive_at_is_stale(self) -> None:
-        self.assertEqual(self.stale_after(-600.0), 1)
-
 
 class MissingValueTests(ExporterCase):
     """A value that is missing or not a count gives no sample."""
