@@ -49,7 +49,7 @@ Line length is 79 (black and ruff, set in `pyproject.toml`). Run the CLI from so
 
 - `classify.FLAG_MARKERS` flags all text in the store that has that marker, `<muninn-recall`, or the CLI notice sentence. A block that the user copies in does not come back as a usual prompt.
 
-- The `systemMessage` line of SessionStart holds only counts for the human. It holds no memory text and no memory id.
+- The `systemMessage` line of SessionStart holds only counts and alert rule codes for the human. The `systemMessage` line of UserPromptSubmit holds only alert rule codes. These lines hold no memory text and no memory id.
 
 - A change to a marker or a frame delimiter touches `hook_frame.py`, `event_model.py` and the tests together. The markers are in `event_model.py`.
 
@@ -71,7 +71,7 @@ Line length is 79 (black and ruff, set in `pyproject.toml`). Run the CLI from so
 
 - `integrations/` and `launchd/` hold templates with the literal `@HOME@`. `install/steps_release.py` (`_unpack`) replaces it.
 
-- `install/rollback.py` only undoes a run that stops with an error or an interruption. If a step after `prepare_store` fails, it keeps the upgraded store, sets `recovery_required` and never touches the copy of the schema 4 upgrade (ADR 0033).
+- `install/rollback.py` only undoes a run that stops with an error or an interruption. A step after `prepare_store` can stop with an error. Then it keeps the upgraded store and sets `recovery_required`. It does not touch the copy of the schema 4 upgrade (ADR 0033).
 
 ## Engineering standards
 

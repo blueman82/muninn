@@ -16,6 +16,7 @@ from typing import cast
 
 from muninn import platform_io, review_settings, store
 from muninn.hook_retrieval import RECALL_ADVISORY, RECALL_OFF, recall_mode
+from muninn.obs_alerts import ALERTS, MONITORING_ON
 from muninn.query.index_age import ALIVE_AT, seconds_since
 from muninn.review_settings import POLICY
 
@@ -26,7 +27,8 @@ DATA_FILES = frozenset(
         "status.json",
         "calls.jsonl",
         "calls.jsonl.1",
-        "alerts.json",
+        ALERTS,
+        MONITORING_ON,
         "poller.log",
         "poller.log.1",
         "tombstones.jsonl",

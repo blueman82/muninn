@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import cast
 
 from muninn import store
@@ -43,6 +43,18 @@ def status_line(trace: Mapping[str, object]) -> str:
         f"muninn: the AI got {shown} of {trace['knowledge_total']} memories."
         " To see them: muninn know context"
     )
+
+
+def alert_line(codes: Sequence[str]) -> str:
+    """Render the active alert codes for the human.
+
+    Args:
+        codes: The rule codes from ``obs_alerts``. They hold no text.
+
+    Returns:
+        The line, for example ``muninn alerts: poller_stale``.
+    """
+    return "muninn alerts: " + ", ".join(codes)
 
 
 def start_trace(

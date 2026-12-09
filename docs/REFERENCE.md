@@ -1071,6 +1071,8 @@ Doctor does not stop a service or change data files.
 | `roots_readable` | Error | Each provider root that exists is readable | Names of blocked roots |
 | `roots_present` | Info | Always. | Names of provider roots that are not on disk. |
 | `recall_mode` | Info | Always. | The prompt recall mode: `advisory` or `off`. The file `recall.off` gives `off`. With no `recall.off`, the mode is `advisory`. |
+| `monitor_alerts` | `warn` | Monitoring is off, or `alerts.json` has no active alert code. | `off`, or the active codes in the sequence of the rules, joined with `,`. A file older than 5 min gives `monitor_stale`. A missing or broken file gives `null` with `alerts_unreadable`. |
+| `metrics_job` | `warn` | Only with monitoring on. The `com.muninn.metrics` service passes the same steps as `launchd_job`. | The same values as `launchd_job`. |
 
 
 
@@ -1161,7 +1163,24 @@ The line is `muninn: the AI got <shown> of <total> memories. To see them: muninn
 
 With learning on and no shown memory, it tells omitted knowledge apart from no eligible knowledge.
 The status's content is not logged.
-The prompt hook adds no human-facing line.
+
+**The alert line.** With monitoring on, the two hooks read `alerts.json`.
+An active alert gives the line `muninn alerts: <codes>` in `systemMessage`.
+An example is `muninn alerts: poller_stale, hook_slow`.
+
+The line holds only rule codes. It holds no memory text and no id.
+The codes come in the sequence of the rules. Muninn drops each unknown value.
+
+A file older than 5 min gives only `monitor_stale`. Its codes can be out of date.
+A missing, broken or linked file gives no line. The hook exits 0 at all times.
+SessionStart puts the alert line first, then the status line.
+With no block text, SessionStart gives only the alert line.
+
+The prompt hook adds the alert line also when recall is off.
+`MUNINN_HOOK_DISABLE=1` gives `{}` at all times.
+With no active alert, the output of the prompt hook does not change.
+Claude Code and Codex get the line. Cursor gets no line from a hook.
+Cursor users read `monitor_alerts` in `muninn doctor`.
 
 End/PreCompact capture admission is different from startup refresh.
 Learning must be on. While it is off, the hook stores no window and records no error. Run `muninn learn on` to turn it on.
@@ -1223,6 +1242,7 @@ Learning can continue when its checks pass.
 - `muninn.sqlite-journal` is SQLite's rollback journal. A remaining journal fails `unowned_journal`.
 - `recall-review.sqlite` and its journal are files of the removed `recall-review` command. Muninn does not write them. A file from an earlier release can stay, and `doctor` accepts it. You can remove it.
 - `alerts.json` comes from `muninn metrics serve`, with mode 0600. It has two keys. `at` is the time of the write. `alerts` is the sorted list of the active alert rule codes, or an empty list.
+- `monitoring.on` turns monitoring on. The hooks and `doctor` read only if the file is there. Without it, they ignore `alerts.json`.
 - `recall.off` selects the off mode of the prompt hook. `recall.advisory` is a known file that changes nothing. Each must have mode 0600.
 
 Each other file fails `unexpected_files`.
