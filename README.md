@@ -193,7 +193,8 @@ The hooks escape the frame delimiter. They show nothing for subagent and reviewe
 When an error occurs, they exit 0 with a short notice. For a native payload that is not available, they print `{}`.
 
 The hook block shows a problem with the poller or with the transcript files.
-Such a problem is a stale poller, a last pass with an error or a transcript file that is not readable.
+One such problem is a stale poller or a last pass with an error.
+A different problem is a transcript file that is not readable.
 A poller is stale when it did not end a pass or write an alive stamp in 3 intervals. Each CLI answer gives the poller condition.
 
 - SessionStart (`muninn hook session-start --provider claude|codex|cursor`) shows the current notes that apply, and a guide index.
