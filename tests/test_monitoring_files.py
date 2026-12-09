@@ -6,6 +6,7 @@ import configparser
 import json
 import os
 import re
+import shlex
 import subprocess
 import unittest
 from pathlib import Path
@@ -220,6 +221,20 @@ class WrapperFlagTest(WrapperFixture):
         self.assertEqual(len(found), 1, self.argv())
         return flags(found[0])
 
+    def fake_brew(self) -> dict[str, str]:
+        """Put a ``brew`` on PATH that makes a mark file when it runs.
+
+        Returns:
+            The PATH value for the wrapper, with the fake ``brew`` first.
+        """
+        folder = self.log.parent / "fakebin"
+        folder.mkdir(exist_ok=True)
+        brew = folder / "brew"
+        mark = shlex.quote(str(folder / "ran"))
+        brew.write_text(f"#!/bin/sh\ntouch {mark}\n")
+        brew.chmod(0o755)
+        return {"PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"}
+
     def test_wrapper_passes_the_flag_on_a_fresh_install(self) -> None:
         r = self.run_wrapper("--monitoring", "on", input="")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -297,11 +312,112 @@ class WrapperFlagTest(WrapperFixture):
         got = self.installer_call()
         self.assertEqual(set(got), FRESH - {"--monitoring"})
 
-    def test_dry_run_first_still_goes_straight_to_the_installer(self) -> None:
-        r = self.run_wrapper("--dry-run", "--monitoring", "on", input="")
+    def test_dry_run_first_gives_the_preview(self) -> None:
+        brew_env = self.fake_brew()
+        cases: list[tuple[str, ...]] = [
+            ("--dry-run",),
+            ("--dry-run", "--monitoring", "on"),
+            ("--dry-run", "--monitoring", "off"),
+        ]
+        for args in cases:
+            with self.subTest(args=args):
+                self.log.unlink(missing_ok=True)
+                root = self.hook_repo()
+                head = git(root, "rev-parse", "HEAD").decode().strip()
+                before = tree(root), tree(self.home)
+                r = self.run_wrapper(
+                    *args,
+                    script=root / "bin/muninn-install",
+                    input="y\ny\n",
+                    extra_env=brew_env,
+                )
+                self.assertEqual(r.returncode, 0, r.stderr)
+                got = self.installer_call()
+                if len(args) > 1:
+                    self.assertEqual(set(got), FRESH)
+                    self.assertEqual(got["--monitoring"], args[2])
+                else:
+                    self.assertEqual(set(got), FRESH - {"--monitoring"})
+                self.assertEqual(got["--sha"], head)
+                repo = Path(got["--repo"]).resolve()
+                self.assertEqual(repo, root.resolve())
+                self.assertIn(f"Fresh install of {head[:7]}", r.stdout)
+                self.assertIn("OK to run", r.stdout)
+                self.assertNotIn("[y/N]", r.stderr)
+                self.assertEqual((tree(root), tree(self.home)), before)
+                self.assertEqual(hooks_path(root), "")
+                ran = self.log.parent / "fakebin" / "ran"
+                self.assertFalse(ran.exists())
+
+    def test_dry_run_matches_check_in_each_order(self) -> None:
+        self.installed("a" * 40)
+        tails: list[tuple[str, ...]] = [
+            (),
+            ("--monitoring", "on"),
+            ("--monitoring", "off"),
+        ]
+        for tail in tails:
+            self.log.unlink(missing_ok=True)
+            check = self.run_wrapper("--check", *tail, input="")
+            self.assertEqual(check.returncode, 0, check.stderr)
+            want = self.argv()
+            self.assertTrue(want)
+            for args in (("--dry-run", *tail), (*tail, "--dry-run")):
+                with self.subTest(args=args):
+                    self.log.unlink(missing_ok=True)
+                    r = self.run_wrapper(*args, input="")
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertEqual(self.argv(), want)
+                    self.assertEqual(r.stdout, check.stdout)
+
+    def test_dry_run_first_passes_no_other_argument(self) -> None:
+        self.installed("a" * 40)
+        other = str(self.home / "elsewhere")
+        r = self.run_wrapper(
+            "--dry-run",
+            "--fresh",
+            "--monitoring",
+            "on",
+            "--home",
+            other,
+            input="",
+        )
         self.assertEqual(r.returncode, 0, r.stderr)
-        found = calls(self.argv())
-        self.assertEqual(found, [["--dry-run", "--monitoring", "on"]])
+        got = self.installer_call()
+        self.assertEqual(set(got), UPGRADE)
+        self.assertEqual(got["--monitoring"], "on")
+        self.assertNotIn(other, self.argv())
+        self.assertIn("OK to run", r.stdout)
+
+    def test_dry_run_first_with_no_value_stops(self) -> None:
+        r = self.run_wrapper("--dry-run", "--monitoring", input="")
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(self.argv(), "")
+        self.assertIn("--monitoring", r.stderr)
+
+    def test_dry_run_first_stops_on_a_half_install(self) -> None:
+        self.data.mkdir(parents=True)
+        r = self.run_wrapper("--dry-run", input="")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(self.argv(), "")
+        self.assertIn("half-installed", r.stderr)
+
+    def test_dry_run_with_repo_and_sha_goes_to_the_installer(self) -> None:
+        other = str(self.home / "elsewhere")
+        args = (
+            "--dry-run",
+            "--repo",
+            str(ROOT),
+            "--sha",
+            self.sha,
+            "--fresh",
+            "--home",
+            other,
+        )
+        r = self.run_wrapper(*args, input="")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(calls(self.argv()), [list(args)])
+        self.assertNotIn("OK to run", r.stdout)
 
 
 if __name__ == "__main__":
