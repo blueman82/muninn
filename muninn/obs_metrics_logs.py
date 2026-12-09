@@ -1,4 +1,4 @@
-"""Readers of the exporter: log tails, ``install.log`` and the heartbeat.
+"""Readers of the exporter: log tails and ``install.log``.
 
 The readers open plain files only. They take no lock and open no store,
 so a scrape or a collect cannot delay a poller pass.
