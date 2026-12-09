@@ -172,6 +172,7 @@ class FreshModeTest(ModeCase):
         stdin = mock.Mock(isatty=lambda: True)
         with (
             mock.patch.object(co, "choose_cursor_hooks", return_value=False),
+            mock.patch.object(co, "choose_monitoring", return_value=False),
             mock.patch.object(sys, "stdin", stdin),
             mock.patch("builtins.input", return_value="o") as ask,
         ):
