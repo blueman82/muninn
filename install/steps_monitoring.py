@@ -99,17 +99,6 @@ def _running(ctx: Ctx) -> bool:
     return bool(found and found["pid"])
 
 
-def _stop(ctx: Ctx) -> None:
-    """Unload the metrics service and wait until launchd confirms it."""
-    ctx.run(["launchctl", "bootout", _target(ctx)])
-    wait(
-        ctx,
-        lambda: job(ctx, _target(ctx)) is None,
-        30,
-        "metrics job still loaded",
-    )
-
-
 def stop_metrics(ctx: Ctx) -> None:
     """Stop the metrics service and remove its plist, if the plist exists.
 
@@ -121,7 +110,13 @@ def stop_metrics(ctx: Ctx) -> None:
     if not _plist(ctx).exists():
         return
     if job(ctx, _target(ctx)) is not None:
-        _stop(ctx)
+        ctx.run(["launchctl", "bootout", _target(ctx)])
+        wait(
+            ctx,
+            lambda: job(ctx, _target(ctx)) is None,
+            30,
+            "metrics job still loaded",
+        )
     _plist(ctx).unlink()
 
 
@@ -231,14 +226,13 @@ def set_monitoring(ctx: Ctx, rec: Record) -> None:
     """
     marker = ctx.data / MONITORING_ON
     on = marker.exists() if ctx.monitoring is None else ctx.monitoring
-    folder = _folder(ctx)
-    if on and dry(
-        ctx,
+    plan = (
         f"would turn monitoring on: start {METRICS_LABEL}"
-        f" and write the files in {folder}",
-    ):
-        return
-    if not on and dry(ctx, "would turn monitoring off"):
+        f" and write the files in {_folder(ctx)}"
+        if on
+        else "would turn monitoring off"
+    )
+    if dry(ctx, plan):
         return
     plist = _plist(ctx)
     rec["monitoring"] = {
