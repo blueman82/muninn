@@ -273,8 +273,8 @@ def _respond(
 ) -> dict[str, object]:
     """Answer SessionStart.
 
-    Disabled or subagent gives ``{}``; otherwise ``build`` runs and its
-    text is wrapped in the provider's hook output. An active alert line
+    A disabled hook or a subagent gives ``{}``. Else ``build`` runs, and
+    the provider's hook output wraps its text. An active alert line
     comes first in ``systemMessage``, also when the block has no text.
 
     Returns:
