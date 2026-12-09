@@ -300,9 +300,9 @@ def rollback_owned(ctx: Ctx, rec: Record) -> list[str]:
         rec: The rollback record.
 
     Returns:
-        Problems that could not be undone. Failures currently propagate as
-        exceptions, so the list is empty. The signature leaves room for
-        actions that should be survivable.
+        Problems that the rollback could not undo. Failures currently
+        propagate as exceptions, so the list is empty. The signature leaves
+        room for actions that should be survivable.
     """
     problems: list[str] = []
     # First, so each route below leaves the switches that were there.
