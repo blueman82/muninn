@@ -1190,6 +1190,7 @@ For recorded decisions, preferences and rules, it names `muninn know search`.
 `K_` IDs go through `muninn know show --proof`.
 For what earlier sessions said, tried or built, it names `muninn search`.
 Use `--kind prompt` for what the user said or `--kind reply` for assistant reports.
+
 Refine or widen as necessary.
 Open `original` refs before using earlier claims.
 
@@ -1216,7 +1217,13 @@ Each group shows the newest first. Global memories use the same sequence.
 
 Muninn takes memories in sequence until the next one does not fit. That one starts page 2.
 A memory larger than a full page shows `memory too long: run muninn know show K_ID`.
-When memories are left out, the footer ``▓ <k> more memories. To find the ones for this task, run `muninn know search "<words>"`; for the next page, run `muninn know context --page 2` `` points to the next page (Codex adds `--provider codex`).
+When memories are left out, a footer points to the next page.
+Codex adds `--provider codex` to it.
+The footer is:
+
+```text
+▓ <k> more memories. To find the ones for this task, run `muninn know search "<words>"`; for the next page, run `muninn know context --page 2`
+```
 
 The `usage` text tells agents to check current revisions and open cited `originals`.
 
