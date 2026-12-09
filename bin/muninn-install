@@ -236,6 +236,22 @@ HELP
     exit 0
     ;;
   --check | --monitoring | "") ;;
+  --dry-run)
+    # Only a full advanced call (--repo and --sha) skips the preview.
+    has_repo=
+    has_sha=
+    for argument in "$@"; do
+      case "$argument" in
+        --repo | --repo=*) has_repo=1 ;;
+        --sha | --sha=*) has_sha=1 ;;
+      esac
+    done
+    if [ -n "$has_repo" ] && [ -n "$has_sha" ]; then
+      ensure_runtime --check
+      cd "$root"
+      exec "$py" -E -s -B -m install.installer "$@"
+    fi
+    ;;
   *)
     ensure_runtime "$check_mode"
     if [ "$check_mode" != --check ]; then
