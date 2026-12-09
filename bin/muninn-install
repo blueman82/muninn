@@ -168,8 +168,8 @@ Install or upgrade muninn from this checkout at its HEAD. It picks a fresh
 install or an upgrade by looking at what is on this machine.
 
   (no argument)  install or upgrade, restart the poller, run doctor
-  --check        read-only preview; no runtime or Git-hook setup; with
-                 --monitoring on|off, the preview shows that value
+  --check        show a read-only preview. It does no runtime or Git-hook
+                 setup. With --monitoring on|off, the preview shows that value.
   --status       show the installed commit against this checkout's HEAD
   --uninstall    remove muninn (bin/muninn-uninstall); takes --dry-run and
                  --purge-data
