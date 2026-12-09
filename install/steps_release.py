@@ -332,12 +332,13 @@ def sweep(ctx: Ctx) -> list[str]:
     return stuck
 
 
-def _check_plist(ctx: Ctx, data: bytes) -> None:
+def check_plist(ctx: Ctx, data: bytes, label: str = LABEL) -> None:
     """Refuse a pinned plist that is not ready to bootstrap.
 
     Args:
         ctx: The run context.
         data: The pinned plist bytes.
+        label: The launchd label that the plist must have.
 
     Raises:
         StepFailedError: If a placeholder is left, the label is wrong, or it
@@ -345,12 +346,16 @@ def _check_plist(ctx: Ctx, data: bytes) -> None:
     """
     prog = f"{ctx.lib}/current/bin/muninn"
     plist = plistlib.loads(data)
-    if b"@HOME@" in data or plist.get("Label") != LABEL:
+    if b"@HOME@" in data or plist.get("Label") != label:
         raise StepFailedError(
             "pinned plist is not substituted or has another label"
         )
     if plist["ProgramArguments"][0] != prog or not os.access(prog, os.X_OK):
         raise StepFailedError("pinned plist does not run current/bin/muninn")
+
+
+# The earlier name, which a fixture test still calls.
+_check_plist = check_plist
 
 
 def start_new(ctx: Ctx, rec: Record) -> None:
@@ -361,7 +366,7 @@ def start_new(ctx: Ctx, rec: Record) -> None:
     status = ctx.data / "status.json"
     previous = status.stat().st_mtime_ns if status.exists() else None
     data = src.read_bytes()
-    _check_plist(ctx, data)
+    check_plist(ctx, data)
     ctx.plist.parent.mkdir(parents=True, exist_ok=True)
     ce.atomic_write(ctx.plist, data, 0o644)
     started = ctx.now()

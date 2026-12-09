@@ -2,9 +2,11 @@
 
   python3.13 -E -s -B -m install.uninstall [--dry-run] [--purge-data]
 
-Stops the launchd job and removes its plist, takes our hooks out of Claude's
-and Cursor's settings, removes our sections from Codex's config.toml, deletes
-our Codex plugin cache, and removes the pinned releases and ``muninn`` link.
+Stops the launchd jobs and removes their plists, takes our hooks out of
+Claude's and Cursor's settings, removes our sections from Codex's
+config.toml, deletes our Codex plugin cache, and removes the pinned releases
+and ``muninn`` link. It also deletes the monitoring marker files and the
+folder ``~/.local/share/muninn-monitoring``.
 Nothing else in a provider config is touched: each edit is proved to change
 only our own keys, as the install does.
 
@@ -44,6 +46,7 @@ from install.context import Ctx, StepFailedError, job, link_text, run_real
 from install.errors import RacedError, RefusedError
 from install.provider_paths import cursor_commands
 from install.rollback import bootout
+from install.steps_monitoring import FOLDER, METRICS_PLIST, stop_metrics
 from install.transforms import (
     claude_paths,
     codex_check,
@@ -52,6 +55,7 @@ from install.transforms import (
     foreign_groups,
 )
 from muninn import platform_io
+from muninn.obs_alerts import ALERTS, MONITORING_ON
 
 
 def _act(ctx: Ctx, text: str, fn: Callable[[], object]) -> bool:
@@ -243,6 +247,41 @@ def _stop_job(ctx: Ctx) -> bool:
     return done
 
 
+def _stop_metrics(ctx: Ctx) -> bool:
+    """Stop the metrics service and remove its plist, if the plist exists."""
+    plist = ctx.home / METRICS_PLIST
+    if not plist.exists():
+        return False
+    return _act(
+        ctx,
+        f"stop the metrics service and remove {plist}",
+        lambda: stop_metrics(ctx),
+    )
+
+
+def _drop_monitoring_markers(ctx: Ctx) -> bool:
+    """Delete ``alerts.json`` and ``monitoring.on`` from the data dir."""
+    done = False
+    for name in (ALERTS, MONITORING_ON):
+        path = ctx.data / name
+        if path.exists():
+            done = _act(ctx, f"remove {path}", path.unlink)
+    return done
+
+
+def _remove_monitoring_folder(ctx: Ctx) -> bool:
+    """Delete the Prometheus and Grafana files of Muninn."""
+    folder = ctx.home / FOLDER
+    if not folder.exists():
+        return False
+    _act(ctx, f"remove {folder}", lambda: shutil.rmtree(folder))
+    ctx.say(
+        "uninstall: undo the Homebrew steps for Prometheus and Grafana"
+        " by hand"
+    )
+    return True
+
+
 def _is_ours(ctx: Ctx) -> bool:
     """Say whether the ``muninn`` command link points into our release dir."""
     return ctx.muninn.is_symlink() and Path(
@@ -307,11 +346,14 @@ def uninstall(ctx: Ctx, purge: bool = False) -> bool:
     """
     _preflight(ctx, purge)
     steps: tuple[Callable[[Ctx], bool], ...] = (
+        _stop_metrics,
         _stop_job,
         _unhook_claude,
         _unhook_cursor,
         _unconfigure_codex,
         _remove_release,
+        _drop_monitoring_markers,
+        _remove_monitoring_folder,
         functools.partial(_remove_data, purge=purge),
     )
     # Every step runs even after one has acted, so collect before any().

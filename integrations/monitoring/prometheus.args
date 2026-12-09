@@ -1,0 +1,5 @@
+--config.file=@HOME@/.local/share/muninn-monitoring/prometheus.yml
+--web.listen-address=127.0.0.1:9090
+--storage.tsdb.path=@HOME@/.local/share/muninn-monitoring/prometheus-data
+--storage.tsdb.retention.time=365d
+--storage.tsdb.retention.size=5GB

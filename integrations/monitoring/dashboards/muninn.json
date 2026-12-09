@@ -1,0 +1,842 @@
+{
+  "uid": "muninn",
+  "title": "Muninn",
+  "tags": [
+    "muninn"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "1m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "annotations": {
+    "list": [
+      {
+        "name": "Installs",
+        "enable": true,
+        "datasource": {
+          "type": "prometheus",
+          "uid": "muninn-prometheus"
+        },
+        "expr": "muninn_install_active > 0",
+        "step": "60s",
+        "iconColor": "rgba(255, 152, 48, 0.4)",
+        "titleFormat": "Install"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Health",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Poller index age (s)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_poller_index_age_seconds"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Active alerts",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "sum by (rule) (muninn_alert_active)"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Exporter up",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_exporter_up"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Poller crashes, restarts and failed passes (1 h)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "increase(muninn_poller_crash_total[1h])"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "increase(muninn_poller_restart_total[1h])"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "increase(muninn_poller_pass_failed_total[1h])"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Poller pid",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 17
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_poller_pid"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "row",
+      "title": "Latency",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
+      "panels": []
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Commands p50, p95, p99 (s)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 26
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (cmd, le) (rate(muninn_call_duration_seconds_bucket{cmd!~\"hook.*\"}[15m])))"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (cmd, le) (rate(muninn_call_duration_seconds_bucket{cmd!~\"hook.*\"}[15m])))"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (cmd, le) (rate(muninn_call_duration_seconds_bucket{cmd!~\"hook.*\"}[15m])))"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Hooks p50, p95, p99 (s)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 26
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (cmd, le) (rate(muninn_call_duration_seconds_bucket{cmd=~\"hook.*\"}[15m])))"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (cmd, le) (rate(muninn_call_duration_seconds_bucket{cmd=~\"hook.*\"}[15m])))"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (cmd, le) (rate(muninn_call_duration_seconds_bucket{cmd=~\"hook.*\"}[15m])))"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Poller pass p50 and p95 (s)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 34
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(muninn_poller_pass_duration_seconds_bucket[1h])))"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(muninn_poller_pass_duration_seconds_bucket[1h])))"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Lookups at the reader wait limit (share)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 34
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "1 - sum(rate(muninn_call_duration_seconds_bucket{cmd=~\"search|open|session\",le=\"4.9\"}[15m])) / sum(rate(muninn_call_duration_seconds_count{cmd=~\"search|open|session\"}[15m]))"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "Storage",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 42
+      },
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Store size (bytes)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 43
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_store_bytes"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Free disk (bytes)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 43
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_disk_free_bytes"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Store in 30 days against free disk",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 51
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "predict_linear(muninn_store_bytes[7d], 30 * 86400)"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_store_bytes + muninn_disk_free_bytes"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "Daily stats run (s)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 51
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_stats_run_seconds"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Install active",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 59
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_install_active"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_reread_pending"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "row",
+      "title": "Retrieval",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 67
+      },
+      "panels": []
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Lookups and misses (1 h)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 68
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "increase(muninn_retrieval_lookups_total[1h])"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Calls by command (1 h)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 68
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "sum by (cmd) (increase(muninn_calls_total[1h]))"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Errors by code (1 h)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 76
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "sum by (cmd, error) (increase(muninn_calls_total{error!=\"\"}[1h]))"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "type": "row",
+      "title": "Value",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 84
+      },
+      "panels": []
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "AI command sessions",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 85
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_stats_ai_command_sessions"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Start ratings",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 85
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_stats_start_ratings"
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Knowledge by state",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 93
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_stats_knowledge"
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Events by type",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 93
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_stats_events"
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "Distinct texts and raw lines",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 101
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_stats_distinct_texts"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_stats_raw_lines"
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "type": "row",
+      "title": "Safety",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 109
+      },
+      "panels": []
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "Marker texts",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 110
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_stats_marker_texts"
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "type": "stat",
+      "title": "Hash mismatches",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 110
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_stats_hash_mismatches"
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "type": "timeseries",
+      "title": "Tombstones",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 118
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_stats_tombstones"
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "type": "timeseries",
+      "title": "Review requests by state",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 118
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_stats_review_requests"
+        }
+      ]
+    }
+  ]
+}

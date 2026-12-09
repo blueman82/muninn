@@ -4,6 +4,7 @@
 #   bin/muninn-install --check   read-only preview; no runtime or Git-hook setup
 #   bin/muninn-install --status  installed commit against this checkout's HEAD
 #   bin/muninn-install --uninstall [--dry-run] [--purge-data]  remove muninn
+#   bin/muninn-install --monitoring on|off  install or upgrade, set monitoring
 #   bin/muninn-install --help    describe the above
 # Any other arguments go straight to install.installer (--repo, --sha, ...).
 # Interpreter order is bin/muninn's (ADR 0003).
@@ -150,6 +151,7 @@ case "${1:-}" in
   -h | --help)
     cat <<'HELP'
 usage: bin/muninn-install [--check | --status | --uninstall]
+                          [--monitoring on|off]
 
 Install or upgrade muninn from this checkout at its HEAD. It picks a fresh
 install or an upgrade by looking at what is on this machine.
@@ -159,6 +161,8 @@ install or an upgrade by looking at what is on this machine.
   --status       show the installed commit against this checkout's HEAD
   --uninstall    remove muninn (bin/muninn-uninstall); takes --dry-run and
                  --purge-data
+  --monitoring on|off
+                 install or upgrade and set local monitoring with no question
 
 Advanced: any other arguments go straight to install.installer
 (--repo, --sha, --fresh, --upgrade, --dry-run, --home). Details are in
@@ -208,7 +212,7 @@ HELP
     fi
     exit 0
     ;;
-  --check | "") ;;
+  --check | --monitoring | "") ;;
   *)
     ensure_runtime "$check_mode"
     if [ "$check_mode" != --check ]; then

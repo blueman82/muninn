@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: muninn
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: "@HOME@/.local/share/muninn-monitoring/dashboards"

@@ -30,6 +30,7 @@ from install.provider_paths import cursor_commands
 from install.record import Record, install_record, load_record, save
 from install.snapshot import start_again, undo_store
 from install.steps_config import restore_recall_files
+from install.steps_monitoring import restore_monitoring
 from install.steps_release import PRUNING, relink
 from install.transforms import codex_check, drop_trust, restore_cursor_settings
 from muninn import store, store_upgrade, tool_output_switch
@@ -261,20 +262,13 @@ def _undo_prune(ctx: Ctx) -> None:
             )
 
 
-def rollback_owned(ctx: Ctx, rec: Record) -> list[str]:
-    """Undo whatever the install did.
+def _restore_switches(ctx: Ctx, rec: Record) -> None:
+    """Put back the prompt mode, the tool output switch and monitoring.
 
     Args:
         ctx: The run context.
-        rec: The rollback record.
-
-    Returns:
-        Problems that could not be undone. Failures currently propagate as
-        exceptions, so the list is empty; the signature leaves room for
-        actions that should be survivable.
+        rec: The rollback record with the states before the run.
     """
-    problems: list[str] = []
-    # First, so each route below leaves the mode that was there.
     mode_files = rec.get("recall_files")
     if mode_files is not None:
         _act(
@@ -289,6 +283,30 @@ def rollback_owned(ctx: Ctx, rec: Record) -> list[str]:
             "restore the tool output switch",
             lambda: tool_output_switch.set_enabled(ctx.data, was_on),
         )
+    monitoring = rec.get("monitoring")
+    if monitoring is not None:
+        _act(
+            ctx,
+            "restore the monitoring state",
+            lambda: restore_monitoring(ctx, monitoring),
+        )
+
+
+def rollback_owned(ctx: Ctx, rec: Record) -> list[str]:
+    """Undo whatever the install did.
+
+    Args:
+        ctx: The run context.
+        rec: The rollback record.
+
+    Returns:
+        Problems that could not be undone. Failures currently propagate as
+        exceptions, so the list is empty; the signature leaves room for
+        actions that should be survivable.
+    """
+    problems: list[str] = []
+    # First, so each route below leaves the switches that were there.
+    _restore_switches(ctx, rec)
     if rec.get("recovery_required") or (
         rec.get("upgrade")
         and (rec.get("paused") or rec.get("store") or rec.get("snapshot"))
