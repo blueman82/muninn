@@ -68,12 +68,11 @@ def banner(head: str, items: Sequence[Item], footer: str | None) -> list[str]:
 
 
 def more_line(count: int, page: int, flag: str) -> str:
-    """Point to a task search, then to the next page of memories."""
+    """Point to a memory search, then to the next page of memories."""
     return (
-        f"{BAR} {count} more memories. When the task needs project history,"
-        ' run muninn know search "terms from the task" in the project'
-        " directory. To browse more notes, run muninn know context --page"
-        f" {page}{flag}"
+        f"{BAR} {count} more memories. To find the ones for this task, run"
+        ' `muninn know search "<words>"`; for the next page, run'
+        f" `muninn know context --page {page}{flag}`"
     )
 
 

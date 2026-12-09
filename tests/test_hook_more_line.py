@@ -17,11 +17,10 @@ from tests.hook_support import HookCase
 CODE = re.compile(r"^▓ \d+: (K_[0-9a-f]{32})$", re.M)
 OLD = "before you write code"
 WHEN = (
-    "When the task needs project history, run muninn know search"
-    ' "terms from the task" in the project directory. To browse more'
-    " notes, run "
+    'To find the ones for this task, run `muninn know search "<words>"`;'
+    " for the next page, run `"
 )
-TASK_SEARCH = 'muninn know search "terms from the task"'
+TASK_SEARCH = 'muninn know search "<words>"'
 SEARCH = "muninn search"
 PAGE = "muninn know context --page"
 CODEX = " --provider codex"
@@ -32,11 +31,11 @@ PROVIDERS = (
 
 
 class MoreLineTests(unittest.TestCase):
-    """Name a task search, then the page command, in one short line."""
+    """Name a memory search, then the page command, on one line."""
 
     def test_line_is_the_one_of_the_owner(self) -> None:
         line = more_line(5, 3, "")
-        self.assertEqual(line, f"▓ 5 more memories. {WHEN}{PAGE} 3")
+        self.assertEqual(line, f"▓ 5 more memories. {WHEN}{PAGE} 3`")
         self.assertEqual(line.splitlines(), [line])
 
     def test_line_does_not_say_before_you_write_code(self) -> None:
@@ -54,7 +53,7 @@ class MoreLineTests(unittest.TestCase):
 
     def test_codex_flag_ends_the_line(self) -> None:
         line = more_line(12, 4, CODEX)
-        self.assertEqual(line, f"▓ 12 more memories. {WHEN}{PAGE} 4{CODEX}")
+        self.assertEqual(line, f"▓ 12 more memories. {WHEN}{PAGE} 4{CODEX}`")
 
 
 class StartBlockTests(HookCase):
@@ -84,7 +83,7 @@ class StartBlockTests(HookCase):
                 self.assertTrue(0 < shown < len(self.ids))
                 left = len(self.ids) - shown
                 self.assertIn(
-                    f"▓ {left} more memories. {WHEN}{PAGE} 2{flag}",
+                    f"▓ {left} more memories. {WHEN}{PAGE} 2{flag}`",
                     start.splitlines(),
                 )
                 self.assertNotIn(OLD, start.lower())
@@ -107,7 +106,7 @@ class StartBlockTests(HookCase):
                     if left:
                         self.assertIn(
                             f"▓ {left} more memories. {WHEN}{PAGE}"
-                            f" {number + 1}{flag}",
+                            f" {number + 1}{flag}`",
                             page.splitlines(),
                         )
                     else:
@@ -137,7 +136,7 @@ class NearLimitTests(HookCase):
                     self.assertTrue(shown)
                     left = 40 - len(shown)
                     self.assertGreater(left, 0)
-                    more = f"▓ {left} more memories. {WHEN}{PAGE} 2{CODEX}"
+                    more = f"▓ {left} more memories. {WHEN}{PAGE} 2{CODEX}`"
                     self.assertIn(more, block.splitlines())
                     total = 0
                     number = 0
