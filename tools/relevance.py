@@ -402,7 +402,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 return 2
-        if args.home is not None:
             roots = (
                 json.loads(args.roots)
                 if args.roots is not None
