@@ -246,7 +246,8 @@ def knowledge(
         origin: Keep only the knowledge of this origin, or None for all.
 
     Returns:
-        The newest previews, each with its origin and origin label.
+        The best matching previews, scope after scope, each with its
+        origin and origin label.
     """
     with knowledge_read.read_snapshot(conn):
         found = {
@@ -257,11 +258,8 @@ def knowledge(
             )
             if origin is None or oid.of_id(view.id) == origin
         }
-        views = sorted(
-            found.values(),
-            key=lambda view: (view.created_at, view.id),
-            reverse=True,
-        )
+        # The matches keep their sequence: the best match comes first.
+        views = list(found.values())
         names = origins.labels(conn)
     return [
         knowledge_preview(view) | _origin_fields(view.id, names)

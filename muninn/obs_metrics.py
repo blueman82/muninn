@@ -39,9 +39,11 @@ from muninn.obs_metrics_page import (
     dig,
     family,
     histogram,
+    rating_rows,
     single,
     stats_rows,
 )
+from muninn.obs_metrics_recall import RecallUsage
 from muninn.obs_metrics_rules import Facts, Rules
 from muninn.obs_status import count_field, read_status
 
@@ -199,6 +201,7 @@ class Exporter:
         self.calls: dict[Labels, int] = {}
         self.durations: dict[Labels, Hist] = {}
         self.lookups: dict[Labels, int] = {}
+        self.recall = RecallUsage()
         self.passes = Hist(PASS_EDGES)
         self.events = {"failed": 0, "crash": 0, "start": 0}
         self.stats: Mapping[str, object] = {}
@@ -228,6 +231,7 @@ class Exporter:
             now: The time of the collect, for a line with no ``at``.
         """
         for record in self.call_log.lines():
+            self.recall.read(record)
             cmd, code, error = _labels(record)
             key = (("cmd", cmd), ("exit", code), ("error", error))
             self.calls[key] = self.calls.get(key, 0) + 1
@@ -357,6 +361,7 @@ class Exporter:
             ("install_active", [((), int(since <= INSTALL_ACTIVE_S))]),
             ("install_last_timestamp_seconds", _known(installed)),
             ("reread_pending", single(pending)),
+            ("start_ratings", rating_rows(status.get("start_ratings"))),
             *self._disk(),
             ("stats_run_seconds", _known(self.stats_s)),
             *(
@@ -411,6 +416,7 @@ class Exporter:
             *histogram(
                 "muninn_poller_pass_duration_seconds", {(): self.passes}
             ),
+            *self.recall.lines(),
         ]
         for name, key in (
             ("pass_failed", "failed"),

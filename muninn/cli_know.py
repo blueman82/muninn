@@ -56,11 +56,11 @@ def _views(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
                 for view in found
                 if getattr(a, "origin", None) in (None, oid.of_id(view.id))
             )
-    ordered = sorted(
-        views.values(),
-        key=lambda view: (view.created_at, view.id),
-        reverse=True,
-    )
+    # Search keeps the match sequence of each scope. The list is newest
+    # first.
+    ordered = list(views.values())
+    if a.know_cmd == "list":
+        ordered.sort(key=lambda view: (view.created_at, view.id), reverse=True)
     out: Out = {"knowledge": [view_entry(conn, view) for view in ordered]}
     # Search is an agent path. Only the list shows the full proofs.
     if a.know_cmd == "list":
