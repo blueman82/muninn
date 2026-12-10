@@ -88,6 +88,15 @@ These are instructions for coding agents that work in this repository. Also use 
     .venv/bin/python3.13 -m unittest tests.test_module
     .venv/bin/python3.13 -m unittest discover -s tests -t .
 
+These two tools measure relevance:
+
+```sh
+.venv/bin/python3.13 -m tools.relevance [--home DIR] [--split dev|holdout]
+.venv/bin/python3.13 -m tools.relevance_live --home DIR [--limit N]
+```
+
+`tools.relevance` measures the relevance of knowledge and the recall of earlier prompts and replies. It uses a temp copy of a store and no model. `tools.relevance_live` runs headless `claude -p` sessions on a temp copy. It counts the searches and opens of the model.
+
 Use the `.venv` Python of this checkout for the commands above. The Codex Stop hook first checks the `.venv` of the current checkout.
 
 A linked worktree can have no complete `.venv`. Then the hook checks the `.venv` of the primary checkout. If no checkout has a complete `.venv`, the hook reports a launch error.

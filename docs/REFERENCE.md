@@ -167,7 +167,7 @@ A single typed view keeps its fields at this JSON object's root, with the same n
 | Command | Meaning/output |
 |---|---|
 | `muninn know list [--all-projects] [--task TASK] [--origin ID]` | Current eligible `KnowledgeView` objects, newest first. Each has `origin`, and imported ids end with `@ORIGIN`. The answer also has `proofs`: full user proofs by knowledge ID. |
-| `muninn know search QUERY [--all-projects] [--task TASK]` | SQLite FTS5 search of current permitted knowledge. No embeddings. Each item has `origin`. |
+| `muninn know search QUERY [--all-projects] [--task TASK]` | SQLite FTS5 search of current permitted knowledge. No embeddings. In each scope, the best match comes first, and equal matches keep the newest first. Each item has `origin`. |
 | `muninn know show K_ID [--revision N]` | `KnowledgeView` fields (with `origin`) plus `evidence_sources` and `proof` (the full user proofs). This maps each `E_` ID to the transcript `ref` and `line_sha256` for that revision. Unavailable sources have null locators. Historical revisions need `--revision`. Explicit show can keep withdrawn content. |
 | `muninn know show --proof K_ID [--revision N]` | Only `id`, `revision` and `proof` (the full user messages), with no stored text. Agents use it when the user's own words are necessary. |
 | `muninn know context [--task TASK]` | `KnowledgeContext`: `schema_version`, complete note views in `notes`, compact `guides` (`id`, `revision`, `title`, `scope`), `unresolved_ids`, `truncated`. Bound by installed policy's `context_bytes`. It also has `imported_notes`, `imported_guides` and `imported_truncated`: the knowledge of other users for the current project. Each entry has the fields of a local entry, plus `origin` and `origin_label`. The imported lists have their own byte cap, equal to `context_bytes`. With no imported item, each list is empty. |
@@ -674,6 +674,9 @@ The command serves numbers for a local Prometheus. The launchd service `com.muni
 - It does not run `doctor`, takes no writer lock and opens no store connection.
 - After each read, it writes `alerts.json` in the data directory. See "Files in the data directory".
 - It adds no line to `calls.jsonl`. It writes no access log.
+- `muninn_start_ratings{provider,state}` gives the rating counts of `status.json` at each read. The label value `unresolved` comes from `unresolved_by_provider`.
+- `muninn_recall_prompts_total{provider}` counts the `hook prompt` lines of AI sessions.
+- `muninn_recall_usage_total{provider,cmd}` counts the `search`, `open` and `know` lookups of an AI session after a `hook prompt` line of that session. Learning runs do not count.
 
 Exit codes:
 
@@ -1050,7 +1053,7 @@ An example is the Codex sandbox.
 
 `stats` always reports `start_ratings`, the ratings that AI sessions give to their start memories.
 A rating is a line `Memory K_<id>: useful`, `noise` or `uncertain` in a reply of the session that got the start block.
-It has `sessions_limit`, `sessions_read`, `sessions_unresolved`, `by_provider` and `by_memory`.
+It has `sessions_limit`, `sessions_read`, `sessions_unresolved`, `by_provider`, `by_memory` and `unresolved_by_provider`.
 `sessions_limit` is 50, because the count reads the 50 sessions with the newest start blocks.
 `sessions_read` is the number of sessions that the count read.
 
@@ -1059,7 +1062,9 @@ Each entry has the four counts `useful`, `noise`, `uncertain` and `unassessed`.
 A count is a number of start-block items, and one item is one memory ID in one session.
 `unassessed` means that no reply of the session has a rating line for the item.
 `sessions_unresolved` counts the read sessions with no single matching indexed session.
-Each item of such a session counts as `unassessed`.
+
+The items of such a session are not in `by_provider` or `by_memory`.
+`unresolved_by_provider` gives the count of these items for each provider.
 
 `start_ratings` has counts and memory IDs only.
 It has no reply text, no reason text and no session name.
@@ -1304,7 +1309,7 @@ Learning can continue when its checks pass.
 ## Files in the data directory
 
 - `muninn.sqlite` is the database. `writer.lock` is the writer lock.
-- `status.json` is the poller heartbeat, with counts only. `last_error` and `last_error_at` give the class and time of the last pass with an error. The next good poller pass clears them. Manual `ingest` does not.
+- `status.json` is the poller heartbeat, with counts only. Its `start_ratings` has `at`, `by_provider` and `unresolved_by_provider` of `stats`. A pass counts them again 300 s or more after the time `at`. `last_error` and `last_error_at` give the class and time of the last pass with an error. The next good poller pass clears them. Manual `ingest` does not.
 - `calls.jsonl` and `calls.jsonl.1` have one allowlisted line for each CLI call: IDs and counts, no text. The log rolls at 1 MiB.
 - `poller.log` and `poller.log.1` have poller events with the same limit. Launchd restarts the poller after each exit. Only `launchctl bootout` keeps it stopped.
 - `tombstones.jsonl` has erase records.

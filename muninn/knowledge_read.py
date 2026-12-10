@@ -366,7 +366,8 @@ def candidate_rows(
         local_only: Leave out imported knowledge (an id with ``@ORIGIN``).
 
     Yields:
-        The candidate rows, newest first.
+        The candidate rows, newest first. With ``fts``, the best match
+        comes first, and matches of equal quality keep the newest first.
     """
     if not scope_allowed(conn, scope):
         return
@@ -387,7 +388,10 @@ def candidate_rows(
         )
         where.append("knowledge_fts MATCH ?")
         params.append(fts)
-    sql += f"WHERE {' AND '.join(where)} ORDER BY v.created_at DESC,k.id DESC"
+    order = "v.created_at DESC,k.id DESC"
+    if fts is not None:
+        order = "bm25(knowledge_fts)," + order
+    sql += f"WHERE {' AND '.join(where)} ORDER BY {order}"
     if limit is not None:
         sql = sql.replace(
             "SELECT k.*", "SELECT count(*) OVER() AS candidate_total,k.*", 1

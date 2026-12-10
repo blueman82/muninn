@@ -726,6 +726,50 @@
       ]
     },
     {
+      "id": 33,
+      "type": "timeseries",
+      "title": "Recall usage and ratings",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "muninn-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 101
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "sum by (provider, cmd) (increase(muninn_recall_usage_total[1h]))",
+          "legendFormat": "usage {{provider}} {{cmd}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "sum by (provider) (increase(muninn_recall_prompts_total[1h]))",
+          "legendFormat": "prompts {{provider}}"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "muninn-prometheus"
+          },
+          "expr": "muninn_start_ratings",
+          "legendFormat": "rating {{provider}} {{state}}"
+        }
+      ]
+    },
+    {
       "id": 28,
       "type": "row",
       "title": "Safety",
