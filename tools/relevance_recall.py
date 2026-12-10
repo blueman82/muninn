@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import json
+import sqlite3
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from muninn.obs_sessions import indexed_sessions
 from tools import relevance_metrics as m
 from tools.relevance_context import (
     HITS,
     Context,
     Session,
     commands,
+    labelled_first,
     same_line,
     sample,
 )
@@ -48,6 +52,19 @@ class Pair:
     words: str
     flags: tuple[str, ...]
     opened: str
+
+
+def sizes(picked: Sequence[object], items: Sequence[object]) -> dict[str, int]:
+    """Give the size of a sample and of the items that it came from.
+
+    Args:
+        picked: The sample.
+        items: Each item that the section can use.
+
+    Returns:
+        ``sample`` and ``population``.
+    """
+    return {"sample": len(picked), "population": len(items)}
 
 
 def search_args(args: Sequence[str]) -> tuple[str, tuple[str, ...]]:
@@ -176,7 +193,8 @@ def known(ctx: Context, provider: str, kind: str) -> dict[str, float]:
         if ctx.keeps(provider, str(row[0]))
     ]
     ranks: list[int] = []
-    for ref, ident in sample(refs, lambda item: item[0], ctx.limit):
+    picked = sample(refs, lambda item: item[0], ctx.limit)
+    for ref, ident in picked:
         text = ctx.conn.execute(
             "SELECT text FROM event WHERE id=?", (ident,)
         ).fetchone()[0]
@@ -192,7 +210,7 @@ def known(ctx: Context, provider: str, kind: str) -> dict[str, float]:
             ctx.now,
         )
         ranks.append(m.rank(hits, {ref}))
-    return m.rank_section(ranks, CUTOFFS)
+    return m.rank_section(ranks, CUTOFFS) | sizes(picked, refs)
 
 
 def opened_after_search(
@@ -208,7 +226,8 @@ def opened_after_search(
         The rank section of the sample.
     """
     ranks: list[int] = []
-    for pair in sample(found, lambda item: item.ref, ctx.limit):
+    picked = sample(found, lambda item: item.ref, ctx.limit)
+    for pair in picked:
         hits = ctx.search(
             pair.words,
             pair.cwd,
@@ -221,7 +240,7 @@ def opened_after_search(
             pair.root,
         )
         ranks.append(m.rank(same_line(hits, pair.opened), {pair.opened}))
-    return m.rank_section(ranks, CUTOFFS)
+    return m.rank_section(ranks, CUTOFFS) | sizes(picked, found)
 
 
 def top_hit(
@@ -263,7 +282,7 @@ def auto_recall(
     Args:
         ctx: The measure context.
         sessions: The first prompts of a provider.
-        opened: The opened session roots of each labelled session.
+        opened: The related session roots of each labelled session.
         rare: Search with the rare words, not the full prompt.
 
     Returns:
@@ -271,7 +290,13 @@ def auto_recall(
     """
     labelled: list[bool | None] = []
     unlabelled: list[bool] = []
-    for session in sample(sessions, lambda item: item.ref, ctx.limit):
+    picked = labelled_first(
+        sessions,
+        lambda item: item.ref,
+        lambda item: item.root in opened,
+        ctx.limit,
+    )
+    for session in picked:
         words = ctx.rare(session.text) if rare else session.text
         top = top_hit(ctx, session, words)
         if session.root not in opened:
@@ -281,4 +306,72 @@ def auto_recall(
         else:
             found = ctx.session_of(str(top["ref"]))
             labelled.append(found in opened[session.root])
-    return m.auto_recall_section(labelled, unlabelled)
+    population = sum(session.root in opened for session in sessions)
+    return (
+        m.auto_recall_section(labelled, unlabelled)
+        | sizes(picked, sessions)
+        | {"labelled_population": population}
+    )
+
+
+def cited_roots(
+    conn: sqlite3.Connection, ids: Iterable[str]
+) -> dict[str, set[str]]:
+    """Map active knowledge items to the sessions that they cite.
+
+    Args:
+        conn: The read connection.
+        ids: Knowledge IDs.
+
+    Returns:
+        The session roots of the threads that the current revision of each
+        active item cites, in each evidence state. Other IDs get no key.
+    """
+    out: dict[str, set[str]] = {}
+    for ident, root in conn.execute(
+        "SELECT k.id, s.session_root FROM knowledge k"
+        " LEFT JOIN knowledge_support ks ON ks.knowledge_id=k.id"
+        " AND ks.revision=k.current_revision"
+        " LEFT JOIN review_evidence r ON r.id=ks.evidence_id"
+        " LEFT JOIN source s ON s.provider=r.provider"
+        " AND s.thread_id=r.thread_id"
+        " WHERE k.state='active' AND k.id IN (SELECT value FROM json_each(?))",
+        (json.dumps(sorted(set(ids))),),
+    ):
+        found = out.setdefault(str(ident), set())
+        if root is not None:
+            found.add(str(root))
+    return out
+
+
+def rated_labels(
+    ctx: Context, blocks: Sequence[dict[str, Any]], provider: str
+) -> dict[str, set[str]]:
+    """Map each session with a useful start item to the sessions it cites.
+
+    Args:
+        ctx: The measure context.
+        blocks: The resolved start blocks.
+        provider: The provider name.
+
+    Returns:
+        The related session roots of each rated session in the split.
+    """
+    index = indexed_sessions(ctx.conn)
+    cases: list[tuple[str, set[str]]] = []
+    for block in blocks:
+        if (
+            block["provider"] != provider
+            or block["session_status"] != "indexed"
+        ):
+            continue
+        root = next(iter(index[provider, str(block["session"])]))
+        if ctx.keeps(provider, root):
+            useful = {
+                str(item["id"])
+                for item in block["items"]
+                if item["assessment"]["rating"] == "useful"
+            }
+            cases.append((root, useful))
+    ids = set[str]().union(*(useful for _, useful in cases))
+    return m.rating_labels(cases, cited_roots(ctx.conn, ids))

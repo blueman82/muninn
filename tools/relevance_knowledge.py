@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any, cast
 
 from muninn.obs_sessions import indexed_sessions
-from muninn.obs_start_ratings import resolve_starts, start_blocks
 from tools import relevance_metrics as m
 from tools.relevance_context import Context, Session
 
@@ -283,20 +282,21 @@ def _replays(
 
 
 def start_sections(
-    ctx: Context, logs: Path, firsts: Mapping[str, Mapping[str, Session]]
+    ctx: Context,
+    blocks: Sequence[dict[str, Any]],
+    firsts: Mapping[str, Mapping[str, Session]],
 ) -> dict[str, dict[str, dict[str, float]]]:
     """Measure the start blocks of the call log, for each provider.
 
     Args:
         ctx: The measure context.
-        logs: The data folder with the call logs. The call reads it only.
+        blocks: The resolved start blocks of the call log.
         firsts: The first prompt of each session root, by provider.
 
     Returns:
         ``start_ratings``, the two replays and ``unrated`` of each provider.
     """
     index = indexed_sessions(ctx.conn)
-    blocks = resolve_starts(ctx.conn, start_blocks(logs))["start_blocks"]
     rated: dict[str, list[str]] = {name: [] for name in firsts}
     sessions = dict.fromkeys(firsts, 0)
     statuses: dict[str, list[str]] = {name: [] for name in firsts}
@@ -304,7 +304,7 @@ def start_sections(
     cases: dict[str, list[tuple[Session, set[str], set[str]]]] = {
         name: [] for name in firsts
     }
-    for block in cast("list[dict[str, Any]]", blocks):
+    for block in blocks:
         provider = str(block["provider"])
         if provider not in firsts:
             continue

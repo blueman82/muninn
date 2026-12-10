@@ -281,3 +281,43 @@ def unrated_section(
         out[name] = statuses.count(name)
     out["silent_sessions"] = silent_sessions
     return out
+
+
+def rating_labels(
+    cases: Iterable[tuple[str, set[str]]], cited: Mapping[str, set[str]]
+) -> dict[str, set[str]]:
+    """Map each rated session to the sessions that its useful items cite.
+
+    Args:
+        cases: Pairs of a session root and the IDs that it rated useful.
+        cited: The cited session roots of each knowledge ID.
+
+    Returns:
+        The related roots of each session root, without the root itself.
+        A root with no related root gets no key.
+    """
+    out: dict[str, set[str]] = {}
+    for root, useful in cases:
+        related = set[str]().union(*(cited.get(i, set()) for i in useful))
+        related.discard(root)
+        if related:
+            out[root] = out.get(root, set()) | related
+    return out
+
+
+def merge_labels(
+    first: Mapping[str, set[str]], second: Mapping[str, set[str]]
+) -> dict[str, set[str]]:
+    """Join two label maps key by key.
+
+    Args:
+        first: The related roots of each session root.
+        second: More related roots of each session root.
+
+    Returns:
+        The union of the two sets of each key.
+    """
+    return {
+        key: first.get(key, set()) | second.get(key, set())
+        for key in first.keys() | second.keys()
+    }

@@ -181,6 +181,32 @@ def sample[T](
     )[:limit]
 
 
+def labelled_first[T](
+    items: Iterable[T],
+    ref: Callable[[T], object],
+    labelled: Callable[[T], bool],
+    limit: int,
+) -> list[T]:
+    """Take the labelled items first, each part by the SHA-256 of its ref.
+
+    Args:
+        items: The items.
+        ref: Gives the ref of an item. The sort key uses its text.
+        labelled: Tells if an item has a label.
+        limit: The size of the sample.
+
+    Returns:
+        At most ``limit`` items: the labelled items, then the others.
+    """
+    return sorted(
+        items,
+        key=lambda item: (
+            not labelled(item),
+            hashlib.sha256(str(ref(item)).encode()).hexdigest(),
+        ),
+    )[:limit]
+
+
 def same_line(hits: Sequence[str], wanted: str) -> list[str]:
     """Cut the hit refs to the precision of a wanted ref.
 

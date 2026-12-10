@@ -19,14 +19,17 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from muninn import ingest, store
+from muninn.obs_start_ratings import resolve_starts, start_blocks
 from tools.relevance_context import PROVIDERS, Context
 from tools.relevance_knowledge import knowledge_in, start_sections
+from tools.relevance_metrics import merge_labels
 from tools.relevance_recall import (
     auto_recall,
     known,
     labels,
     opened_after_search,
     pairs,
+    rated_labels,
 )
 from tools.relevance_store import Runner, build_fixture, copy_store, read_conn
 
@@ -34,6 +37,9 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = ROOT / "tests" / "fixtures" / "relevance"
 FIXTURE_ROOTS = ("claude-projects", "codex-sessions")
 SPLITS = ("all", "dev", "holdout")
+# One home run with this sample size ends in less than 10 minutes on a
+# store of 341081 events.
+DEFAULT_LIMIT = 200
 # A source run can take as long as the measure itself.
 SOURCE_TIMEOUT_S = 3600
 
@@ -51,7 +57,7 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--home", type=Path)
     parser.add_argument("--fixture", type=Path, default=FIXTURE)
     parser.add_argument("--roots")
-    parser.add_argument("--limit", type=int, default=200)
+    parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     parser.add_argument("--split", choices=SPLITS, default="all")
     parser.add_argument("--source", type=Path)
     return parser.parse_args(argv)
@@ -123,17 +129,20 @@ def provider_sections(
         provider: {s.root: s for s in ctx.first_prompts(provider)}
         for provider in PROVIDERS
     }
-    out = start_sections(ctx, logs, firsts)
+    blocks = resolve_starts(ctx.conn, start_blocks(logs))["start_blocks"]
+    out = start_sections(ctx, blocks, firsts)
     for provider in PROVIDERS:
         found = pairs(ctx, provider)
-        opened = labels(ctx, found)
+        related = merge_labels(
+            labels(ctx, found), rated_labels(ctx, blocks, provider)
+        )
         sessions = list(firsts[provider].values())
         out[provider] |= {
             "known_prompt": known(ctx, provider, "prompt"),
             "known_reply": known(ctx, provider, "reply"),
             "opened_after_search": opened_after_search(ctx, found),
-            "auto_recall_full": auto_recall(ctx, sessions, opened, False),
-            "auto_recall_rare": auto_recall(ctx, sessions, opened, True),
+            "auto_recall_full": auto_recall(ctx, sessions, related, False),
+            "auto_recall_rare": auto_recall(ctx, sessions, related, True),
         }
     return out
 
@@ -160,6 +169,7 @@ def measure(
     runner = Runner(home, roots, gone)
     if args.home is None:
         build_fixture(args.fixture, raw, runner)
+        shutil.copy(args.fixture / "calls.jsonl", home / "calls.jsonl")
     with read_conn(home) as conn:
         now = conn.execute("SELECT max(ts) FROM event").fetchone()[0]
         ctx = Context(conn, runner, args.split, args.limit, str(now or ""))
