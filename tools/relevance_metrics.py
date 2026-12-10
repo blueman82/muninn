@@ -24,7 +24,7 @@ FAULTS = (
     "claim_unsupported",
 )
 UNRATED = ("unresolved", "before_request", "missing", "no_data")
-# A claim is supported when its cited texts hold this share of its words.
+# The cited texts of a supported claim hold this share of its words.
 SUPPORT_SHARE = 0.5
 # Each bound is one-sided with this chance to be wrong.
 ALPHA = 0.05

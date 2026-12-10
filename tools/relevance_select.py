@@ -36,7 +36,7 @@ def read_freeze(path: Path) -> Freeze:
         The record.
 
     Raises:
-        OSError: If the file cannot be read.
+        OSError: If the system cannot read the file.
         ValueError: If the file is not such a record.
     """
     data: object = json.loads(path.read_text(encoding="utf-8"))
@@ -64,7 +64,7 @@ def owner_transcript(provider: str, path: Path) -> bool:
 
     Returns:
         True for an interactive start outside a factory folder. False
-        also for a transcript that cannot be read.
+        also when the function cannot read the transcript.
     """
     try:
         with path.open(encoding="utf-8", errors="replace") as lines:

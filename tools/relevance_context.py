@@ -80,7 +80,7 @@ class Context:
         """Tell if a session is in the split and passes the filters.
 
         With a freeze record, the holdout is each session that starts on a
-        day after its date, and ``dev`` leaves those sessions out.
+        day after its date. ``dev`` leaves those sessions out.
 
         Args:
             provider: The provider name.
