@@ -32,9 +32,9 @@ _SESSION_KEY = (
     "CASE WHEN s.origin = 'local' THEN s.session_root"
     " ELSE s.session_root || '@' || s.origin END AS session_root"
 )
-# CROSS JOIN keeps the FTS match as the outer loop. With a scope and a time
-# filter the planner can start from an event index and run the MATCH once
-# for each event row. With many query terms that took seconds per search.
+# CROSS JOIN keeps the FTS match as the outer loop. Without it, a scope and
+# a time filter can make the planner start from an event index. Then it runs
+# the MATCH once for each event row. With many query terms that took seconds.
 _HITS_FROM = """
 FROM event_fts
 CROSS JOIN event e ON e.id = event_fts.rowid

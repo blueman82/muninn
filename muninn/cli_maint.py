@@ -29,8 +29,8 @@ from muninn import (
 from muninn.cli_core import Env, Out, Record, Result, counts
 from muninn.obs_start_ratings import start_ratings
 
-# The live rating count reads each start session again, so a pass reuses
-# a recent count instead of a new read after each pass.
+# The live rating count reads each start session again. So a pass reuses a
+# recent count, and does not read the sessions again after each pass.
 RATINGS_MAX_AGE_S = 300.0
 
 __all__ = [
