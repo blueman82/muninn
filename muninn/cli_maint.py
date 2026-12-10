@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import shutil
+import sqlite3
 import time
 from argparse import Namespace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from muninn import (
     classify,
@@ -25,6 +27,11 @@ from muninn import (
     tool_output_switch,
 )
 from muninn.cli_core import Env, Out, Record, Result, counts
+from muninn.obs_start_ratings import start_ratings
+
+# The live rating count reads each start session again, so a pass reuses
+# a recent count instead of a new read after each pass.
+RATINGS_MAX_AGE_S = 300.0
 
 __all__ = [
     "compact",
@@ -34,6 +41,38 @@ __all__ = [
     "scrub_command",
     "tool_output_command",
 ]
+
+
+def live_ratings(home: Path, now: float) -> dict[str, object]:
+    """Return a fresh ``start_ratings`` value for ``status.json``.
+
+    Args:
+        home: Data directory.
+        now: The time of the pass.
+
+    Returns:
+        ``{"start_ratings": value}`` with ``at``, ``by_provider`` and
+        ``unresolved_by_provider``. An empty dict when the current value
+        is younger than ``RATINGS_MAX_AGE_S``, or the store is missing or
+        cannot be read.
+    """
+    current = obs.read_status(home).get("start_ratings")
+    if isinstance(current, dict):
+        at = cast("dict[str, object]", current).get("at")
+        if isinstance(at, int | float) and now - at < RATINGS_MAX_AGE_S:
+            return {}
+    path = store.db_path(home)
+    if not path.is_file():
+        return {}
+    try:
+        # A read connection needs no writer lock, so a busy pass still
+        # gets its count.
+        with contextlib.closing(store.connect_ro(path)) as conn:
+            found = start_ratings(conn, home)
+    except (store.StoreUnavailableError, OSError, sqlite3.Error):
+        return {}
+    keys = ("by_provider", "unresolved_by_provider")
+    return {"start_ratings": {"at": now} | {k: found[k] for k in keys}}
 
 
 def heartbeat(
@@ -62,17 +101,19 @@ def heartbeat(
     # (a different process, perhaps a different release) is working again,
     # so only the poller's pass clears the error it left.
     cleared = {"last_error": None, "last_error_at": None}
+    now = time.time()
     obs.write_status(
         home,
         fields
         | (cleared if clears_error else {})
         | {
-            "last_pass_at": time.time(),
+            "last_pass_at": now,
             "duration_s": round(stats.duration_s, 3),
             "classifier_version": classify.CLASSIFIER_VERSION,
             "schema_version": store.SCHEMA_VERSION,
             "install_sha": obs.install_sha(env),
         }
+        | live_ratings(home, now)
         | extra,
     )
 

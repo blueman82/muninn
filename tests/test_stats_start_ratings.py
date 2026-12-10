@@ -28,6 +28,7 @@ KEYS = {
     "sessions_unresolved",
     "by_provider",
     "by_memory",
+    "unresolved_by_provider",
 }
 OLD_PLACES = ("muninn.cli_recall_review", "muninn.recall_audit")
 # A fresh process builds the stats report, then names the loaded modules.
@@ -125,6 +126,7 @@ class StartRatingStatsTests(RecallCase):
                     A: counts(useful=1),
                     B: counts(unassessed=1),
                 },
+                "unresolved_by_provider": {},
             },
         )
 
@@ -170,24 +172,53 @@ class StartRatingStatsTests(RecallCase):
             {A: counts(useful=1, noise=1), B: counts(unassessed=1)},
         )
 
-    def test_session_not_indexed_gives_no_rating(self) -> None:
+    def test_session_not_indexed_counts_as_unresolved(self) -> None:
         self.log(start_line(S1, 1.0, A))
         # A different session has the line, and it got no start block.
         self.say(self.thread(S2), f"Memory {A}: useful — other session")
         found = self.ratings()
         self.assertEqual(found["sessions_read"], 1)
         self.assertEqual(found["sessions_unresolved"], 1)
-        self.assertEqual(found["by_memory"], {A: counts(unassessed=1)})
-        by_provider = {"codex": counts(unassessed=1)}
-        self.assertEqual(found["by_provider"], by_provider)
+        self.assertEqual(found["by_memory"], {})
+        self.assertEqual(found["by_provider"], {})
+        self.assertEqual(found["unresolved_by_provider"], {"codex": 1})
 
-    def test_two_sessions_with_one_tag_give_no_rating(self) -> None:
+    def test_two_sessions_with_one_tag_count_as_unresolved(self) -> None:
         self.log(start_line(S1, 1.0, A))
         self.say(self.thread(), f"Memory {A}: useful — a")
         self.thread(S1[:12] + "other-session")
         found = self.ratings()
         self.assertEqual(found["sessions_unresolved"], 1)
-        self.assertEqual(found["by_memory"], {A: counts(unassessed=1)})
+        self.assertEqual(found["by_memory"], {})
+        self.assertEqual(found["unresolved_by_provider"], {"codex": 1})
+
+    def test_unresolved_items_stay_out_of_the_rating_counts(self) -> None:
+        self.log(
+            start_line(S1, 1.0, A, B),
+            start_line(S2, 2.0, A, B, C, provider="claude"),
+            start_line("lost-session", 3.0, C, provider="claude"),
+        )
+        self.say(self.thread(), f"Memory {A}: useful — fits")
+        self.say(self.thread(S2, "claude"), f"Memory {B}: noise — no")
+        found = self.ratings()
+        self.assertEqual(found["sessions_read"], 3)
+        self.assertEqual(found["sessions_unresolved"], 1)
+        self.assertEqual(
+            found["by_provider"],
+            {
+                "codex": counts(useful=1, unassessed=1),
+                "claude": counts(noise=1, unassessed=2),
+            },
+        )
+        self.assertEqual(
+            found["by_memory"],
+            {
+                A: counts(useful=1, unassessed=1),
+                B: counts(noise=1, unassessed=1),
+                C: counts(unassessed=1),
+            },
+        )
+        self.assertEqual(found["unresolved_by_provider"], {"claude": 1})
 
     def test_primary_reply_comes_before_a_subagent_reply(self) -> None:
         self.log(start_line(S1, 1.0, A, B, C))
@@ -239,8 +270,9 @@ class StartRatingStatsTests(RecallCase):
                 "sessions_limit": 50,
                 "sessions_read": 50,
                 "sessions_unresolved": 50,
-                "by_provider": {"codex": counts(unassessed=50)},
-                "by_memory": {A: counts(unassessed=50)},
+                "by_provider": {},
+                "by_memory": {},
+                "unresolved_by_provider": {"codex": 50},
             },
         )
 
@@ -281,6 +313,7 @@ class StartRatingStatsTests(RecallCase):
             '{"actor": "codex:' + S1[:12],
             "[1]",
         )
+        self.thread()
         found = self.ratings()
         self.assertEqual(found["sessions_read"], 1)
         self.assertEqual(found["by_memory"], {A: counts(unassessed=1)})
@@ -294,6 +327,7 @@ class StartRatingStatsTests(RecallCase):
                 "sessions_unresolved": 0,
                 "by_provider": {},
                 "by_memory": {},
+                "unresolved_by_provider": {},
             },
         )
 
@@ -312,6 +346,7 @@ class StartRatingStatsTests(RecallCase):
 
     def test_usage_flag_keeps_the_part(self) -> None:
         self.log(start_line(S1, 1.0, A))
+        self.thread()
         report = self.command("stats", "--usage")
         self.assertIn("usage_totals", report)
         part = report["start_ratings"]
@@ -323,6 +358,7 @@ class StartRatingStatsTests(RecallCase):
         (self.home / "calls.jsonl.1").write_text(old)
         self.log(start_line(S2, 2.0, B, provider="claude"))
         self.say(self.thread(), f"Memory {A}: useful — old log")
+        self.thread(S2, "claude")
         found = self.ratings()
         self.assertEqual(found["sessions_read"], 2)
         self.assertEqual(
