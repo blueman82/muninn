@@ -20,6 +20,7 @@ __all__ = [
     "dig",
     "family",
     "histogram",
+    "rating_rows",
     "single",
     "stats_rows",
 ]
@@ -192,26 +193,30 @@ def single(found: object) -> list[Row]:
     return [] if number is None else [((), number)]
 
 
-def _ratings(table: object) -> list[Row]:
+def rating_rows(part: object) -> list[Row]:
     """Make one sample for each provider and each rating state.
 
     Args:
-        table: ``start_ratings.by_provider`` of ``stats``.
+        part: A ``start_ratings`` value with ``by_provider`` and
+            ``unresolved_by_provider``.
 
     Returns:
-        The rows of the providers that are codes.
+        The rows of the providers that are codes. The items of unresolved
+        sessions have the state ``unresolved``.
     """
-    if not isinstance(table, dict):
-        return []
     rows: list[Row] = []
-    for provider, states in cast("dict[str, object]", table).items():
-        if not is_code(provider) or not isinstance(states, dict):
-            continue
-        for state in RATING_STATES:
-            number = count(cast("dict[str, object]", states).get(state))
-            if number is not None:
-                labels = (("provider", provider), ("state", state))
-                rows.append((labels, number))
+    table = dig(part, "by_provider")
+    if isinstance(table, dict):
+        for provider, states in cast("dict[str, object]", table).items():
+            if not is_code(provider) or not isinstance(states, dict):
+                continue
+            for state in RATING_STATES:
+                number = count(cast("dict[str, object]", states).get(state))
+                if number is not None:
+                    labels = (("provider", provider), ("state", state))
+                    rows.append((labels, number))
+    lost = _table("provider", dig(part, "unresolved_by_provider"))
+    rows += [((*labels, ("state", "unresolved")), n) for labels, n in lost]
     return rows
 
 
@@ -253,7 +258,7 @@ def stats_rows(
         ("marker_texts", single(dig(answer, "flags", "marker"))),
         (
             "start_ratings",
-            _ratings(dig(answer, "start_ratings", "by_provider")),
+            rating_rows(answer.get("start_ratings")),
         ),
         ("ai_command_sessions", _sessions(answer)),
         (

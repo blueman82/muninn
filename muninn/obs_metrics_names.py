@@ -133,6 +133,9 @@ METRICS = frozenset(
         *(f"muninn_stats_{name}" for name in _STATS),
         "muninn_alert_active",
         "muninn_exporter_up",
+        "muninn_start_ratings",
+        "muninn_recall_prompts_total",
+        "muninn_recall_usage_total",
     }
 )
 

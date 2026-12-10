@@ -113,6 +113,7 @@ def resolve_starts(
     Returns:
         ``start_blocks``, each block with its ``session_status`` and rated
         ``items``, and ``start_assessments``, the counts of each provider.
+        The counts leave out the items of unresolved sessions.
     """
     index = indexed_sessions(conn)
     entries: list[dict[str, Any]] = []
@@ -137,9 +138,10 @@ def resolve_starts(
             {"id": item, "assessment": rating(replies, item)}
             for item in block["items"]
         ]
-        for item in items:
-            tally(summary, provider, item["assessment"])
         status = "indexed" if len(roots) == 1 else "unresolved"
+        # The items of a lost session have no replies to rate.
+        for item in items if status == "indexed" else []:
+            tally(summary, provider, item["assessment"])
         entries.append(block | {"session_status": status, "items": items})
     return {"start_blocks": entries, "start_assessments": summary}
 
@@ -152,13 +154,20 @@ def start_ratings(conn: sqlite3.Connection, home: Path) -> dict[str, object]:
         home: Data directory.
 
     Returns:
-        ``sessions_limit``, ``sessions_read``, ``sessions_unresolved`` and
-        the four counts in ``by_provider`` and ``by_memory``.
+        ``sessions_limit``, ``sessions_read``, ``sessions_unresolved``,
+        the four counts in ``by_provider`` and ``by_memory``, and
+        ``unresolved_by_provider``, the item count of unresolved sessions.
     """
     resolved = resolve_starts(conn, start_blocks(home))
     blocks: list[dict[str, Any]] = resolved["start_blocks"]
     by_memory: dict[str, dict[str, int]] = {}
+    unresolved: dict[str, int] = {}
     for block in blocks:
+        if block["session_status"] == "unresolved":
+            provider = block["provider"]
+            count = unresolved.get(provider, 0) + len(block["items"])
+            unresolved[provider] = count
+            continue
         for item in block["items"]:
             tally(by_memory, item["id"], item["assessment"])
     return {
@@ -169,4 +178,5 @@ def start_ratings(conn: sqlite3.Connection, home: Path) -> dict[str, object]:
         ),
         "by_provider": resolved["start_assessments"],
         "by_memory": by_memory,
+        "unresolved_by_provider": unresolved,
     }

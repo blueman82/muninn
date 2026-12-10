@@ -1,0 +1,72 @@
+{
+  "notes": [
+    {
+      "content": "The zebra cache should evict stale entries during a rebuild.",
+      "kind": "fact",
+      "event": "claude:0a1b2c3d-0000-4000-8000-00000000c001:1.1"
+    },
+    {
+      "content": "Rename the walrus parser module to lexicon.",
+      "kind": "fact",
+      "event": "claude:0a1b2c3d-0000-4000-8000-00000000c001:3.1"
+    },
+    {
+      "content": "The otter ledger does drop rows after a heron migration.",
+      "kind": "fact",
+      "event": "codex:019a0000-0000-7000-8000-00000000d001:2.1"
+    },
+    {
+      "content": "Which bucket stores the lynx snapshots.",
+      "kind": "fact",
+      "event": "codex:019a0000-0000-7000-8000-00000000d001:6.1"
+    },
+    {
+      "content": "The marmot exporter does use a port.",
+      "kind": "fact",
+      "event": "claude:0a1b2c3d-0000-4000-8000-00000000c001:5.1",
+      "fault": "evidence_not_live"
+    },
+    {
+      "content": "Add a flamingo retry budget to the uploader.",
+      "kind": "fact",
+      "event": "claude:0a1b2c3d-0000-4000-8000-00000000c002:1.1",
+      "fault": "line_missing"
+    },
+    {
+      "content": "Rename the falcon worker queue to courier.",
+      "kind": "fact",
+      "event": "codex:019a0000-0000-7000-8000-00000000d001:4.1",
+      "fault": "line_changed"
+    },
+    {
+      "content": "Add a penguin rate limit to the importer.",
+      "kind": "fact",
+      "event": "codex:019a0000-0000-7000-8000-00000000d002:2.1",
+      "fault": "excerpt_missing"
+    },
+    {
+      "content": "Write the pelican release checklist.",
+      "kind": "fact",
+      "event": "claude:0a1b2c3d-0000-4000-8000-00000000c002:3.1",
+      "fault": "claim_unsupported"
+    }
+  ],
+  "labels": {
+    "claude": {
+      "opened": [
+        "0a1b2c3d-0000-4000-8000-00000000c003"
+      ],
+      "rated": [
+        "1b2c3d4e-0000-4000-8000-00000000c004"
+      ]
+    },
+    "codex": {
+      "opened": [
+        "019a0000-0000-7000-8000-00000000d003"
+      ],
+      "rated": [
+        "029b0000-0000-7000-8000-00000000d004"
+      ]
+    }
+  }
+}

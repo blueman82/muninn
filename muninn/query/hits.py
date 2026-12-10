@@ -32,9 +32,12 @@ _SESSION_KEY = (
     "CASE WHEN s.origin = 'local' THEN s.session_root"
     " ELSE s.session_root || '@' || s.origin END AS session_root"
 )
+# CROSS JOIN keeps the FTS match as the outer loop. Without it, a scope and
+# a time filter can make the planner start from an event index. Then it runs
+# the MATCH once for each event row. With many query terms that took seconds.
 _HITS_FROM = """
 FROM event_fts
-JOIN event e ON e.id = event_fts.rowid
+CROSS JOIN event e ON e.id = event_fts.rowid
 JOIN source s ON s.id = e.source_id
 LEFT JOIN origin o ON o.id = s.origin
 JOIN scope sc ON sc.id = e.scope_id
@@ -246,7 +249,8 @@ def knowledge(
         origin: Keep only the knowledge of this origin, or None for all.
 
     Returns:
-        The newest previews, each with its origin and origin label.
+        The best matching previews, scope after scope, each with its
+        origin and origin label.
     """
     with knowledge_read.read_snapshot(conn):
         found = {
@@ -257,11 +261,8 @@ def knowledge(
             )
             if origin is None or oid.of_id(view.id) == origin
         }
-        views = sorted(
-            found.values(),
-            key=lambda view: (view.created_at, view.id),
-            reverse=True,
-        )
+        # The matches keep their sequence: the best match comes first.
+        views = list(found.values())
         names = origins.labels(conn)
     return [
         knowledge_preview(view) | _origin_fields(view.id, names)

@@ -1,0 +1,2 @@
+{"actor":"claude:1b2c3d4e-000","at":1794823230.0,"bytes_out":512,"cmd":"hook session-start","exit":0,"knowledge_ids":["K_36482ea9caaf9bc62560eb6bfef8ef3d"],"ms":1.0}
+{"actor":"codex:029b0000-000","at":1794906030.0,"bytes_out":512,"cmd":"hook session-start","exit":0,"knowledge_ids":["K_751da913fb266a896d816642a27a9232"],"ms":1.0}
