@@ -22,6 +22,8 @@ ROOT_NAMES = ("claude-projects", "codex-sessions")
 CANARY = "canarytext"
 BASE_COMMIT = "29c175bd"
 PROVIDERS = ("claude", "codex")
+# A record with a date in the middle of the fixture sessions.
+FREEZE = {"commit": "abc1234", "date": "2026-11-13", "salt": "synthetic"}
 RANKED = (
     "cases",
     "found_at_1",
@@ -30,33 +32,39 @@ RANKED = (
     "mrr",
     "sample",
     "population",
+    "other_population",
+    "template_population",
 )
 REPLAY = ("cases", "found_at_1", "found_at_3", "mrr", "noise_at_3")
+BOUNDED = ("risk", "risk_upper", "coverage", "coverage_lower")
 RECALL = (
     "cases",
+    "unreachable",
     "unlabelled",
     "top1_relevant",
     "top1_noise",
     "silent",
-    "unverified_hits",
-    "precision",
-    "failures",
+    "no_data",
+    "echo",
+    *BOUNDED,
     "sample",
     "population",
     "labelled_population",
 )
+GROUPS = ("other", "template")
 UNRATED = (
     "items",
     "unresolved",
     "before_request",
     "missing",
-    "used_unnamed",
-    "not_used",
+    "no_data",
     "silent_sessions",
 )
 FIELDS: dict[str, tuple[str, ...]] = {
     "start_ratings": (
         "sessions",
+        "other_sessions",
+        "template_sessions",
         "useful",
         "noise",
         "uncertain",
@@ -65,11 +73,12 @@ FIELDS: dict[str, tuple[str, ...]] = {
     ),
     "know_search_replay": REPLAY,
     "know_context_replay": REPLAY,
-    "known_prompt": RANKED,
-    "known_reply": RANKED,
+    "known_text_search_prompt": RANKED,
+    "known_text_search_reply": RANKED,
     "opened_after_search": RANKED,
-    "auto_recall_full": RECALL,
-    "auto_recall_rare": RECALL,
+    "auto_recall_full": GROUPS,
+    "auto_recall_rare": GROUPS,
+    "rating_labels": ("full", "rare"),
     "unrated": UNRATED,
 }
 KNOWLEDGE_IN = (
@@ -83,8 +92,48 @@ KNOWLEDGE_IN = (
     "failures",
 )
 FAULTS = KNOWLEDGE_IN[2:7]
-RATIOS = {"precision", "mrr"}
-META = {"mode", "split", "events", "knowledge", "limit"}
+RATIOS = {"precision", "mrr", *BOUNDED}
+META = {
+    "mode",
+    "split",
+    "events",
+    "knowledge",
+    "limit",
+    "used_unnamed",
+    "freeze",
+    "owner",
+    "excluded",
+    "start_sessions_limit",
+    "start_sessions_cut",
+    "codex_owner_source",
+    "default_limit",
+    "default_limit_reduced",
+}
+
+
+def recall_parts(
+    sections: dict[str, Any],
+) -> dict[tuple[str, str], dict[str, Any]]:
+    """Return each recall part of one provider.
+
+    Args:
+        sections: The sections of a provider.
+
+    Returns:
+        The part of each method and group.
+    """
+    rated = sections["rating_labels"]
+    methods = {
+        "auto_recall_full": sections["auto_recall_full"],
+        "auto_recall_rare": sections["auto_recall_rare"],
+        "rating_full": rated["full"],
+        "rating_rare": rated["rare"],
+    }
+    return {
+        (name, group): groups[group]
+        for name, groups in methods.items()
+        for group in GROUPS
+    }
 
 
 def base_env(raw: Path) -> dict[str, str]:
@@ -194,6 +243,9 @@ def fixture_runs() -> dict[str, Any]:
         raw = Path(text)
         (raw / "data").mkdir()
         (raw / "data" / "marker").write_text("keep")
+        record = raw / "freeze.json"
+        record.write_text(json.dumps(FREEZE))
+        freeze = ("--freeze", str(record))
         before = digests(raw / "data")
         first = run_measure(raw)
         tmp_first = sorted(p.name for p in (raw / "tmp").iterdir())
@@ -201,8 +253,8 @@ def fixture_runs() -> dict[str, Any]:
         return {
             "first": first,
             "second": second,
-            "dev": run_measure(raw, "--split", "dev"),
-            "holdout": run_measure(raw, "--split", "holdout"),
+            "dev": run_measure(raw, "--split", "dev", *freeze),
+            "holdout": run_measure(raw, "--split", "holdout", *freeze),
             "small": run_measure(raw, "--limit", "2"),
             "one": run_measure(raw, "--limit", "1"),
             "local": (raw / "home" / ".local").exists(),
@@ -261,6 +313,27 @@ class FixtureModeTests(unittest.TestCase):
         self.assertEqual(done.stdout.strip().count("\n"), 0)
         self.assertIsInstance(json.loads(done.stdout), dict)
 
+    def assert_values(
+        self, part: dict[str, Any], fields: tuple[str, ...]
+    ) -> None:
+        """Assert the fields of one flat section and their values.
+
+        Args:
+            part: The section.
+            fields: The field names.
+        """
+        self.assertEqual(set(part), set(fields))
+        for field in fields:
+            value = part[field]
+            if value is None:
+                self.assertIn(field, BOUNDED)
+                continue
+            self.assertIsInstance(value, int | float)
+            self.assertGreaterEqual(value, 0)
+            if field in RATIOS:
+                self.assertLessEqual(value, 1)
+                self.assertEqual(value, round(value, 3))
+
     def test_two_runs_print_the_same_bytes(self) -> None:
         runs = fixture_runs()
         self.assert_ran(runs["first"])
@@ -273,20 +346,22 @@ class FixtureModeTests(unittest.TestCase):
         self.assertEqual(set(out["meta"]), META)
         self.assertEqual(out["meta"]["mode"], "fixture")
         self.assertEqual(out["meta"]["split"], "all")
+        self.assertEqual(out["meta"]["used_unnamed"], "removed")
+        self.assertEqual(out["meta"]["codex_owner_source"], "cli")
+        self.assertIsNone(out["meta"]["freeze"])
         self.assertEqual(set(out["knowledge_in"]), set(KNOWLEDGE_IN))
         for provider in PROVIDERS:
-            self.assertEqual(set(out[provider]), set(FIELDS))
+            sections = out[provider]
+            self.assertEqual(set(sections), set(FIELDS))
             for section, fields in FIELDS.items():
-                part = out[provider][section]
                 with self.subTest(provider=provider, section=section):
-                    self.assertEqual(set(part), set(fields))
-                    for field in fields:
-                        value = part[field]
-                        self.assertIsInstance(value, int | float)
-                        self.assertGreaterEqual(value, 0)
-                        if field in RATIOS:
-                            self.assertLessEqual(value, 1)
-                            self.assertEqual(value, round(value, 3))
+                    if fields in (GROUPS, ("full", "rare")):
+                        self.assertEqual(set(sections[section]), set(fields))
+                    else:
+                        self.assert_values(sections[section], fields)
+            for key, part in recall_parts(sections).items():
+                with self.subTest(provider=provider, part=key):
+                    self.assert_values(part, RECALL)
 
     def test_meta_holds_no_path(self) -> None:
         out = parsed(fixture_runs()["first"])
