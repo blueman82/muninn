@@ -1,10 +1,11 @@
-"""A fake metrics job and a fake brew over the installer world."""
+"""A fake metrics job, a fake brew and a fake connect for the installer."""
 
 from __future__ import annotations
 
 import argparse
 import dataclasses
 import shutil
+import socket
 import subprocess
 import sys
 import unittest
@@ -34,6 +35,7 @@ PASSWORD = "grafana-admin-password"
 MONITOR_QUESTION = "Monitoring: [o]n or o[f]f (default: {})?"
 BREW_QUESTION = "Install Prometheus and Grafana now with Homebrew? [y/N]"
 BREW_COMMAND = "brew install prometheus grafana"
+REAL_CONNECT = socket.create_connection
 _REAL_WHICH = shutil.which
 
 
@@ -62,6 +64,46 @@ def has(asked: Sequence[str], part: str) -> bool:
         True when a question holds the text.
     """
     return any(part in question for question in asked)
+
+
+class ConnectFake:
+    """Model ``socket.create_connection`` with a set of busy ports."""
+
+    def __init__(self) -> None:
+        """Start with no busy port, so the fake refuses each connect."""
+        self.busy: set[int] = set()
+        self.error: type[OSError] = ConnectionRefusedError
+        self.calls: list[tuple[tuple[str, int], Any]] = []
+
+    def __call__(
+        self,
+        address: tuple[str, int],
+        timeout: float | None = None,
+        *rest: Any,
+        **kw: Any,
+    ) -> mock.MagicMock:
+        """Record one connect and answer for a busy port only.
+
+        Args:
+            address: The host and the port.
+            timeout: The timeout of the connect.
+            *rest: Other values of the real function.
+            **kw: Other named values of the real function.
+
+        Returns:
+            A fake socket for a busy port.
+
+        Raises:
+            OSError: If the port is not busy.
+        """
+        self.calls.append((address, timeout))
+        if address[1] not in self.busy:
+            raise self.error()
+        return mock.MagicMock()
+
+    def ports(self) -> set[int]:
+        """Return the ports of all connects."""
+        return {address[1] for address, _ in self.calls}
 
 
 class MetricsFake:
@@ -169,6 +211,10 @@ class MonitoringCase(unittest.TestCase):
         patch = mock.patch("shutil.which", side_effect=self.which)
         patch.start()
         self.addCleanup(patch.stop)
+        self.connect = ConnectFake()
+        connects = mock.patch("socket.create_connection", self.connect)
+        connects.start()
+        self.addCleanup(connects.stop)
 
     def which(self, cmd: str, *rest: Any) -> str | None:
         """Find ``brew`` at ``brew_path`` and other programs as usual.
