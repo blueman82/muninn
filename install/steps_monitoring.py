@@ -4,13 +4,16 @@ ADR 0035 gives the design. The marker file ``monitoring.on`` in the data dir
 holds the choice. With monitoring on, the launchd service
 ``com.muninn.metrics`` runs the exporter. The Prometheus and Grafana files
 go in ``~/.local/share/muninn-monitoring/``. The installer never reads or
-writes a Homebrew file. It tells the person when a monitoring port is in
-use.
+writes a Homebrew file. It tells the person when a different application
+holds a monitoring port.
 """
 
 from __future__ import annotations
 
 import base64
+import contextlib
+import http.client
+import json
 import os
 import re
 import secrets
@@ -19,7 +22,7 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from install import configedit as ce
 from install.context import Ctx, dry, job, must, wait
@@ -38,6 +41,14 @@ TEMPLATES = f"current/{SOURCE}"
 # templates of this checkout.
 SHIPPED = Path(__file__).resolve().parents[1] / SOURCE
 CONNECT_TIMEOUT_S = 0.5
+# This is the limit of one HTTP call or one lsof call, not of the full run.
+SIGNAL_TIMEOUT_S = 1.0
+CONFIG_PATH = "/api/v1/status/config"
+BODY_LIMIT = 1048576
+# The Muninn prometheus.yml sets this job name. A different Prometheus on
+# the port has no such job.
+MUNINN_JOB = re.compile(r"^ *(?:- )? *job_name: muninn *$", re.MULTILINE)
+LSOF = "/usr/sbin/lsof"
 # Muninn owns the dashboard, so each install replaces it. The person can
 # edit the other files, so an install keeps them.
 DASHBOARD = "dashboards/muninn.json"
@@ -226,18 +237,91 @@ def _grafana_port(text: str) -> str:
     return port
 
 
-def _note_ports(ctx: Ctx) -> None:
-    """Print one note for each monitoring port that answers on 127.0.0.1.
+def _has_muninn_job(port: int) -> bool | None:
+    """Ask the Prometheus on a local port if its config has the Muninn job.
 
-    A file with no readable and correct port gives no note.
+    The function sends one GET to 127.0.0.1 and reads a limited body.
+
+    Args:
+        port: The port that answers on 127.0.0.1.
+
+    Returns:
+        True or False for a Prometheus config with or without the job.
+        None when the port gives no Prometheus config.
+    """
+    conn = http.client.HTTPConnection(
+        "127.0.0.1", port, timeout=SIGNAL_TIMEOUT_S
+    )
+    try:
+        with contextlib.closing(conn):
+            conn.request("GET", CONFIG_PATH)
+            response = conn.getresponse()
+            if response.status != 200:
+                return None
+            # A longer body stops here, and then it is not JSON.
+            answer: object = json.loads(response.read(BODY_LIMIT))
+    except (OSError, http.client.HTTPException, ValueError):
+        return None
+    data: object = (
+        cast("dict[str, object]", answer).get("data")
+        if isinstance(answer, dict)
+        else None
+    )
+    text: object = (
+        cast("dict[str, object]", data).get("yaml")
+        if isinstance(data, dict)
+        else None
+    )
+    if not isinstance(text, str):
+        return None
+    return MUNINN_JOB.search(text) is not None
+
+
+def _listener(port: int) -> str | None:
+    """Return the name of the one application that listens on a port.
+
+    The function runs ``lsof`` one time.
+
+    Args:
+        port: The TCP port.
+
+    Returns:
+        The name. None when ``lsof`` fails or does not give exactly one name.
+    """
+    command = [LSOF, "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fcn"]
+    try:
+        done = subprocess.run(
+            command,
+            capture_output=True,
+            check=True,
+            text=True,
+            encoding="utf-8",
+            timeout=SIGNAL_TIMEOUT_S,
+        )
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+    names = {
+        line[1:] for line in done.stdout.splitlines() if line.startswith("c")
+    }
+    return names.pop() if len(names) == 1 else None
+
+
+def _note_ports(ctx: Ctx) -> None:
+    """Print one line for each monitoring port that Muninn does not hold.
+
+    The function connects to 127.0.0.1 only and writes no file. For a port
+    that answers, it asks a Prometheus for its config and asks ``lsof`` for
+    the name of the listener. A port that Muninn holds gets no line. A file
+    that is not there gives its port from the shipped template.
 
     Args:
         ctx: The run context.
     """
-    for name, rel, parse in (
-        ("Prometheus", PROMETHEUS_ARGS, _prometheus_port),
-        ("Grafana", GRAFANA_INI, _grafana_port),
-    ):
+    files = (
+        (PROMETHEUS_ARGS, "Prometheus", _prometheus_port),
+        (GRAFANA_INI, "Grafana", _grafana_port),
+    )
+    for rel, name, parse in files:
         path = _folder(ctx) / rel
         source = path if os.path.lexists(path) else SHIPPED / rel
         try:
@@ -253,10 +337,24 @@ def _note_ports(ctx: Ctx) -> None:
                 pass
         except OSError:
             continue
-        ctx.say(
-            f"Port {port} is in use; if this is not the Muninn {name},"
-            f" change the port in {path}"
-        )
+        # Most Grafana answers need a login, so only Prometheus gets the call.
+        job = _has_muninn_job(int(port)) if name == "Prometheus" else None
+        if job:
+            continue
+        holder = _listener(int(port))
+        if name == "Grafana" and holder == "grafana":
+            continue
+        if job is False or holder not in (None, name.lower()):
+            by = f" by {holder}" if holder else ""
+            ctx.say(
+                f"Port {port} is in use{by}, not by Muninn."
+                f" Change the port in {path}"
+            )
+        else:
+            ctx.say(
+                f"Port {port} is in use; if this is not the Muninn {name},"
+                f" change the port in {path}"
+            )
 
 
 def _start(ctx: Ctx) -> None:
