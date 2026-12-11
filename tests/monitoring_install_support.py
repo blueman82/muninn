@@ -18,6 +18,7 @@ from install import entry
 from install import installer as co
 from install.context import Ctx
 from tests.installer_support import ROOT, World, done, git
+from tests.monitoring_signal_fakes import HttpFake, LsofFake
 
 METRICS = "com.muninn.metrics"
 FAKE_BREW = "/fake/bin/brew"
@@ -215,6 +216,16 @@ class MonitoringCase(unittest.TestCase):
         connects = mock.patch("socket.create_connection", self.connect)
         connects.start()
         self.addCleanup(connects.stop)
+        # No test runs the real lsof or sends a real HTTP request.
+        self.lsof = LsofFake()
+        self.http = HttpFake()
+        signals = (
+            mock.patch("subprocess.run", self.lsof),
+            mock.patch("http.client.HTTPConnection", self.http),
+        )
+        for signal in signals:
+            signal.start()
+            self.addCleanup(signal.stop)
 
     def which(self, cmd: str, *rest: Any) -> str | None:
         """Find ``brew`` at ``brew_path`` and other programs as usual.

@@ -7,94 +7,38 @@ import socket
 import unittest
 from unittest import mock
 
-from tests.monitoring_install_support import (
-    REAL_CONNECT,
-    MonitoringCase,
-    rendered,
+from tests import test_monitoring_holder as holder
+from tests.monitoring_install_support import REAL_CONNECT, rendered
+from tests.monitoring_port_support import (
+    ARGS,
+    INI,
+    PortCase,
+    args_text,
+    ini_text,
 )
 
-ARGS = "prometheus.args"
-INI = "grafana.ini"
-SOURCE = "provisioning/datasources/muninn.yaml"
-NAMES = {ARGS: "Prometheus", INI: "Grafana"}
 
+def load_tests(
+    loader: unittest.TestLoader,
+    standard: unittest.TestSuite,
+    pattern: str | None,
+) -> unittest.TestSuite:
+    """Add the holder tests when a command names this module.
 
-def args_text(port: object) -> str:
-    """Return a ``prometheus.args`` text with one listen port."""
-    return f"--web.listen-address=127.0.0.1:{port}\n"
+    The test command of the task names this module and not the holder
+    module. A discovery gives a pattern and loads the holder module itself.
 
+    Args:
+        loader: The loader of the run.
+        standard: The tests of this module.
+        pattern: The file pattern of a discovery, or None.
 
-def ini_text(port: object) -> str:
-    """Return a ``grafana.ini`` text with one HTTP port."""
-    return f"[server]\nhttp_port = {port}\n"
-
-
-class PortCase(MonitoringCase):
-    """Helpers for the port note."""
-
-    def notes(self) -> list[str]:
-        """Return the printed lines that hold a port note."""
-        return [line for line in self.w.out if "in use;" in line]
-
-    def assert_notes(self, **ports: int) -> None:
-        """Assert one note for each given port, and no other note.
-
-        Args:
-            **ports: ``prometheus`` or ``grafana`` with its port number.
-        """
-        found = self.notes()
-        self.assertEqual(len(found), len(ports), found)
-        for rel, name in NAMES.items():
-            port = ports.get(name.lower())
-            if port is None:
-                continue
-            words = (
-                f"in use; if this is not the Muninn {name},"
-                f" change the port in {self.folder / rel}"
-            )
-            lines = [line for line in found if words in line]
-            self.assertEqual(len(lines), 1, found)
-            self.assertNotIn("\n", lines[0])
-            self.assertRegex(lines[0].split("in use;")[0], rf"\b{port}\b")
-
-    def write(self, rel: str, data: str | bytes) -> None:
-        """Write one config file of the monitoring folder.
-
-        Args:
-            rel: The path below the monitoring folder.
-            data: The content of the file.
-        """
-        path = self.folder / rel
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        path.write_bytes(data.encode() if isinstance(data, str) else data)
-
-    def move_ports(self) -> dict[str, bytes]:
-        """Move the installed files to the ports 9091 and 3001.
-
-        Returns:
-            The bytes of the three changed files.
-        """
-        changes = (
-            (ARGS, ":9090", ":9091"),
-            (INI, "= 3000", "= 3001"),
-            (SOURCE, ":9090", ":9091"),
-        )
-        for rel, old, new in changes:
-            path = self.folder / rel
-            text = path.read_text()
-            self.assertIn(old, text)
-            path.write_text(text.replace(old, new))
-        return self.kept()
-
-    def kept(self) -> dict[str, bytes]:
-        """Return the bytes of the three files that name a port."""
-        names = (ARGS, INI, SOURCE)
-        return {rel: (self.folder / rel).read_bytes() for rel in names}
-
-    def preview(self) -> int:
-        """Run the preview of a first install with monitoring on."""
-        ctx = self.ctx(fresh=True, dry_run=True, monitoring=True)
-        return self.run_entry(ctx, None)[0]
+    Returns:
+        The tests to run.
+    """
+    if pattern is None:
+        standard.addTests(loader.loadTestsFromModule(holder))
+    return standard
 
 
 class InstallTest(PortCase):
