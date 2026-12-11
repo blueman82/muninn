@@ -212,11 +212,11 @@ def _prometheus_port(text: str) -> str:
 def _grafana_port(text: str) -> str:
     """Return ``http_port`` of the part ``[server]``, or an empty text."""
     # configparser refuses a key before the first part, so read the lines.
-    part = port = ""
+    in_server, port = False, ""
     for line in map(str.strip, text.splitlines()):
         if line.startswith("["):
-            part = line.partition("]")[0]
-        elif part == "[server":
+            in_server = line.startswith("[server]")
+        elif in_server:
             key, _, value = line.partition("=")
             if key.strip() == "http_port":
                 port = re.split(r"\s[#;]", value)[0].strip()
