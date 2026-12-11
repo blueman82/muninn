@@ -792,8 +792,16 @@ Do these steps by hand after the Homebrew install:
 **Different `ports`.** The `ports` 9090 and 3000 are defaults. A different tool can use them before Muninn does.
 
 With monitoring on, an install, `--check` and `--dry-run` connect to the two `ports` on 127.0.0.1.
-For each `port` that answers, they print one line with the `port` and the file to change.
-The line is a note, not an error. Your own Muninn Prometheus or Grafana also answers.
+For each `port` that answers, they find the application that holds it.
+For the Prometheus `port`, they send one HTTP request to 127.0.0.1 and read the config.
+If that config does not show Muninn, they run `/usr/sbin/lsof` to get the name of the application.
+For the Grafana `port`, they run `/usr/sbin/lsof` each time.
+
+They print no line when Muninn holds the `port`.
+When a different application holds the `port`, they print one line.
+That line has the `port`, the name of the application if `lsof` gives it, and the file to change.
+When they cannot find the holder, they print one line with the `port` and the file to change.
+Each line is a note, not an error.
 
 To use different `ports`, change these three positions in `~/.local/share/muninn-monitoring/`:
 
