@@ -271,6 +271,7 @@ def _has_muninn_job(port: int) -> bool | None:
         ValueError,
         LookupError,
         TypeError,
+        RecursionError,
     ):
         return None
     if not isinstance(text, str):
