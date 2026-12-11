@@ -182,7 +182,7 @@ The default is no.
 
 ### The ports of Prometheus and Grafana
 
-- D86. The `ports` 9090 and 3000 are defaults. The person can change them in the files, and the installer keeps the change.
+- D86. The `ports` 9090 and 3000 are defaults. The user can change them in the files, and the installer keeps the change.
 
 ## Consequences
 
