@@ -117,6 +117,11 @@ ensure_git_hooks() {
     git -C "$root" config --local core.hooksPath .githooks
 }
 
+start_installer() {
+  cd "$root"
+  exec "$py" -E -s -B -m install.installer "$@"
+}
+
 # Removing needs no commit, so it must work where git is missing or this
 # copy of the repo is not a git checkout.
 if [ "${1:-}" = --uninstall ]; then
@@ -248,8 +253,7 @@ HELP
     done
     if [ -n "$has_repo" ] && [ -n "$has_sha" ]; then
       ensure_runtime --check
-      cd "$root"
-      exec "$py" -E -s -B -m install.installer "$@"
+      start_installer "$@"
     fi
     ;;
   *)
@@ -257,8 +261,7 @@ HELP
     if [ "$check_mode" != --check ]; then
       ensure_git_hooks
     fi
-    cd "$root"
-    exec "$py" -E -s -B -m install.installer "$@"
+    start_installer "$@"
     ;;
 esac
 
