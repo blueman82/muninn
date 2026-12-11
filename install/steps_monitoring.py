@@ -53,6 +53,7 @@ LSOF = "/usr/sbin/lsof"
 LOCAL_HOST = "127.0.0.1"
 PROMETHEUS = "Prometheus"
 GRAFANA = "Grafana"
+MARK = "?"  # The note prints this mark for each character with no glyph.
 # Muninn owns the dashboard, so each install replaces it. The person can
 # edit the other files, so an install keeps them.
 DASHBOARD = "dashboards/muninn.json"
@@ -348,8 +349,9 @@ def _note_ports(ctx: Ctx) -> None:
         # Homebrew names each process as its service, in small letters.
         if name == GRAFANA and holder == name.lower():
             continue
+        shown = "".join(c if c.isprintable() else MARK for c in holder or "")
         if job is False or holder not in (None, name.lower()):
-            by = f" by {holder}" if holder else ""
+            by = f" by {shown}" if holder else ""
             ctx.say(
                 f"Port {port} is in use{by}, not by Muninn."
                 f" Change the port in {path}"
