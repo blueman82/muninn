@@ -22,7 +22,7 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from install import configedit as ce
 from install.context import Ctx, dry, job, must, wait
@@ -259,19 +259,17 @@ def _has_muninn_job(port: int) -> bool | None:
             if response.status != 200:
                 return None
             # A longer body stops here, and then it is not JSON.
-            answer: object = json.loads(response.read(BODY_LIMIT))
-    except (OSError, http.client.HTTPException, ValueError):
+            answer: Any = json.loads(response.read(BODY_LIMIT))
+        # A body of a different form has no text of the config at this key.
+        text: object = answer["data"]["yaml"]
+    except (
+        OSError,
+        http.client.HTTPException,
+        ValueError,
+        LookupError,
+        TypeError,
+    ):
         return None
-    data: object = (
-        cast("dict[str, object]", answer).get("data")
-        if isinstance(answer, dict)
-        else None
-    )
-    text: object = (
-        cast("dict[str, object]", data).get("yaml")
-        if isinstance(data, dict)
-        else None
-    )
     if not isinstance(text, str):
         return None
     return MUNINN_JOB.search(text) is not None
