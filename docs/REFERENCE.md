@@ -794,7 +794,8 @@ Do these steps by hand after the Homebrew install:
 With monitoring on, an install, `--check` and `--dry-run` connect to the two `ports` on 127.0.0.1.
 For each `port` that answers, they find the application that holds it.
 For the Prometheus `port`, they send one HTTP request to 127.0.0.1 and read the config.
-For the two `ports`, they run `/usr/sbin/lsof` to get the name of the application.
+If that config does not show Muninn, they run `/usr/sbin/lsof` to get the name of the application.
+For the Grafana `port`, they run `/usr/sbin/lsof` each time.
 
 They print no line when Muninn holds the `port`.
 When a different application holds the `port`, they print one line.

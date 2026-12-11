@@ -49,6 +49,9 @@ BODY_LIMIT = 1048576
 # the port has no such job.
 MUNINN_JOB = re.compile(r"^ *(?:- )? *job_name: muninn *$", re.MULTILINE)
 LSOF = "/usr/sbin/lsof"
+LOCAL_HOST = "127.0.0.1"
+PROMETHEUS = "Prometheus"
+GRAFANA = "Grafana"
 # Muninn owns the dashboard, so each install replaces it. The person can
 # edit the other files, so an install keeps them.
 DASHBOARD = "dashboards/muninn.json"
@@ -250,7 +253,7 @@ def _has_muninn_job(port: int) -> bool | None:
         None when the port gives no Prometheus config.
     """
     conn = http.client.HTTPConnection(
-        "127.0.0.1", port, timeout=SIGNAL_TIMEOUT_S
+        LOCAL_HOST, port, timeout=SIGNAL_TIMEOUT_S
     )
     try:
         with contextlib.closing(conn):
@@ -316,8 +319,8 @@ def _note_ports(ctx: Ctx) -> None:
         ctx: The run context.
     """
     files = (
-        (PROMETHEUS_ARGS, "Prometheus", _prometheus_port),
-        (GRAFANA_INI, "Grafana", _grafana_port),
+        (PROMETHEUS_ARGS, PROMETHEUS, _prometheus_port),
+        (GRAFANA_INI, GRAFANA, _grafana_port),
     )
     for rel, name, parse in files:
         path = _folder(ctx) / rel
@@ -329,18 +332,19 @@ def _note_ports(ctx: Ctx) -> None:
         port = parse(text)
         if not re.fullmatch(r"\d{1,5}", port) or not 0 < int(port) <= 65535:
             continue
-        address = ("127.0.0.1", int(port))
+        address = (LOCAL_HOST, int(port))
         try:
             with socket.create_connection(address, CONNECT_TIMEOUT_S):
                 pass
         except OSError:
             continue
         # Most Grafana answers need a login, so only Prometheus gets the call.
-        job = _has_muninn_job(int(port)) if name == "Prometheus" else None
+        job = _has_muninn_job(int(port)) if name == PROMETHEUS else None
         if job:
             continue
         holder = _listener(int(port))
-        if name == "Grafana" and holder == "grafana":
+        # Homebrew names each process as its service, in small letters.
+        if name == GRAFANA and holder == name.lower():
             continue
         if job is False or holder not in (None, name.lower()):
             by = f" by {holder}" if holder else ""
