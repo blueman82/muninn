@@ -46,8 +46,9 @@ SIGNAL_TIMEOUT_S = 1.0
 CONFIG_PATH = "/api/v1/status/config"
 BODY_LIMIT = 1048576
 # The Muninn prometheus.yml sets this job name. A different Prometheus on
-# the port has no such job.
-MUNINN_JOB = re.compile(r"^ *(?:- )? *job_name: muninn *$", re.MULTILINE)
+# the port has no such job. Only one part of the pattern can take each run
+# of spaces. Then the time of the search is linear for each config text.
+MUNINN_JOB = re.compile(r"^ *(?:- +)?job_name: muninn *$", re.MULTILINE)
 LSOF = "/usr/sbin/lsof"
 LOCAL_HOST = "127.0.0.1"
 PROMETHEUS = "Prometheus"
