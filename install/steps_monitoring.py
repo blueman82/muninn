@@ -4,15 +4,18 @@ ADR 0035 gives the design. The marker file ``monitoring.on`` in the data dir
 holds the choice. With monitoring on, the launchd service
 ``com.muninn.metrics`` runs the exporter. The Prometheus and Grafana files
 go in ``~/.local/share/muninn-monitoring/``. The installer never reads or
-writes a Homebrew file.
+writes a Homebrew file. It tells the person when a monitoring port is in
+use.
 """
 
 from __future__ import annotations
 
 import base64
 import os
+import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -30,6 +33,10 @@ FOLDER = ".local/share/muninn-monitoring"
 METRICS_PLIST = f"Library/LaunchAgents/{METRICS_LABEL}.plist"
 METRICS_SOURCE = f"current/launchd/{METRICS_LABEL}.plist"
 TEMPLATES = "current/integrations/monitoring"
+# A preview of a first install has no release, so the port note reads the
+# templates of the checkout that runs the installer.
+SHIPPED = Path(__file__).resolve().parents[1] / "integrations/monitoring"
+CONNECT_TIMEOUT_S = 0.5
 # Muninn owns the dashboard, so each install replaces it. The person can
 # edit the other files, so an install keeps them.
 DASHBOARD = "dashboards/muninn.json"
@@ -194,6 +201,61 @@ def _write_files(ctx: Ctx) -> None:
     ctx.say(f"Grafana admin password file: {password}")
 
 
+def _prometheus_port(text: str) -> str:
+    """Return the port text of the listen address, or an empty text."""
+    found = re.findall(
+        r"^[ \t]*--web\.listen-address=\S*:(\S*)", text, re.MULTILINE
+    )
+    return found[-1] if found else ""
+
+
+def _grafana_port(text: str) -> str:
+    """Return ``http_port`` of the part ``[server]``, or an empty text."""
+    # configparser refuses a key before the first part, so read the lines.
+    part = port = ""
+    for line in map(str.strip, text.splitlines()):
+        if line.startswith("["):
+            part = line.partition("]")[0]
+        elif part == "[server":
+            key, _, value = line.partition("=")
+            if key.strip() == "http_port":
+                port = re.split(r"\s[#;]", value)[0].strip()
+    return port
+
+
+def _note_ports(ctx: Ctx) -> None:
+    """Print one note for each monitoring port that answers on 127.0.0.1.
+
+    A file with no readable and correct port gives no note.
+
+    Args:
+        ctx: The run context.
+    """
+    for name, rel, parse in (
+        ("Prometheus", "prometheus.args", _prometheus_port),
+        ("Grafana", "grafana.ini", _grafana_port),
+    ):
+        path = _folder(ctx) / rel
+        source = path if os.path.lexists(path) else SHIPPED / rel
+        try:
+            text = source.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        port = parse(text)
+        if not re.fullmatch(r"\d{1,5}", port) or not 0 < int(port) <= 65535:
+            continue
+        address = ("127.0.0.1", int(port))
+        try:
+            with socket.create_connection(address, CONNECT_TIMEOUT_S):
+                pass
+        except OSError:
+            continue
+        ctx.say(
+            f"Port {port} is in use; if this is not the Muninn {name},"
+            f" change the port in {path}"
+        )
+
+
 def _start(ctx: Ctx) -> None:
     """Write the checked metrics plist and start or restart the service.
 
@@ -232,6 +294,8 @@ def set_monitoring(ctx: Ctx, rec: Record) -> None:
         if on
         else "would turn monitoring off"
     )
+    if on:
+        _note_ports(ctx)
     if dry(ctx, plan):
         return
     plist = _plist(ctx)

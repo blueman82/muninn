@@ -180,6 +180,10 @@ The default is no.
 
 - D85. A second alert method is the Claude Code status line. Its status is `Deferred, not decided.` It is a user setting, not a part of the release. No work in this design depends on it.
 
+### The ports of Prometheus and Grafana
+
+- D86. The `ports` 9090 and 3000 are defaults. The person can change them in the files, and the installer keeps the change.
+
 ## Consequences
 
 - ADR 0001 changes. With monitoring on, the release holds a second launchd service, `com.muninn.metrics`. It stays one pinned release.

@@ -787,7 +787,22 @@ Do these steps by hand after the Homebrew install:
 
 1. Put the lines of `~/.local/share/muninn-monitoring/prometheus.args` in the `prometheus.args` file of Homebrew.
 2. Start Grafana with the config file `~/.local/share/muninn-monitoring/grafana.ini`.
-3. Start the two Homebrew services. Then open `http://127.0.0.1:3000` and log in as `admin`.
+3. Start the two Homebrew services. Then open `http://127.0.0.1:3000` and log in as `admin`. With a different Grafana `port`, open that `port`.
+
+**Different `ports`.** The `ports` 9090 and 3000 are defaults. A different tool can use them before Muninn does.
+With monitoring on, an install, `--check` and `--dry-run` connect to the two `ports` on 127.0.0.1.
+For each `port` that answers, they print one line with the `port` and the file to change.
+The line is a note, not an error. Your own Muninn Prometheus or Grafana also answers.
+
+To use different `ports`, change these three positions in `~/.local/share/muninn-monitoring/`:
+
+- `--web.listen-address` in `prometheus.args`.
+- `url` in `provisioning/datasources/muninn.yaml`. It must have the Prometheus `port`.
+- `http_port` in `grafana.ini`.
+
+The installer keeps these three files.
+Then do hand step 1 again, and start the two Homebrew services again.
+Without step 1, Prometheus keeps the earlier `port`.
 
 With monitoring off, an install adds no file, no service and no listener, and it shows no `brew` question.
 An install that turns monitoring off stops `com.muninn.metrics` and removes its plist.
