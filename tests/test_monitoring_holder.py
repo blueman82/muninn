@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import http.client
+import json
 import socket
 import subprocess
+import time
 import unittest
 from typing import Any
 from unittest import mock
@@ -27,6 +29,15 @@ from tests.monitoring_signal_fakes import (
     LSOF,
     REAL_HTTP,
     Answer,
+)
+
+SPACES = " " * 150000
+FORMS = (
+    ("job_name: muninn", True),
+    ("  -    job_name: muninn   ", True),
+    ("- - job_name: muninn", False),
+    ("-job_name: muninn", False),
+    ("job_name: muninn\r", False),
 )
 
 
@@ -418,6 +429,35 @@ class RealTest(HolderCase):
         self.assertTrue(server.requests)
         start = f"GET {CONFIG_PATH} ".encode()
         self.assertTrue(server.requests[0].startswith(start))
+
+
+class SearchTest(HolderCase):
+    """The search for the Muninn job reads each config text."""
+
+    def seconds(self, text: str) -> float:
+        """Run the preview with a config text and return its seconds."""
+        self.again()
+        self.hold("prometheus", None)
+        body = {"status": "success", "data": {"yaml": text}}
+        self.http.answers = {9090: (200, json.dumps(body).encode())}
+        start = time.monotonic()
+        self.assertEqual(self.preview(), 0)
+        return time.monotonic() - start
+
+    def test_long_lines_of_spaces_keep_the_search_fast(self) -> None:
+        note = self.line(ARGS, 9090, "prometheus")
+        for job in ("muninn", "other"):
+            with self.subTest(job=job):
+                text = f"{SPACES}x\n{SPACES}- {SPACES}x\n- job_name: {job}\n"
+                self.assertLess(self.seconds(text), 5)
+                self.assert_lines(*([note] if job == "other" else []))
+
+    def test_guard_each_form_of_the_job_line_decides_as_before(self) -> None:
+        note = self.line(ARGS, 9090, "prometheus")
+        for line, found in FORMS:
+            with self.subTest(line=line):
+                self.seconds(f"a: 1\n{line}\nb: 2\n")
+                self.assert_lines(*([] if found else [note]))
 
 
 if __name__ == "__main__":
