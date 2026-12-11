@@ -32,18 +32,21 @@ from muninn.platform_io import ensure_private_dir, open_private
 FOLDER = ".local/share/muninn-monitoring"
 METRICS_PLIST = f"Library/LaunchAgents/{METRICS_LABEL}.plist"
 METRICS_SOURCE = f"current/launchd/{METRICS_LABEL}.plist"
-TEMPLATES = "current/integrations/monitoring"
-# A preview of a first install has no release, so the port note reads the
-# templates of the checkout that runs the installer.
-SHIPPED = Path(__file__).resolve().parents[1] / "integrations/monitoring"
+SOURCE = "integrations/monitoring"
+TEMPLATES = f"current/{SOURCE}"
+# A preview of a first install has no release. The port note then reads the
+# templates of this checkout.
+SHIPPED = Path(__file__).resolve().parents[1] / SOURCE
 CONNECT_TIMEOUT_S = 0.5
 # Muninn owns the dashboard, so each install replaces it. The person can
 # edit the other files, so an install keeps them.
 DASHBOARD = "dashboards/muninn.json"
+PROMETHEUS_ARGS = "prometheus.args"
+GRAFANA_INI = "grafana.ini"
 CONFIG_FILES = (
     "prometheus.yml",
-    "prometheus.args",
-    "grafana.ini",
+    PROMETHEUS_ARGS,
+    GRAFANA_INI,
     "provisioning/datasources/muninn.yaml",
     "provisioning/dashboards/muninn.yaml",
     DASHBOARD,
@@ -232,8 +235,8 @@ def _note_ports(ctx: Ctx) -> None:
         ctx: The run context.
     """
     for name, rel, parse in (
-        ("Prometheus", "prometheus.args", _prometheus_port),
-        ("Grafana", "grafana.ini", _grafana_port),
+        ("Prometheus", PROMETHEUS_ARGS, _prometheus_port),
+        ("Grafana", GRAFANA_INI, _grafana_port),
     ):
         path = _folder(ctx) / rel
         source = path if os.path.lexists(path) else SHIPPED / rel
@@ -334,9 +337,9 @@ def offer_brew(ctx: Ctx) -> None:
     ctx.say("Then point the Homebrew services at the Muninn files by hand:")
     ctx.say(
         "  Prometheus: put the lines of"
-        f" {folder / 'prometheus.args'} in its prometheus.args."
+        f" {folder / PROMETHEUS_ARGS} in its prometheus.args."
     )
-    ctx.say(f"  Grafana: start it with the config {folder / 'grafana.ini'}.")
+    ctx.say(f"  Grafana: start it with the config {folder / GRAFANA_INI}.")
     if ctx.dry_run or not sys.stdin.isatty():
         return
     try:
