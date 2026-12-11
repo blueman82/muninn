@@ -290,7 +290,7 @@ def _listener(port: int) -> str | None:
         port: The TCP port.
 
     Returns:
-        The name. None when ``lsof`` fails or does not give exactly one name.
+        The name. None when ``lsof`` fails or gives no one non-empty name.
     """
     command = [LSOF, "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fcn"]
     try:
@@ -307,7 +307,7 @@ def _listener(port: int) -> str | None:
     names = {
         line[1:] for line in done.stdout.splitlines() if line.startswith("c")
     }
-    return names.pop() if len(names) == 1 else None
+    return names.pop() or None if len(names) == 1 else None
 
 
 def _note_ports(ctx: Ctx) -> None:
