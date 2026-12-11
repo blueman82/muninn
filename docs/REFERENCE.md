@@ -790,6 +790,7 @@ Do these steps by hand after the Homebrew install:
 3. Start the two Homebrew services. Then open `http://127.0.0.1:3000` and log in as `admin`. With a different Grafana `port`, open that `port`.
 
 **Different `ports`.** The `ports` 9090 and 3000 are defaults. A different tool can use them before Muninn does.
+
 With monitoring on, an install, `--check` and `--dry-run` connect to the two `ports` on 127.0.0.1.
 For each `port` that answers, they print one line with the `port` and the file to change.
 The line is a note, not an error. Your own Muninn Prometheus or Grafana also answers.
