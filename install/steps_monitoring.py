@@ -53,7 +53,7 @@ LSOF = "/usr/sbin/lsof"
 LOCAL_HOST = "127.0.0.1"
 PROMETHEUS = "Prometheus"
 GRAFANA = "Grafana"
-MARK = "?"  # The note prints this mark for each character with no glyph.
+MARK = "?"  # The note prints it where str.isprintable() gives False.
 # Muninn owns the dashboard, so each install replaces it. The person can
 # edit the other files, so an install keeps them.
 DASHBOARD = "dashboards/muninn.json"
