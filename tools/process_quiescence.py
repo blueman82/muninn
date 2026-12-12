@@ -41,8 +41,8 @@ def group_members(pgid: int) -> tuple[int, ...]:
     width = ctypes.sizeof(ctypes.c_int)
     size = query(PROC_PGRP_ONLY, pgid, None, 0)
     while size >= 0:
-        # The group can grow between the two calls, so the code keeps spare
-        # room and reads again when the answer fills the whole buffer.
+        # The group can grow between the two calls. So the code keeps spare
+        # room, and it reads again when the answer fills the whole buffer.
         members = (ctypes.c_int * (size // width + SPARE_MEMBERS))()
         size = query(PROC_PGRP_ONLY, pgid, members, ctypes.sizeof(members))
         if 0 <= size < ctypes.sizeof(members):
