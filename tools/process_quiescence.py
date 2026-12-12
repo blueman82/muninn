@@ -39,21 +39,16 @@ def group_members(pgid: int) -> tuple[int, ...]:
     ]
     query.restype = ctypes.c_int
     width = ctypes.sizeof(ctypes.c_int)
-    needed = query(PROC_PGRP_ONLY, pgid, None, 0)
-    while True:
-        if needed < 0:
-            error = ctypes.get_errno()
-            raise OSError(error, f"proc_listpids gave errno {error}")
+    size = query(PROC_PGRP_ONLY, pgid, None, 0)
+    while size >= 0:
         # The group can grow between the two calls, so the code keeps spare
         # room and reads again when the answer fills the whole buffer.
-        members = (ctypes.c_int * (needed // width + SPARE_MEMBERS))()
+        members = (ctypes.c_int * (size // width + SPARE_MEMBERS))()
         size = query(PROC_PGRP_ONLY, pgid, members, ctypes.sizeof(members))
-        if size < 0:
-            needed = size
-            continue
-        if size < ctypes.sizeof(members):
+        if 0 <= size < ctypes.sizeof(members):
             return tuple(members[: size // width])
-        needed = size * 2
+    error = ctypes.get_errno()
+    raise OSError(error, f"proc_listpids gave errno {error}")
 
 
 def member_ended(pid: int) -> bool:
