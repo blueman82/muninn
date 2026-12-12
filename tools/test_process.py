@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import BinaryIO
 
-from tools.process_quiescence import group_quiescent, sole_zombie
+from tools.process_quiescence import group_ended, group_quiescent
 
 TIMEOUT_EXIT = 124
 CANCELLED_EXIT = 130
@@ -35,12 +35,17 @@ def _contain(process: subprocess.Popen[bytes]) -> None:
     exclusion of later same-session group joins remain unverified. Signals
     stay confined to the owned process group.
 
+    Darwin refuses the group signal when each member is a zombie. Then the
+    cleanup counts the group as stopped if each member has ended. It keeps
+    the error when a member runs or when it cannot read the members.
+
     Args:
         process: Owned group leader whose PID is reserved until observation.
 
     Raises:
         OSError: If signaling the owned group fails.
-        PermissionError: If group signaling is denied without zombie proof.
+        PermissionError: If Darwin refuses the group signal and a member
+            runs, or the code cannot prove that each member has ended.
         subprocess.TimeoutExpired: If cleanup exhausts its execution budget.
     """
     deadline = time.monotonic() + CLEANUP_SECONDS
@@ -49,7 +54,7 @@ def _contain(process: subprocess.Popen[bytes]) -> None:
     except ProcessLookupError:
         pass
     except PermissionError:
-        if not sole_zombie(process.pid):
+        if not group_ended(process.pid):
             raise
     while time.monotonic() < deadline:
         verified = group_quiescent(process.pid)
