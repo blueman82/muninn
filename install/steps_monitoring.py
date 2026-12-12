@@ -282,18 +282,14 @@ def _has_muninn_job(port: int) -> bool | None:
 
 
 def _listener(port: int) -> str | None:
-    """Return the name of the one application that listens on a port.
-
-    The function runs ``lsof`` one time.
+    """Ask ``lsof`` one time for the one application that listens on a port.
 
     Args:
         port: The TCP port.
 
     Returns:
-        The name of the application that listens on ``port``. None when
-        ``lsof`` stops with an error, a time-out or an output that is not
-        UTF-8. None when ``lsof`` gives no name, two or more different
-        names, or one empty name.
+        The name. None for an ``lsof`` error, time-out or output not in UTF-8.
+        None for no name, two or more different names, or one empty name.
     """
     command = [LSOF, "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fcn"]
     try:
