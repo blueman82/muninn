@@ -290,7 +290,10 @@ def _listener(port: int) -> str | None:
         port: The TCP port.
 
     Returns:
-        The name. None when ``lsof`` fails or gives no one non-empty name.
+        The name of the application that listens on ``port``. None when
+        ``lsof`` stops with an error, a time-out or an output that is not
+        UTF-8. None when ``lsof`` gives no name, two or more different
+        names, or one empty name.
     """
     command = [LSOF, "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fcn"]
     try:
