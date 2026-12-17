@@ -245,9 +245,9 @@ def stop(number: int, _frame: FrameType | None) -> None:
 def cut_sessions(logs: Path, kept: int) -> int:
     """Count the start-block sessions that ``SESSIONS_LIMIT`` removed.
 
-    The count calls a copy of ``start_blocks`` with no limit in the
-    globals of the copy, so it keeps the same filter as the measure. The
-    call changes no module.
+    The count calls a copy of ``start_blocks`` with no limit in its
+    globals. So the count keeps the same filter as the measure. The call
+    changes no module.
 
     Args:
         logs: The data folder with the call logs.
