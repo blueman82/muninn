@@ -21,9 +21,9 @@ import sys
 import tempfile
 from collections.abc import Callable, Generator, Mapping, Sequence
 from pathlib import Path
-from types import FrameType
+from types import FrameType, FunctionType
 
-from muninn import ingest, obs_start_ratings, store
+from muninn import ingest, store
 from muninn.obs_start_ratings import (
     SESSIONS_LIMIT,
     resolve_starts,
@@ -245,8 +245,9 @@ def stop(number: int, _frame: FrameType | None) -> None:
 def cut_sessions(logs: Path, kept: int) -> int:
     """Count the start-block sessions that ``SESSIONS_LIMIT`` removed.
 
-    The count uses ``start_blocks`` itself with no limit, so it keeps the
-    same filter as the measure.
+    The count calls a copy of ``start_blocks`` with no limit in the
+    globals of the copy, so it keeps the same filter as the measure. The
+    call changes no module.
 
     Args:
         logs: The data folder with the call logs.
@@ -255,12 +256,11 @@ def cut_sessions(logs: Path, kept: int) -> int:
     Returns:
         The count of sessions with a start block, less ``kept``.
     """
-    limit = obs_start_ratings.SESSIONS_LIMIT
-    obs_start_ratings.SESSIONS_LIMIT = sys.maxsize
-    try:
-        return len(start_blocks(logs)) - kept
-    finally:
-        obs_start_ratings.SESSIONS_LIMIT = limit
+    unlimited = FunctionType(
+        start_blocks.__code__,
+        {**start_blocks.__globals__, "SESSIONS_LIMIT": sys.maxsize},
+    )
+    return len(unlimited(logs)) - kept
 
 
 def provider_sections(
