@@ -39,9 +39,9 @@ Muninn runs only on macOS (ADR 0026).
 
 | Command | What it does | Primary fields in the answer |
 |---|---|---|
-| `muninn search QUERY` | Ranked knowledge and `events` for this repo. Worktrees use the primary repo scope. A person at a terminal gets plain text: numbered hits with date, provider, kind, ref and snippet. An error stays JSON. | `hits[]`, `tool_output_hits[]`, `knowledge[]` (current typed previews), `has_more`, `page`, `limit`, `stages`, `scope`, `other_scopes` |
+| `muninn search QUERY` | Ranked knowledge and `events` for this repo. Worktrees use the primary repo scope. A person at a terminal gets plain text: numbered hits with date, provider, event type, ref and snippet. An error stays JSON. | `hits[]`, `tool_output_hits[]`, `knowledge[]` (current typed previews), `has_more`, `page`, `limit`, `stages`, `scope`, `other_scopes` |
 | `muninn open REF` | One `event` in full with neighbors. REF is an `event` id or `provider:thread_id:line.part` | `text`, `origin`, `origin_label`, `neighbours[]`, `provenance`, `hash_ok`, `next_offset`. `open` and `open --raw` accept a REF that ends with `@ORIGIN`. With `--raw` it adds `raw`, the full archived line, when the archive has it. |
-| `muninn sessions` | Sessions in scope, newest first. The `session` value of an imported session ends with `@ORIGIN`, and `muninn session` accepts it. | `sessions[]` (`session`, `origin`, `provider`, `events`, `threads`, `forks`, `first_ts`, `last_ts`, `kinds`, `preview`) |
+| `muninn sessions` | Sessions in scope, newest first. The `session` value of an imported session ends with `@ORIGIN`, and `muninn session` accepts it. | `sessions[]` (`session`, `origin`, `provider`, `events`, `threads`, `forks`, `first_ts`, `last_ts`, `kinds`, `preview`), `has_more` |
 | `muninn session ROOT` | One session's `events` across its threads, in sequence. ROOT is the `session` value from `sessions`. | `events[]` includes `id`, `ref`, `kind`, `role`, `ts`, `preview`, `answer_citable`, and `tag`. The answer also has `total`, `provider`, and `next_from`. Use `next_from` as `--from` for the next page. |
 | `muninn quote-check REF QUOTE` | Checks if QUOTE appears verbatim in that `event`. | The equality-check result. |
 
@@ -65,10 +65,18 @@ Continue after an empty page if `has_more` is `true`.
 
 **`open` flags:** `--context N` includes neighbors on each side, with default 3.
 `--offset N` continue with `next_offset`.
+
 `--raw` the raw JSONL line with `line_sha256`.
 It comes from the store's archive, also when the transcript is gone.
 Without an archived line, `--raw` gives an error.
+
 **sessions/session flags:** `--all-projects`, `--since`, `--limit`.
+
+`sessions --limit N` shows up to N sessions. The limit is 100 for each
+response. This does not mean the store has only 100 sessions. `has_more` is
+`true` when more sessions exist than the list shows.
+
+The list has no cursor.
 
 `session --from N` continue with `next_from`.
 
@@ -171,7 +179,7 @@ A single typed view keeps its fields at this JSON object's root, with the same n
 | `muninn know show K_ID [--revision N]` | `KnowledgeView` fields (with `origin`) plus `evidence_sources` and `proof` (the full user proofs). This maps each `E_` ID to the transcript `ref` and `line_sha256` for that revision. Unavailable sources have null locators. Historical revisions need `--revision`. Explicit show can keep withdrawn content. |
 | `muninn know show --proof K_ID [--revision N]` | Only `id`, `revision` and `proof` (the full user messages), with no stored text. Agents use it when the user's own words are necessary. |
 | `muninn know context [--task TASK]` | `KnowledgeContext`: `schema_version`, complete note views in `notes`, compact `guides` (`id`, `revision`, `title`, `scope`), `unresolved_ids`, `truncated`. Bound by installed policy's `context_bytes`. It also has `imported_notes`, `imported_guides` and `imported_truncated`: the knowledge of other users for the current project. Each entry has the fields of a local entry, plus `origin` and `origin_label`. The imported lists have their own byte cap, equal to `context_bytes`. With no imported item, each list is empty. |
-| `muninn know context --page N [--provider claude\|codex\|cursor]` | Plain text, not JSON. It shows page N of the session-start memories, in the frame and layout of the start block, without control characters. The header says `page N · X of Y`, and `page N of N · X of Y` on the last page. Page 1 is the list of the start block, and each page continues where the last one stopped. `--provider` (default `claude`) sets the page size: Claude and Cursor 4,000 bytes, Codex 2,800. Errors: `page_task_unsupported` for `--page` with `--task`, `provider_needs_page` for `--provider` without `--page`, and `page_unavailable` for page 0 or a missing page. |
+| `muninn know context --page N [--provider claude\|codex\|cursor]` | Plain text, not JSON. It shows page N of the session-start memories, in the frame and layout of the start block, without control characters. The header says `page N · X of Y`, and `page N of N · X of Y` on the last page. Page 1 is the list of the start block, and each page continues where the last one stopped. `--provider` (default `claude`) sets the page length: Claude and Cursor 4,000 bytes, Codex 2,800. Errors: `page_task_unsupported` for `--page` with `--task`, `provider_needs_page` for `--provider` without `--page`, and `page_unavailable` for page 0 or a missing page. |
 | `muninn know propose --input FILE` | Strict `ProposalInput`, then a checked current local `attempt` and `Receipt`. No model invocation. |
 | `muninn know retract K_ID --expected-revision N --reason TEXT` | Checked withdrawal of that current revision. Reports `KnowledgeView`. |
 | `muninn learn request --session REF [--task TASK]` | Queues the activation or uncompleted boundary through the latest complete record, as one `request` for each part. Reports the `RequestView` of the first part. `--task` binds them to one task in the source project. |
@@ -207,13 +215,13 @@ Each accepted claim has `text` and `evidence_refs`.
 Each guide step has `key`, `claim`, and `depends_on`.
 Dependencies can refer only to steps before that step.
 
-The user must give evidence for a preference, a decision or a global change (ADR 0022). The user must also give evidence to replace a preference or decision.
-In a proposal, the model cites evidence by ID only. Muninn does not compare the claim text with the evidence.
-This user evidence needs a cited `direct_owner` user message with a full-field selector (`start` and `end` null).
-A span that is not the full field gives no user evidence.
+The user must give a source message for a preference, a decision or a global change (ADR 0022). The user must also give a source message to replace a preference or decision.
+In a proposal, the model cites source IDs only. Muninn does not compare the claim text with those sources.
+The source must be a cited `direct_owner` user message with a full-field selector (`start` and `end` null).
+A selector must include the full field.
 
 For agreement, the claim also cites the last assistant reply directly before the user reply.
-Muninn reads the gap again one time for each pair.
+Muninn reads the interval again one time for each pair.
 A tool call, tool result, or other message between them refuses the batch with `rejected_authority`.
 User authority comes from provenance, not from wording.
 Provenance needs a provider prompt label and an indexed `prompt` event.
@@ -336,7 +344,7 @@ It shows only one proposal in that message.
 The user replies in their own words in the next message.
 
 The agent decides if the reply means approve, reject, or edit (ADR 0022).
-If the reply is unclear, ask again. Do not submit.
+If the reply is unclear, ask again. Do not send the intent.
 A tool response, hook text, or agent statement gives no approval.
 
 Viewing and status checks do not check or accept a decision.
@@ -358,7 +366,7 @@ The verifier needs the complete accepted `original` fields, not a selected subst
 Only current eligible primary sources and user messages with `direct_owner` provenance can supply proof.
 The display must be the last assistant message before the user reply. No message, tool call or tool result can be between them.
 
-The display must be the exact `know decision show` text of the target proposal.
+The display text must be the same as the full `know decision show` output for the target proposal.
 One user reply backs one decision: a second intent with the same `owner_locator` gets the refusal `owner_proof`.
 The user reply line and the display line must be `prompt` and `reply` events in the index.
 Thus a fork or replay copy cannot back a decision.
@@ -450,10 +458,10 @@ Muninn explains it with one fixed sentence and does not show recorded text again
 `muninn learn explain R_ID [--human]` prints the explanation.
 With `--human` it prints the explanation to stderr, and stdout stays JSON.
 
-A failed request stays in `learn list --state failed` and keeps its receipt, attempts and calls.
+A failed request stays in `learn list --state failed` and keeps its receipt, run records and calls.
 A rejected batch commits no part of its knowledge changes.
 
-Evidence selection and window-boundary verification use one physical source scan, then Muninn rereads the selected record before admission.
+Source selection and window-boundary checks use one physical source scan, then Muninn rereads the selected record before admission.
 
 Muninn divides the new lines of a session into parts. Each part gets its own read budget of `max_input_bytes` (ADR 0026). The limit includes source traversal, not only selected text.
 A part holds at most 20 user messages and the safe limit of source bytes. Muninn divides lines into more parts to fit.
@@ -473,15 +481,15 @@ A subsequent read that goes above its allowance fails the request with `evidence
 | `incomplete_window` | The indexed source no longer holds the full admitted window. Index it again or wait for the next window. |
 | `evidence_limit` | Original-source verification exceeded a read limit. Do not retry unchanged. |
 | `evidence_byte_limit`, `evidence_record_limit`, `evidence_work_limit`, `evidence_selection_limit` | Muninn hit this limit: physical bytes, physical records, database work, or selected content, in that sequence. For JSONL sources, lines before the window start do not count. Cursor sources count from the first record. |
-| `rejected_authority` | The proposed change has no checked user evidence. Muninn rejects it and continues. |
+| `rejected_authority` | The proposed change has no checked direct user message. Muninn rejects it and continues. |
 | `rejected_revision` | Recorded knowledge changed during the review. Muninn runs it again. |
 | `rejected_validation` | The result is not in the required format. Muninn rejects it and continues. |
-| `rejected_evidence` | Source evidence is not available or changed, or Muninn cannot check it. |
+| `rejected_evidence` | Muninn cannot find or check the cited text, or the source changed. |
 | `rejected_scope` | The change is not in the admitted project scope. |
-| `rejected_erased` | An erase record excludes the evidence. |
+| `rejected_erased` | An erase record excludes the cited source text. |
 | `rejected_fenced` | A different worker took control of the request. Muninn excludes this result. |
 
-`correction_status` describes an older attempt with a durable correction marker: `requested`, `attempted`, `succeeded`, `exhausted` or `unknown`. The current learning has no correction step, so new requests report `unknown`.
+`correction_status` describes an older run with a durable correction marker: `requested`, `attempted`, `succeeded`, `exhausted` or `unknown`. The current learning has no correction step, so new requests report `unknown`.
 Only the commit receipt proves recorded changes.
 
 ## Learning settings
@@ -500,7 +508,7 @@ The file has four values:
 An unreadable or invalid file counts as off.
 The review policy is one constant:
 
-- 1 run for each attempt
+- 1 CLI run for each review try
 - 1 MiB input for each part
 - 256 KiB answer
 - 12,000 context bytes
@@ -520,7 +528,7 @@ It holds no transcript text.
 A session id or thread id starts with an ASCII letter or digit.
 It holds only those, `.`, `_` and `-`.
 For a different id, Muninn starts no run and fails the request with `rejected_validation`.
-The run reads with `muninn session`, `open`, `search` and `quote-check` of the running code.
+The run reads with `muninn session`, `open`, `search` and `quote-check` of the active code.
 
 It starts in a new empty temp folder.
 It finds text with `muninn search WORDS --session <id> --all-projects`.
@@ -537,7 +545,7 @@ Muninn judges each item alone. It records a kept item as a note with the sentenc
 The model writes nothing. The learner only adds notes.
 
 An erase of a line of the part drops the full answer.
-A stop signal ends a run and its process group. The request runs again.
+A stop signal ends a run and all child jobs in its group. The request runs again.
 
 A Claude run uses `--tools Bash`. `--allowedTools` names the four read commands.
 It uses no user setting, MCP server or slash command, and it keeps no session.
@@ -568,7 +576,7 @@ Muninn does not redact. Each text that a run read can go into a note sentence.
 | `muninn origins` | Lists each `origin` in `origins[]`, with `origin`, `label`, `events` and `knowledge`. The local `origin` is `local`. |
 | `muninn erase --origin ID_OR_LABEL [--yes]` | Removes all data of one `origin`. See "Origins". |
 | `muninn erase --bundle DIR ...` | Erases in an export bundle. See "Erase in a bundle". |
-| `muninn erase` | Forgets selected events and the knowledge, evidence, requests and questions based on them. Without `--yes` it is a dry run. See below. |
+| `muninn erase` | Forgets selected events and any knowledge, citations, requests and questions based on them. Without `--yes` it is a dry run. See below. |
 | `muninn scrub TEXT [--yes]` | Changes TEXT to `[scrubbed]`. Without `--yes` it is a dry run. See below. |
 | `muninn tool-output on\|off\|status` | Turns new tool output events on or off. Answer `tool_output`: `on` or `off`. |
 | `muninn hook ...` | Provider hooks: payload on stdin, compact JSON on stdout, exit 0 always. |
@@ -592,7 +600,7 @@ Keep the live file, `tombstones.jsonl` and all archives after an error.
 Index counters describe work across the full invocation.
 `files_seen`, `skipped_files` and `unreadable_files` count visits across passes, not unique files.
 `files_changed`, `events_added`, `events_removed` and `skipped_lines` sum committed work.
-`failed` and `errors` include failed read attempts, also when a subsequent attempt succeeded.
+`failed` and `errors` include failed reads when a later read succeeds.
 Each pass takes the writer lock on its own.
 Git lookups run while the lock is free, each with a ten second timeout.
 
@@ -666,7 +674,7 @@ The command serves numbers for a local Prometheus. The launchd service `com.muni
 - `--port` is `9479` by default. It accepts 1 to 65535.
 - It answers `GET /metrics` with the Prometheus text format. A different path gets 404. A different method gets 405.
 - The page holds numbers, fixed names and short codes only. It holds no text of a log line.
-- The command reads `status.json`, the call logs, the poller logs and `~/.local/lib/muninn/install.log`. It also reads the size of the store and the free disk space.
+- The command reads `status.json`, the call logs, the poller logs and `~/.local/lib/muninn/install.log`. It also reads the disk space used by the store and the free disk space.
 - It starts at the end of each log. Its counters start at zero after each restart.
 - It reads the files one time before it answers, and then one time each 15 s. A request reads only these values in memory.
 - It runs `muninn stats` at most one time a day, with `MUNINN_NO_CALLLOG=1`.
@@ -876,7 +884,7 @@ One frame line says that these items are guidance of a different person. It is n
 
 Each imported item shows its full id with the `@ORIGIN` end and the text `from LABEL`.
 The label passes through the same cleaning as other recorded text, so it stays on one line.
-Imported knowledge matches when an event of its evidence has the scope of the current project.
+Imported knowledge matches when one of its source events has the scope of the current project.
 It goes through the same eligibility checks as local knowledge, with the recorded scope of the item.
 
 The imported part uses only the bytes that stay below the block limit.
@@ -930,9 +938,9 @@ Keep selectors need `--bundle` or `--origin`. They do not mix with `--session`, 
 The erase removes the sources, events, texts, raw lines and full-text rows of removed data. It removes the learning rows of each removed thread and the decision rows of removed requests.
 
 It removes each `scope` row and `scope_path` row that no kept event uses. The `remotes` of `manifest.json` keep only the scopes that stay. Thus the bundle holds no path or remote URL of a project with no kept event.
-A knowledge entry goes with all its rows when it has evidence in removed data and none in kept data. In keep mode it goes when it has no evidence in a kept session. With `--match`, it also goes when its text holds the match.
+A knowledge entry goes with all its rows if its citations point only to removed data. In keep mode, it goes if no citation points to a kept session. With `--match`, it also goes when its text holds the match.
 
-A knowledge entry with evidence in kept data stays, and the evidence rows of removed data lose their excerpt.
+A knowledge entry stays if it cites a kept event. Muninn removes the excerpt for each citation to removed data.
 The erase writes no tombstone into the bundle, so the receiver gets no list of removed content. It removes each tombstone row and journal line of a removed session or thread. In keep mode it removes each one that names no kept session and no thread of a kept session.
 
 A bundle store of schema 4 becomes a schema 5 store. The new store file has mode 0600. A journal with no line left goes from the bundle and from the `files` of the manifest.
@@ -953,7 +961,7 @@ Errors, all with exit 2 and no changed file: `selector_missing`, `selector_confl
 Select one session, one event locator, or a literal match.
 The match has four characters or more without the whitespace at the ends.
 
-`--match` searches event text and governed knowledge content, conditions, claims, evidence excerpts and unresolved content.
+`--match` searches event text and governed knowledge content, conditions, claims, source excerpts and unresolved content.
 It also examines the archived raw lines, also for the text in escaped JSON format.
 Erase removes a line that matches only there as a full line.
 Erasure follows `support` links and review-read links through earlier revisions.
@@ -1106,7 +1114,7 @@ These counters are facts, not proof of a miss.
 `requests_by_state` and `calls_by_state` count durable rows.
 
 `oldest_pending_age_seconds` covers pending and waiting requests.
-`last_progress_age_seconds` covers the newest attempt update.
+`last_progress_age_seconds` covers the newest try update.
 The two values are nonnegative or null.
 `eligible_records` and `completed_records` count indexed prompt and reply records, deduplicated by provider, thread and line.
 
@@ -1176,10 +1184,10 @@ Doctor does not stop a service or change data files.
 | `review_backlog` | Info | Durable pending and waiting `request` count |
 | `review_admission` | Info | `open` when learning is on, `closed` when it is off |
 | `review_config` | `warn` | Attempt-history count with that finite error code |
-| `review_process_deadline` | `warn` | Recorded deadline errors, or unfinished attempts after the policy deadline with unended calls |
-| `review_commit_delay` | `warn` | Overdue `running` attempts without an unended call |
-| `review_cancel_delay` | `warn` | Overdue cancelled requests with unfinished attempts |
-| `review_abandoned` | `warn` | Recorded abandoned attempts |
+| `review_process_deadline` | `warn` | Recorded deadline errors, or unfinished review runs after the deadline with an open call |
+| `review_commit_delay` | `warn` | Requests marked `running` after the deadline, with no open call |
+| `review_cancel_delay` | `warn` | Cancelled requests after the deadline with unfinished review runs |
+| `review_abandoned` | `warn` | Review runs recorded as abandoned |
 | `review_coverage_gaps` | `warn` | Eligible records without a success receipt with current matching provenance |
 | `review_capture_gaps` | `warn` | New indexed records after the eligible cursor, or eligible records without checked admission provenance |
 | `review_erasure_intent` | Info | A `tombstones.jsonl` journal exists. Muninn does not check its consistency. |
@@ -1240,10 +1248,10 @@ The memories are one numbered list between two bars of `▓`:
 a header `▓ MUNINN MEMORY · <scope> · <shown> of <total>`, each memory's text wrapped at 70 characters with a `When:` line for conditions, then one code line `▓ <n>: <K_ID>` for each memory.
 A guide shows its title.
 The bar is as wide as the longest line, from 20 to 72 characters.
-The block has no kind, revision, scope JSON, evidence IDs or expiry.
+The block has no item type, revision, scope JSON, citation IDs or expiry.
 
 This read-only startup context does not make a learning policy necessary.
-The sequence is decisions and preferences, then constraints and procedures, then facts and other notes, then guide titles.
+The sequence is decisions and preferences, then constraints and procedures, then facts and other notes, then guidance titles.
 Each group shows the newest first. Global memories use the same sequence.
 
 Muninn takes memories in sequence until the next one does not fit. That one starts page 2.

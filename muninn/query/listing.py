@@ -113,7 +113,7 @@ def sessions(
         cwd: Directory that decides the scope.
         all_projects: Drop the scope filter.
         since: Keep sessions whose last event is at or after this date.
-        limit: Most sessions to return, capped at SESSIONS_MAX.
+        limit: Most sessions to return, capped at SESSIONS_MAX per response.
         status: A parsed status.json, for freshness fields.
 
     Returns:
