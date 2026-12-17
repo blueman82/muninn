@@ -23,9 +23,7 @@ from collections.abc import Callable, Generator, Mapping, Sequence
 from pathlib import Path
 from types import FrameType
 
-from muninn import ingest, store
-from muninn.obs_log import START_CMD
-from muninn.obs_sessions import AI_ACTOR, call_records
+from muninn import ingest, obs_start_ratings, store
 from muninn.obs_start_ratings import (
     SESSIONS_LIMIT,
     resolve_starts,
@@ -247,6 +245,9 @@ def stop(number: int, _frame: FrameType | None) -> None:
 def cut_sessions(logs: Path, kept: int) -> int:
     """Count the start-block sessions that ``SESSIONS_LIMIT`` removed.
 
+    The count uses ``start_blocks`` itself with no limit, so it keeps the
+    same filter as the measure.
+
     Args:
         logs: The data folder with the call logs.
         kept: The count of sessions that ``start_blocks`` gave.
@@ -254,19 +255,12 @@ def cut_sessions(logs: Path, kept: int) -> int:
     Returns:
         The count of sessions with a start block, less ``kept``.
     """
-    actors: set[str] = set()
-    for call in call_records(logs):
-        actor, ids = call.get("actor"), call.get("knowledge_ids")
-        if (
-            call.get("cmd") == START_CMD
-            and isinstance(actor, str)
-            and AI_ACTOR.fullmatch(actor)
-            and isinstance(call.get("at"), int | float)
-            and isinstance(ids, list)
-            and ids
-        ):
-            actors.add(actor)
-    return len(actors) - kept
+    limit = obs_start_ratings.SESSIONS_LIMIT
+    obs_start_ratings.SESSIONS_LIMIT = sys.maxsize
+    try:
+        return len(start_blocks(logs)) - kept
+    finally:
+        obs_start_ratings.SESSIONS_LIMIT = limit
 
 
 def provider_sections(
