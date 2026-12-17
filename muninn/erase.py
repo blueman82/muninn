@@ -42,9 +42,13 @@ from muninn.erase_residue import (
 )
 from muninn.erase_select import (
     NO_KEEP,
+    NO_STORED_SESSION,
     Keep,
     SelectError,
+    find_session,
+    resolve_keep,
     resolve_origin,
+    session_known,
     tail_origin,
 )
 from muninn.knowledge_erase import (
@@ -84,7 +88,14 @@ _DERIVED = (
 
 @dataclass(frozen=True)
 class EraseRequest:
-    """Group one selection and its dry-run intent without validating early."""
+    """Group one selection and its dry-run intent without validating early.
+
+    An unknown full ``session`` id gets note ``no_stored_session``. A 2+ fit
+    prefix gets ``ambiguous_session``. With ``origin`` or a bundle, an unknown
+    full keep id gets ``keep_session_unknown``. An end unlike ``origin`` gets
+    ``origin_mismatch``. A unique 8+ char prefix names its session. Other short
+    ids get a refusal as keep ids or with ``strict_ids``, else name themselves.
+    """
 
     session: str | None = None
     event_ref: str | None = None
@@ -92,6 +103,7 @@ class EraseRequest:
     dry_run: bool = False
     origin: str | None = None
     keep: Keep = field(default_factory=Keep)
+    strict_ids: bool = False
 
 
 def _pick_mode(
@@ -266,19 +278,24 @@ def erase(
     ``MIN_MATCH`` characters or ``event_ref`` is malformed; a
     ``LookupError`` when ``event_ref`` matches no thread, several threads
     or no event. These are raised by callees, so they are described here
-    rather than in a Raises section.
+    rather than in a Raises section. A ``SelectError`` with the message
+    ``ambiguous_session`` propagates for a short ``session`` id of two or
+    more sessions.
 
     Args:
         conn: Read-write connection.
         home: Data directory.
-        session: Session root id to erase.
+        session: Session root id to erase, or a prefix of 8 or more
+            characters that fits one stored session.
         event_ref: ``provider:thread:line.part`` of one event.
         match: Literal text; every text containing it is erased.
         dry_run: Report the counts without changing anything.
         env: Environment, for provider roots and ``HOME``.
 
     Returns:
-        Counts and paths only; never erased text or the match string.
+        Counts and paths only, and never erased text or the match string. A
+        session erase adds ``session`` with the full id, and ``note`` with
+        ``no_stored_session`` when no session or tombstone has that id.
     """
     return _erase(
         conn,
@@ -288,23 +305,35 @@ def erase(
     )
 
 
-def _collect(
-    conn: sqlite3.Connection, request: EraseRequest, mode: str
-) -> Target:
-    """Fill the plan for the selector of the request."""
-    target = Target()
+def _resolve(conn: sqlite3.Connection, request: EraseRequest) -> EraseRequest:
+    """Replace the origin, the session id and the keep ids with full ids."""
     origin = (
         None
         if request.origin is None
         else resolve_origin(conn, request.origin)
     )
+    session = request.session
+    if session is not None:
+        owner, root = find_session(
+            conn, session, origin, strict=request.strict_ids
+        )
+        session = join(root, owner)
+    keep = resolve_keep(conn, request.keep, origin)
+    return replace(request, session=session, origin=origin, keep=keep)
+
+
+def _collect(
+    conn: sqlite3.Connection, request: EraseRequest, mode: str
+) -> Target:
+    """Fill the plan for the selector of the resolved request."""
+    target = Target()
+    origin = request.origin
     if mode == "keep":
         if origin is None:
             raise SelectError("keep_needs_bundle_or_origin")
         collect_keep(conn, target, request.keep, origin)
     elif request.session is not None:
-        root, owner = tail_origin(request.session, origin)
-        collect_session(conn, target, join(root, owner))
+        collect_session(conn, target, request.session)
     elif request.event_ref is not None:
         base, owner = tail_origin(request.event_ref, origin)
         collect_event(conn, target, join(base, owner))
@@ -324,6 +353,7 @@ def _erase(
     mode = _pick_mode(
         request.session, request.event_ref, request.match, request.keep
     )
+    request = _resolve(conn, request)
     target = _collect(conn, request, mode)
     collect_knowledge(conn, target)
     out: dict[str, object] = {
@@ -340,6 +370,12 @@ def _erase(
         "out_of_scope": _out_of_scope(env),
         "not_covered": list(NOT_COVERED),
     } | aside_report(home)
+    if request.session is not None:
+        out["session"] = request.session
+        if not session_known(conn, request.session):
+            out["note"] = NO_STORED_SESSION
+    if mode == "keep":
+        out["keep_sessions"] = list(request.keep.sessions)
     if dry_run:
         return out
     return out | _erase_and_verify(conn, home, target, request.match)

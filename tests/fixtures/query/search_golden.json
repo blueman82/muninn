@@ -96,6 +96,7 @@
    "session_capped": 0,
    "tool_capped": 0
   },
+  "tool_output_has_more": false,
   "tool_output_hits": []
  },
  {
@@ -212,6 +213,7 @@
    "session_capped": 0,
    "tool_capped": 0
   },
+  "tool_output_has_more": false,
   "tool_output_hits": []
  },
  {
@@ -254,6 +256,7 @@
    "session_capped": 0,
    "tool_capped": 0
   },
+  "tool_output_has_more": false,
   "tool_output_hits": []
  },
  {
@@ -294,6 +297,7 @@
    "session_capped": 0,
    "tool_capped": 0
   },
+  "tool_output_has_more": false,
   "tool_output_hits": []
  },
  {
@@ -432,6 +436,7 @@
    "session_capped": 0,
    "tool_capped": 0
   },
+  "tool_output_has_more": false,
   "tool_output_hits": []
  },
  {
@@ -493,6 +498,7 @@
    "session_capped": 0,
    "tool_capped": 0
   },
+  "tool_output_has_more": false,
   "tool_output_hits": []
  }
 ]

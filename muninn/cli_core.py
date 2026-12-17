@@ -17,8 +17,9 @@ from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from muninn import store
+from muninn import origins, store
 from muninn.decision_models import DecisionId
+from muninn.erase_select import SelectError, resolve_origin
 from muninn.knowledge_models import (
     KnowledgeId,
     RequestId,
@@ -36,6 +37,7 @@ __all__ = [
     "counts",
     "current_dir",
     "knowledge_id",
+    "read_origin",
     "read_store",
 ]
 
@@ -84,6 +86,29 @@ def read_store[T](home: Path, work: Callable[[sqlite3.Connection], T]) -> T:
         if not store.heal_hot_journal(db, home):
             raise
     return _read_once(db, work)
+
+
+def read_origin(conn: sqlite3.Connection, a: Namespace) -> Out | None:
+    """Turn ``a.origin`` of a read command into an origin id, in place.
+
+    Args:
+        conn: A connection to the store.
+        a: The parsed arguments. ``a.origin`` is an id, a label or None.
+
+    Returns:
+        None when the origin is known or absent. Else a ``bad_origin``
+        refusal that lists the known origin ids.
+    """
+    if a.origin is None:
+        return None
+    try:
+        a.origin = resolve_origin(conn, a.origin)
+    except SelectError:
+        return {
+            "error": "bad_origin",
+            "known_origins": sorted(origins.labels(conn)),
+        }
+    return None
 
 
 def current_dir(env: Env) -> str:

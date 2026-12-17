@@ -26,6 +26,7 @@ from muninn.erase_residue import (
     residue_scan,
     still_stored,
 )
+from muninn.erase_select import NO_STORED_SESSION
 from muninn.store_bundle import (
     DB_FILE,
     MANIFEST,
@@ -165,7 +166,8 @@ def run_bundle_erase(
 
     Returns:
         ``dry_run``, ``mode``, ``bundle``, ``removed``, ``kept_sessions``
-        and, after a real erase, ``residue``. Counts and paths only.
+        and, after a real erase, ``residue``. Counts and paths only. A
+        session erase adds ``session``, and ``note`` for an unknown id.
 
     Raises:
         BundleInvalidError: If the bundle fails its checks.
@@ -222,6 +224,10 @@ def run_bundle_erase(
             out = _answer(bundle, plan, before, after)
         out["removed"]["journal_lines"] = dropped
         out["dry_run"] = dry_run
+        if plan.session is not None:
+            out["session"] = plan.session
+            if not plan.stored:
+                out["note"] = NO_STORED_SESSION
         if dry_run:
             return out
         journal = _stage(bundle, b"".join(kept)) if dropped and kept else None
