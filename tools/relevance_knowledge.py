@@ -266,9 +266,14 @@ def start_sections(
 ) -> dict[str, dict[str, dict[str, float]]]:
     """Measure the start blocks of the call log, for each provider.
 
+    A resolved block adds to ``start_ratings`` and ``unrated``. It adds
+    to the two replays only with a ``useful`` item and a first prompt.
+    An unresolved block adds only to ``unrated``.
+
     Args:
         ctx: The measure context.
-        blocks: The resolved start blocks of the call log.
+        blocks: The resolved and unresolved start blocks of the newest
+            sessions in the call log.
         firsts: The first prompt of each session root, by provider.
 
     Returns:
