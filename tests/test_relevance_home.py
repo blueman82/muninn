@@ -13,6 +13,7 @@ from typing import Any
 from tests.test_relevance_measure import (
     CANARY,
     FIELDS,
+    FREEZE,
     PROVIDERS,
     digests,
     make_home,
@@ -43,11 +44,15 @@ def home_runs() -> dict[str, Any]:
         home, roots = make_home(raw)
         with (home / "calls.jsonl").open("a", encoding="utf-8") as log:
             log.write(json.dumps(LOST_BLOCK) + "\n")
+        record = raw / "freeze.json"
+        record.write_text(json.dumps(FREEZE))
         before = digests(raw / "store") | digests(raw / "roots")
         args = ("--home", str(home), "--roots", roots)
         first = run_measure(raw, *args)
         second = run_measure(raw, *args)
-        held = run_measure(raw, *args, "--split", "holdout")
+        held = run_measure(
+            raw, *args, "--split", "holdout", "--freeze", str(record)
+        )
         return {
             "first": first,
             "second": second,

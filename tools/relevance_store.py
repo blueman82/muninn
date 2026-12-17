@@ -38,6 +38,10 @@ _FAULT_SQL = {
     + "'",
     "excerpt_missing": "UPDATE review_evidence SET excerpt='zqfaultexcerpt'",
 }
+# The stop handler of the measure records each stop signal here. A
+# ``muninn`` command can catch the ``SystemExit`` of the handler, so the
+# runner raises it again after the command.
+STOPPED: list[int] = []
 _CITED = (
     " WHERE id IN (SELECT evidence_id FROM knowledge_support"
     " WHERE knowledge_id=?)"
@@ -97,11 +101,16 @@ class Runner:
 
         Returns:
             The JSON answer, or an empty dict for no JSON answer.
+
+        Raises:
+            SystemExit: If a stop signal came during the command.
         """
         os.environ["PWD"] = cwd
         text = io.StringIO()
         with contextlib.redirect_stdout(text):
             cli.main(list(argv))
+        if STOPPED:
+            raise SystemExit(128 + STOPPED[0])
         try:
             found = json.loads(text.getvalue())
         except ValueError:

@@ -111,35 +111,101 @@ class RatingsSectionTests(unittest.TestCase):
         self.assertEqual(m.ratings_section(0, []), want)
 
 
+class BoundTests(unittest.TestCase):
+    """One-sided 95 percent Clopper-Pearson bounds."""
+
+    def test_upper_bounds(self) -> None:
+        cases = [
+            ((0, 1), 0.95),
+            ((1, 2), 0.975),
+            ((0, 30), 0.095),
+            ((0, 59), 0.05),
+            ((1, 93), 0.05),
+            ((5, 5), 1),
+        ]
+        for args, want in cases:
+            with self.subTest(args=args):
+                self.assertEqual(m.upper_bound(*args), want)
+
+    def test_lower_bounds(self) -> None:
+        cases = [
+            ((1, 1), 0.05),
+            ((1, 2), 0.025),
+            ((2, 3), 0.135),
+            ((30, 30), 0.905),
+            ((0, 5), 0),
+        ]
+        for args, want in cases:
+            with self.subTest(args=args):
+                self.assertEqual(m.lower_bound(*args), want)
+
+    def test_large_total(self) -> None:
+        upper = m.upper_bound(1000, 2000)
+        lower = m.lower_bound(1000, 2000)
+        assert upper is not None
+        assert lower is not None
+        self.assertAlmostEqual(upper, 0.519, delta=0.002)
+        self.assertAlmostEqual(lower, 0.481, delta=0.002)
+
+    def test_no_total_has_no_bound(self) -> None:
+        self.assertIsNone(m.upper_bound(0, 0))
+        self.assertIsNone(m.lower_bound(0, 0))
+
+
 class AutoRecallSectionTests(unittest.TestCase):
-    """Labelled and unlabelled top hits of a recall-on method."""
+    """Risk and coverage of the top hits of a recall-on method."""
 
     def test_fixed_cases(self) -> None:
         got = m.auto_recall_section(
-            [True, False, None, True], [True, False, True]
+            [True, False, None, True],
+            [True, False, True],
+            unreachable=2,
+            echo=1,
         )
         want = {
             "cases": 4,
+            "unreachable": 2,
             "unlabelled": 3,
             "top1_relevant": 2,
             "top1_noise": 1,
             "silent": 1,
-            "unverified_hits": 2,
-            "precision": 0.667,
-            "failures": 2,
+            "no_data": 2,
+            "echo": 1,
+            "risk": 0.333,
+            "risk_upper": m.upper_bound(1, 3),
+            "coverage": 0.75,
+            "coverage_lower": m.lower_bound(3, 4),
         }
         self.assertEqual(got, want)
+
+    def test_silence_adds_no_risk(self) -> None:
+        shown = m.auto_recall_section([True, False], [])
+        quiet = m.auto_recall_section([True, False, None, None], [])
+        self.assertEqual(quiet["risk"], shown["risk"])
+        self.assertEqual(quiet["risk_upper"], shown["risk_upper"])
+        self.assertEqual(quiet["coverage"], 0.5)
+
+    def test_all_silent_has_no_risk(self) -> None:
+        got = m.auto_recall_section([None, None], [])
+        self.assertIsNone(got["risk"])
+        self.assertIsNone(got["risk_upper"])
+        self.assertEqual(got["coverage"], 0)
+        self.assertEqual(got["coverage_lower"], 0)
 
     def test_no_cases(self) -> None:
         want = {
             "cases": 0,
+            "unreachable": 0,
             "unlabelled": 0,
             "top1_relevant": 0,
             "top1_noise": 0,
             "silent": 0,
-            "unverified_hits": 0,
-            "precision": 0,
-            "failures": 0,
+            "no_data": 0,
+            "echo": 0,
+            "risk": None,
+            "risk_upper": None,
+            "coverage": None,
+            "coverage_lower": None,
         }
         self.assertEqual(m.auto_recall_section([], []), want)
 
@@ -232,12 +298,10 @@ class UnratedTests(unittest.TestCase):
 
     def test_sequence_of_the_checks(self) -> None:
         cases = [
-            ((False, True, False, 1.0), "unresolved"),
-            ((True, True, False, 1.0), "before_request"),
-            ((True, False, False, 1.0), "missing"),
-            ((True, False, True, 0.5), "used_unnamed"),
-            ((True, False, True, 0.499), "not_used"),
-            ((True, False, True, 0.0), "not_used"),
+            ((False, True, False), "unresolved"),
+            ((True, True, False), "before_request"),
+            ((True, False, False), "missing"),
+            ((True, False, True), "no_data"),
         ]
         for args, want in cases:
             with self.subTest(args=args):
@@ -246,19 +310,17 @@ class UnratedTests(unittest.TestCase):
     def test_fixed_section(self) -> None:
         statuses = [
             "unresolved",
-            "not_used",
-            "not_used",
-            "used_unnamed",
+            "no_data",
+            "no_data",
             "missing",
             "before_request",
         ]
         want = {
-            "items": 6,
+            "items": 5,
             "unresolved": 1,
             "before_request": 1,
             "missing": 1,
-            "used_unnamed": 1,
-            "not_used": 2,
+            "no_data": 2,
             "silent_sessions": 2,
         }
         self.assertEqual(m.unrated_section(statuses, 2), want)
@@ -269,8 +331,7 @@ class UnratedTests(unittest.TestCase):
             "unresolved": 0,
             "before_request": 0,
             "missing": 0,
-            "used_unnamed": 0,
-            "not_used": 0,
+            "no_data": 0,
             "silent_sessions": 0,
         }
         self.assertEqual(m.unrated_section([], 0), want)
@@ -291,7 +352,7 @@ def holdout(provider: str, root: str) -> bool:
 
 
 class SplitTests(unittest.TestCase):
-    """A fixed hash puts about one session in five into holdout."""
+    """A fixed hash puts about one session in five outside dev."""
 
     def test_split_follows_the_hash_rule(self) -> None:
         for n in range(200):
