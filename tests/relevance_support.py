@@ -72,7 +72,7 @@ SESSIONS: list[tuple[str, str, str, str, str, list[str]]] = [
     (WALRUS, "2026-11-06T10", ALPHA, "cli", "walrus lexicon rename", []),
     (HERON, "2026-11-06T11", ALPHA, "cli", "heron ledger migration", []),
     (G1, "2026-11-07T10", FACTORY, "cli", "badger factory chore", []),
-    (DESK, "2026-11-07T11", ALPHA, "claude-desktop", "lemur desk note", []),
+    (DESK, "2026-11-07T11", ALPHA, "desktop", "lemur desk note", []),
     (
         Q1,
         "2026-11-08T10",
