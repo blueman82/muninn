@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
+from muninn.obs_log import session_tag
 from muninn.obs_sessions import indexed_sessions
 from tools import relevance_metrics as m
 from tools.relevance_context import Context, Session
@@ -274,6 +275,8 @@ def start_sections(
         ``start_ratings``, the two replays and ``unrated`` of each provider.
     """
     index = indexed_sessions(ctx.conn)
+    # A lost block has only the call-log tag, so the list matches by tag.
+    lost_skip = {session_tag(entry) for entry in ctx.excluded}
     rated: dict[str, list[str]] = {name: [] for name in firsts}
     sessions: dict[str, list[str]] = {name: [] for name in firsts}
     statuses: dict[str, list[str]] = {name: [] for name in firsts}
@@ -289,9 +292,11 @@ def start_sections(
         roots = index.get((provider, str(block["session"])), set[str]())
         root = next(iter(roots)) if resolved else ""
         # A lost session has no start and no transcript to filter by.
-        if (not resolved and (ctx.split != "all" or ctx.owner)) or (
-            resolved and not ctx.keeps(provider, root)
-        ):
+        lost_out = ctx.split != "all" or ctx.owner
+        if (
+            not resolved
+            and (lost_out or session_tag(str(block["session"])) in lost_skip)
+        ) or (resolved and not ctx.keeps(provider, root)):
             continue
         items = cast("list[dict[str, Any]]", block["items"])
         marks = [str(item["assessment"]["rating"]) for item in items]
