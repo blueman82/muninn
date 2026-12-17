@@ -292,10 +292,13 @@ def start_sections(
         roots = index.get((provider, str(block["session"])), set[str]())
         root = next(iter(roots)) if resolved else ""
         # A lost session has no start and no transcript to filter by.
-        lost_out = ctx.split != "all" or ctx.owner
         if (
             not resolved
-            and (lost_out or session_tag(str(block["session"])) in lost_skip)
+            and (
+                ctx.split != "all"
+                or ctx.owner
+                or session_tag(str(block["session"])) in lost_skip
+            )
         ) or (resolved and not ctx.keeps(provider, root)):
             continue
         items = cast("list[dict[str, Any]]", block["items"])
