@@ -16,4 +16,4 @@ Browse sessions by date when source text is unknown.
 - `--limit N` lists up to N sessions, with a cap of 100 for each response. `has_more` is true when more sessions are in the store than the list shows. The list has no continuation cursor.
 - `session` flags: `--from N` to continue with `next_from` from the previous page. Events carry `ref`, `kind`, `role`, `ts`, `preview`, `answer_citable`.
 - Previews are navigation only: take a `ref` and run `muninn open REF` before citing.
-- Add `--session ID` to a lookup command to limit it to one session.
+- Use `muninn search --session ID` to find items in one session.
