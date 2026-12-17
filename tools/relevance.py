@@ -246,7 +246,8 @@ def cut_sessions(logs: Path, kept: int) -> int:
     """Count the start-block sessions that ``SESSIONS_LIMIT`` removed.
 
     The count calls a copy of ``start_blocks`` with no limit in its
-    globals. So the count keeps the same filter as the measure. The call
+    globals. So the count keeps the same filter as the measure. The copy
+    keeps the defaults and the closure of ``start_blocks``. The call
     changes no module.
 
     Args:
@@ -259,7 +260,11 @@ def cut_sessions(logs: Path, kept: int) -> int:
     unlimited = FunctionType(
         start_blocks.__code__,
         {**start_blocks.__globals__, "SESSIONS_LIMIT": sys.maxsize},
+        start_blocks.__name__,
+        start_blocks.__defaults__,
+        start_blocks.__closure__,
     )
+    unlimited.__kwdefaults__ = start_blocks.__kwdefaults__
     return len(unlimited(logs)) - kept
 
 

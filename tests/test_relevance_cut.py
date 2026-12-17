@@ -7,16 +7,24 @@ import sys
 import tempfile
 import types
 import unittest
+from collections.abc import Callable
 from pathlib import Path
+from unittest import mock
 
 from muninn import obs_start_ratings
 from muninn.obs_log import START_CMD
 from muninn.obs_start_ratings import SESSIONS_LIMIT, start_blocks
+from tools import relevance
 from tools.relevance import cut_sessions
 
 GOOD_ID = "K_" + "a" * 32
 EXTRA = 3
+CLOSED = 4
+KEYWORD = 5
+BASE = SESSIONS_LIMIT
 WRITES: list[str] = []
+
+Blocks = Callable[[Path], list[dict[str, object]]]
 
 
 def call(actor: str, ids: list[str], at: float = 1.0) -> str:
@@ -43,6 +51,51 @@ def sessions(count: int) -> list[str]:
         call(f"claude:s{index}", [GOOD_ID], float(index + 1))
         for index in range(count)
     ]
+
+
+def fake_blocks(home: Path, extra: int, limit: int) -> list[dict[str, object]]:
+    """Give ``BASE + extra`` blocks, cut at ``limit``.
+
+    Each fake reads ``SESSIONS_LIMIT`` in its own body and gives it
+    here. So the copy's ``sys.maxsize`` reaches the cut.
+    """
+    block: dict[str, object] = {"home": str(home)}
+    return [block] * min(BASE + extra, limit)
+
+
+def with_default(home: Path, extra: int = EXTRA) -> list[dict[str, object]]:
+    """Give the fake blocks with a positional default."""
+    return fake_blocks(home, extra, SESSIONS_LIMIT)
+
+
+def with_keyword(
+    home: Path, *, extra: int = KEYWORD
+) -> list[dict[str, object]]:
+    """Give the fake blocks with a keyword-only default."""
+    return fake_blocks(home, extra, SESSIONS_LIMIT)
+
+
+def with_closure(extra: int) -> Blocks:
+    """Give a fake ``start_blocks`` that reads ``extra`` from a closure."""
+
+    def blocks(home: Path) -> list[dict[str, object]]:
+        """Give the fake blocks with the closed ``extra``."""
+        return fake_blocks(home, extra, SESSIONS_LIMIT)
+
+    return blocks
+
+
+def with_all(extra: int) -> Callable[..., list[dict[str, object]]]:
+    """Give a fake with a default, a keyword default and a closure."""
+
+    def blocks(
+        home: Path, more: int = EXTRA, *, most: int = KEYWORD
+    ) -> list[dict[str, object]]:
+        """Add the closed value and the two defaults."""
+        total = extra + more + most
+        return fake_blocks(home, total, SESSIONS_LIMIT)
+
+    return blocks
 
 
 class Watched(types.ModuleType):
@@ -112,6 +165,40 @@ class CutTests(unittest.TestCase):
         self.assertEqual(writes, [])
         self.assertEqual(cut, EXTRA)
         self.assertEqual(obs_start_ratings.SESSIONS_LIMIT, SESSIONS_LIMIT)
+
+
+class CopyTests(unittest.TestCase):
+    """The copy keeps the defaults and the closure of ``start_blocks``."""
+
+    def cut(self, fake: Callable[..., list[dict[str, object]]]) -> int:
+        """Give the cut with ``fake`` as ``start_blocks``."""
+        with tempfile.TemporaryDirectory() as tmp:
+            logs = Path(tmp)
+            with mock.patch.object(relevance, "start_blocks", fake):
+                return cut_sessions(logs, SESSIONS_LIMIT)
+
+    def test_copy_keeps_positional_default(self) -> None:
+        self.assertEqual(self.cut(with_default), EXTRA)
+        self.assertEqual(with_default.__defaults__, (EXTRA,))
+
+    def test_copy_keeps_keyword_default(self) -> None:
+        self.assertEqual(self.cut(with_keyword), KEYWORD)
+        self.assertEqual(with_keyword.__kwdefaults__, {"extra": KEYWORD})
+
+    def test_copy_keeps_closure(self) -> None:
+        self.assertEqual(self.cut(with_closure(CLOSED)), CLOSED)
+
+    def test_copy_keeps_all_three(self) -> None:
+        fake = with_all(CLOSED)
+        self.assertEqual(self.cut(fake), CLOSED + EXTRA + KEYWORD)
+
+    def test_real_function_keeps_the_limit(self) -> None:
+        fake = with_all(CLOSED)
+        with tempfile.TemporaryDirectory() as tmp:
+            logs = Path(tmp)
+            self.assertEqual(len(fake(logs)), SESSIONS_LIMIT)
+            self.assertEqual(len(with_default(logs)), SESSIONS_LIMIT)
+        self.assertIs(relevance.start_blocks, start_blocks)
 
 
 if __name__ == "__main__":
