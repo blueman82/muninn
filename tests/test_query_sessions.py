@@ -155,6 +155,19 @@ class SessionsTests(QueryCase):
         stale = self.sessions(status={"last_pass_at": time.time() - 900})
         self.assertEqual(stale["poller"], "stale")
 
+    def test_sessions_limit_reports_more_than_one_hundred(self) -> None:
+        for number in range(101):
+            source = self.add_source(f"extra-{number}")
+            self.add_event(
+                source,
+                self.repo,
+                "extra prompt",
+                ts=f"2026-10-{number % 30 + 1:02d}T00:00:00Z",
+            )
+        got = self.sessions(limit=104)
+        self.assertEqual(len(got["sessions"]), 100)
+        self.assertTrue(got["has_more"])
+
     def test_session_timeline_order_and_paging(self) -> None:
         every = query.session(self.ro(), "aaaa-root")
         self.assertEqual(every["notice"], NOTICE)
