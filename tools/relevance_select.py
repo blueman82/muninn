@@ -11,7 +11,7 @@ from typing import Any, cast
 
 # Codex transcripts have no entrypoint, so their ``source`` tells the same.
 CODEX_OWNER_SOURCE = "cli"
-CLAUDE_OWNER_ENTRYPOINTS = ("cli", "desktop", "claude-desktop")
+CLAUDE_OWNER_ENTRYPOINTS = ("cli", "desktop")
 # The runs of a code factory work in a folder under this one.
 FACTORY_FOLDER = ".codeumbrella"
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
