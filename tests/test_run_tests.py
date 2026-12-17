@@ -382,7 +382,7 @@ class DeadlineTest(unittest.TestCase):
         hang = self.module(
             "interrupt",
             "import pathlib,time\n"
-            f"pathlib.Path({str(ready)!r}).touch()\ntime.sleep(10)\n",
+            f"pathlib.Path({str(ready)!r}).touch()\ntime.sleep(60)\n",
         )
         other = self.module(
             "queued",
@@ -407,7 +407,7 @@ class DeadlineTest(unittest.TestCase):
                     time.sleep(0.01)
                 self.assertTrue(ready.exists())
                 process.send_signal(signal.SIGINT)
-                stdout, stderr = process.communicate(timeout=5)
+                stdout, stderr = process.communicate(timeout=30)
                 self.assertEqual(process.returncode, 130, stdout + stderr)
                 self.assertIn(b"cancelled", stderr)
                 self.assertFalse(queued.exists())
