@@ -150,7 +150,7 @@ class Cited:
             (ident, revision),
         ):
             cited = [self.text(row) for row in rows if row["claim_key"] == key]
-            if m.support_share(str(claim), cited) < m.USED_SHARE:
+            if m.support_share(str(claim), cited) < m.SUPPORT_SHARE:
                 return "claim_unsupported"
         return "ok"
 
@@ -181,47 +181,24 @@ def knowledge_in(
     )
 
 
-def item_text(conn: sqlite3.Connection, ident: str) -> str | None:
-    """Return the claim text of an active knowledge item.
+def active(conn: sqlite3.Connection, ident: str) -> bool:
+    """Tell if the store has an active knowledge item with claim text.
 
     Args:
         conn: The read connection.
         ident: The knowledge ID.
 
     Returns:
-        The claims of the current revision, or None for no active item.
+        True for such an item.
     """
     row = conn.execute(
-        "SELECT group_concat(c.text, ' ') FROM knowledge k"
+        "SELECT 1 FROM knowledge k"
         " JOIN knowledge_claim c ON c.knowledge_id=k.id"
         " AND c.revision=k.current_revision"
-        " WHERE k.id=? AND k.state='active'",
+        " WHERE k.id=? AND k.state='active' AND c.text IS NOT NULL",
         (ident,),
     ).fetchone()
-    return None if row is None or row[0] is None else str(row[0])
-
-
-def replies(conn: sqlite3.Connection, provider: str, root: str) -> list[str]:
-    """Return the assistant replies of a session, as the ratings read them.
-
-    Args:
-        conn: The read connection.
-        provider: The provider name.
-        root: The session root.
-
-    Returns:
-        The reply texts.
-    """
-    return [
-        str(row[0])
-        for row in conn.execute(
-            "SELECT e.text FROM event e JOIN source s ON s.id=e.source_id"
-            " WHERE s.provider=? AND s.origin='local' AND s.session_root=?"
-            " AND e.kind='reply'"
-            " AND s.thread_class IN ('primary','subagent')",
-            (provider, root),
-        )
-    ]
+    return row is not None
 
 
 def _ids(answer: Mapping[str, Any], *keys: str) -> list[str]:
@@ -298,7 +275,7 @@ def start_sections(
     """
     index = indexed_sessions(ctx.conn)
     rated: dict[str, list[str]] = {name: [] for name in firsts}
-    sessions = dict.fromkeys(firsts, 0)
+    sessions: dict[str, list[str]] = {name: [] for name in firsts}
     statuses: dict[str, list[str]] = {name: [] for name in firsts}
     silent = dict.fromkeys(firsts, 0)
     cases: dict[str, list[tuple[Session, set[str], set[str]]]] = {
@@ -311,26 +288,24 @@ def start_sections(
         resolved = block["session_status"] == "indexed"
         roots = index.get((provider, str(block["session"])), set[str]())
         root = next(iter(roots)) if resolved else ""
-        if (not resolved and ctx.split != "all") or (
+        # A lost session has no start and no transcript to filter by.
+        if (not resolved and (ctx.split != "all" or ctx.owner)) or (
             resolved and not ctx.keeps(provider, root)
         ):
             continue
         items = cast("list[dict[str, Any]]", block["items"])
         marks = [str(item["assessment"]["rating"]) for item in items]
         before = float(block["at"]) < m.RATE_REQUEST_AT
-        texts = replies(ctx.conn, provider, root) if resolved else []
         for item, mark in zip(items, marks, strict=True):
             if mark != "unassessed":
                 continue
-            text = item_text(ctx.conn, str(item["id"]))
-            share = m.support_share(text, texts) if text else 0.0
             status = m.unrated_status(
-                resolved, before, text is not None, share
+                resolved, before, active(ctx.conn, str(item["id"]))
             )
             statuses[provider].append(status)
         if not resolved:
             continue
-        sessions[provider] += 1
+        sessions[provider].append(root)
         rated[provider].extend(marks)
         if not before and set(marks) == {"unassessed"}:
             silent[provider] += 1
@@ -349,7 +324,10 @@ def start_sections(
             cases[provider].append((first, useful, noise))
     return {
         name: {
-            "start_ratings": m.ratings_section(sessions[name], rated[name]),
+            "start_ratings": m.ratings_section(
+                len(sessions[name]), rated[name]
+            )
+            | ctx.group_counts(name, sessions[name], "sessions"),
             **_replays(ctx, cases[name]),
             "unrated": m.unrated_section(statuses[name], silent[name]),
         }

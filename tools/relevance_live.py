@@ -9,7 +9,6 @@ searched and opened the earlier text that the original session opened.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import shlex
@@ -22,14 +21,21 @@ from pathlib import Path
 from typing import Any, cast
 
 from muninn import ingest, store
-from tools.relevance import ROOT, SPLITS
-from tools.relevance_context import HITS, PROVIDERS, Context, Session
+from tools.relevance import ROOT, SPLITS, freeze_problem
+from tools.relevance_context import (
+    HITS,
+    PROVIDERS,
+    Context,
+    Session,
+    labelled_first,
+)
 from tools.relevance_recall import (
     opened_refs,
     pairs,
     search_args,
     top_hit,
 )
+from tools.relevance_select import read_freeze
 from tools.relevance_store import Runner, copy_store, read_conn
 
 MODEL = "opus"
@@ -73,6 +79,7 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--roots")
     parser.add_argument("--split", choices=SPLITS, default="all")
     parser.add_argument("--source", type=Path)
+    parser.add_argument("--freeze", type=Path)
     parser.add_argument("--limit", type=int, default=20)
     parser.add_argument("--claude-bin", default="claude")
     parser.add_argument("--mode", choices=MODES, default="advisory")
@@ -110,13 +117,13 @@ def items(ctx: Context, limit: int) -> list[Item]:
             Item(session, frozenset(opened.get(session.root, set[str]())))
             for session in ctx.first_prompts(provider)
         ]
-    found.sort(
-        key=lambda item: (
-            not item.related,
-            hashlib.sha256(item.session.ref.encode()).hexdigest(),
-        )
+    return labelled_first(
+        found,
+        lambda item: item.session.ref,
+        lambda item: bool(item.related),
+        limit,
+        ctx.salt,
     )
-    return found[:limit]
 
 
 def bash_commands(stdout: str) -> list[str]:
@@ -377,9 +384,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: The arguments, or None for ``sys.argv``.
 
     Returns:
-        0 after the run, 2 for a missing store.
+        0 after the run, 2 for a missing input.
     """
     args = parse(argv)
+    bad = freeze_problem(args)
+    if bad is not None:
+        print(f"relevance_live: {bad}", file=sys.stderr)
+        return 2
     if not store.db_path(args.home).is_file():
         print(
             "relevance_live: the data folder has no muninn.sqlite",
@@ -398,6 +409,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         }
     )
     tree = args.source if args.source is not None else ROOT
+    freeze = None if args.freeze is None else read_freeze(args.freeze)
     with tempfile.TemporaryDirectory() as text:
         raw = Path(text)
         home = raw / "home"
@@ -415,6 +427,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             with read_conn(home) as conn:
                 ctx = Context(conn, runner, args.split, args.limit, "")
+                ctx.roots, ctx.freeze = roots, freeze
                 counts = run_items(ctx, args, raw, env)
         finally:
             os.chdir(ROOT)

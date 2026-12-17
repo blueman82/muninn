@@ -11,6 +11,7 @@ from typing import Any
 from muninn.obs_sessions import indexed_sessions
 from tools import relevance_metrics as m
 from tools.relevance_context import (
+    GROUPS,
     HITS,
     Context,
     Session,
@@ -182,7 +183,7 @@ def known(ctx: Context, provider: str, kind: str) -> dict[str, float]:
         The rank section of the sample.
     """
     refs = [
-        (f"{provider}:{row[1]}:{row[2]}.{row[3]}", int(row[4]))
+        (f"{provider}:{row[1]}:{row[2]}.{row[3]}", int(row[4]), str(row[0]))
         for row in ctx.conn.execute(
             "SELECT s.session_root, s.thread_id, e.line, e.part, e.id"
             " FROM event e JOIN source s ON s.id=e.source_id"
@@ -193,8 +194,8 @@ def known(ctx: Context, provider: str, kind: str) -> dict[str, float]:
         if ctx.keeps(provider, str(row[0]))
     ]
     ranks: list[int] = []
-    picked = sample(refs, lambda item: item[0], ctx.limit)
-    for ref, ident in picked:
+    picked = sample(refs, lambda item: item[0], ctx.limit, ctx.salt)
+    for ref, ident, _ in picked:
         text = ctx.conn.execute(
             "SELECT text FROM event WHERE id=?", (ident,)
         ).fetchone()[0]
@@ -210,23 +211,28 @@ def known(ctx: Context, provider: str, kind: str) -> dict[str, float]:
             ctx.now,
         )
         ranks.append(m.rank(hits, {ref}))
-    return m.rank_section(ranks, CUTOFFS) | sizes(picked, refs)
+    return (
+        m.rank_section(ranks, CUTOFFS)
+        | sizes(picked, refs)
+        | ctx.group_counts(provider, (r[2] for r in refs), "population")
+    )
 
 
 def opened_after_search(
-    ctx: Context, found: Sequence[Pair]
+    ctx: Context, provider: str, found: Sequence[Pair]
 ) -> dict[str, float]:
     """Measure if the replay of a search finds the ref that a session opened.
 
     Args:
         ctx: The measure context.
-        found: The pairs of a provider.
+        provider: The provider name.
+        found: The pairs of the provider.
 
     Returns:
         The rank section of the sample.
     """
     ranks: list[int] = []
-    picked = sample(found, lambda item: item.ref, ctx.limit)
+    picked = sample(found, lambda item: item.ref, ctx.limit, ctx.salt)
     for pair in picked:
         hits = ctx.search(
             pair.words,
@@ -240,7 +246,11 @@ def opened_after_search(
             pair.root,
         )
         ranks.append(m.rank(same_line(hits, pair.opened), {pair.opened}))
-    return m.rank_section(ranks, CUTOFFS) | sizes(picked, found)
+    return (
+        m.rank_section(ranks, CUTOFFS)
+        | sizes(picked, found)
+        | ctx.group_counts(provider, (p.root for p in found), "population")
+    )
 
 
 def top_hit(
@@ -271,12 +281,30 @@ def top_hit(
     return hits[0] if hits else None
 
 
+def unreachable(ctx: Context, session: Session, related: set[str]) -> bool:
+    """Tell if no search from a session can find its related sessions.
+
+    Args:
+        ctx: The measure context.
+        session: The session of the query.
+        related: The related session roots.
+
+    Returns:
+        True when each related session starts after the session.
+    """
+    starts = ctx.starts(session.provider)
+    return bool(session.start) and all(
+        starts.get(root, "") > session.start for root in related
+    )
+
+
 def auto_recall(
     ctx: Context,
     sessions: Sequence[Session],
     opened: dict[str, set[str]],
     rare: bool,
-) -> dict[str, float]:
+    labelled_only: bool = False,
+) -> dict[str, dict[str, float | None]]:
     """Measure the top hit of a recall-on method for each first prompt.
 
     Args:
@@ -284,33 +312,71 @@ def auto_recall(
         sessions: The first prompts of a provider.
         opened: The related session roots of each labelled session.
         rare: Search with the rare words, not the full prompt.
+        labelled_only: Sample only the labelled sessions.
+
+    Returns:
+        The recall part of each group of ``GROUPS``, with its own sample.
+    """
+    return {
+        group: _recall_part(
+            ctx,
+            [s for s in sessions if ctx.group(s.provider, s.root) == group],
+            opened,
+            rare,
+            labelled_only,
+        )
+        for group in GROUPS
+    }
+
+
+def _recall_part(
+    ctx: Context,
+    sessions: Sequence[Session],
+    opened: dict[str, set[str]],
+    rare: bool,
+    labelled_only: bool,
+) -> dict[str, float | None]:
+    """Measure the sessions of one group.
+
+    Args:
+        ctx: The measure context.
+        sessions: The first prompts of the group.
+        opened: The related session roots of each labelled session.
+        rare: Search with the rare words, not the full prompt.
+        labelled_only: Sample only the labelled sessions.
 
     Returns:
         The recall section of the sample.
     """
     labelled: list[bool | None] = []
     unlabelled: list[bool] = []
+    lost = echo = 0
+    marked = [s for s in sessions if s.root in opened]
     picked = labelled_first(
-        sessions,
+        marked if labelled_only else sessions,
         lambda item: item.ref,
         lambda item: item.root in opened,
         ctx.limit,
+        ctx.salt,
     )
     for session in picked:
+        related = opened.get(session.root)
+        if related is not None and unreachable(ctx, session, related):
+            lost += 1
+            continue
         words = ctx.rare(session.text) if rare else session.text
         top = top_hit(ctx, session, words)
-        if session.root not in opened:
+        echo += top is not None and ctx.echoes(session, str(top["ref"]))
+        if related is None:
             unlabelled.append(top is not None)
         elif top is None:
             labelled.append(None)
         else:
-            found = ctx.session_of(str(top["ref"]))
-            labelled.append(found in opened[session.root])
-    population = sum(session.root in opened for session in sessions)
+            labelled.append(ctx.session_of(str(top["ref"])) in related)
     return (
-        m.auto_recall_section(labelled, unlabelled)
+        m.auto_recall_section(labelled, unlabelled, lost, echo)
         | sizes(picked, sessions)
-        | {"labelled_population": population}
+        | {"labelled_population": len(marked)}
     )
 
 

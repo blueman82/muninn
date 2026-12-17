@@ -6,6 +6,7 @@ Each function is pure. It reads no file, no store and no environment.
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
 
@@ -22,10 +23,11 @@ FAULTS = (
     "excerpt_missing",
     "claim_unsupported",
 )
-UNRATED = ("unresolved", "before_request", "missing", "used_unnamed")
-# An item is "used but not named" when a reply holds this share of its
-# words.
-USED_SHARE = 0.5
+UNRATED = ("unresolved", "before_request", "missing", "no_data")
+# The cited texts of a supported claim hold this share of its words.
+SUPPORT_SHARE = 0.5
+# Each bound is one-sided with this chance to be wrong.
+ALPHA = 0.05
 _WORD = re.compile(r"\w+")
 
 
@@ -116,32 +118,119 @@ def ratings_section(sessions: int, ratings: Sequence[str]) -> dict[str, float]:
     return out
 
 
+def _cdf(count: int, total: int, p: float) -> float:
+    """Return the chance of ``count`` successes or fewer.
+
+    Args:
+        count: The count of successes.
+        total: The count of trials.
+        p: The chance of one success, between 0 and 1.
+
+    Returns:
+        The binomial distribution function.
+    """
+    # Logs keep the terms of a large total inside the float range.
+    return sum(
+        math.exp(
+            math.lgamma(total + 1)
+            - math.lgamma(i + 1)
+            - math.lgamma(total - i + 1)
+            + i * math.log(p)
+            + (total - i) * math.log1p(-p)
+        )
+        for i in range(count + 1)
+    )
+
+
+def _upper(count: int, total: int) -> float:
+    """Return the Clopper-Pearson maximum bound with no rounding.
+
+    Args:
+        count: The count of successes.
+        total: The count of trials, more than 0.
+
+    Returns:
+        The chance at which ``count`` or fewer has the chance ``ALPHA``.
+    """
+    if count >= total:
+        return 1.0
+    low, high = 0.0, 1.0
+    for _ in range(40):
+        middle = (low + high) / 2
+        if _cdf(count, total, middle) > ALPHA:
+            low = middle
+        else:
+            high = middle
+    return high
+
+
+def upper_bound(count: int, total: int) -> float | None:
+    """Return the one-sided 95 percent maximum bound of a share.
+
+    Args:
+        count: The counted part.
+        total: The whole.
+
+    Returns:
+        The Clopper-Pearson bound with three decimals, or None for a zero
+        whole.
+    """
+    return round(_upper(count, total), 3) if total else None
+
+
+def lower_bound(count: int, total: int) -> float | None:
+    """Return the one-sided 95 percent lower bound of a share.
+
+    Args:
+        count: The counted part.
+        total: The whole.
+
+    Returns:
+        The Clopper-Pearson bound with three decimals, or None for a zero
+        whole.
+    """
+    return round(1 - _upper(total - count, total), 3) if total else None
+
+
 def auto_recall_section(
-    labelled: Sequence[bool | None], unlabelled: Sequence[bool]
-) -> dict[str, float]:
+    labelled: Sequence[bool | None],
+    unlabelled: Sequence[bool],
+    unreachable: int = 0,
+    echo: int = 0,
+) -> dict[str, float | None]:
     """Count the top hits of a recall-on method.
+
+    A silent case lowers the coverage and does not change the risk.
 
     Args:
         labelled: For each labelled case, True for a related top hit,
             False for a different top hit and None for no hit.
         unlabelled: For each unlabelled case, True for a hit.
+        unreachable: The count of labelled cases that no method can find.
+        echo: The count of cases whose hit is an echo.
 
     Returns:
-        ``cases``, ``unlabelled``, ``top1_relevant``, ``top1_noise``,
-        ``silent``, ``unverified_hits``, ``precision`` and ``failures``.
+        ``cases``, ``unreachable``, ``unlabelled``, ``top1_relevant``,
+        ``top1_noise``, ``silent``, ``no_data``, ``echo``, ``risk``,
+        ``risk_upper``, ``coverage`` and ``coverage_lower``. A ratio and
+        its bound are None for a zero divisor.
     """
     good = sum(found is True for found in labelled)
     bad = sum(found is False for found in labelled)
-    silent = sum(found is None for found in labelled)
+    shown, cases = good + bad, len(labelled)
     return {
-        "cases": len(labelled),
+        "cases": cases,
+        "unreachable": unreachable,
         "unlabelled": len(unlabelled),
         "top1_relevant": good,
         "top1_noise": bad,
-        "silent": silent,
-        "unverified_hits": sum(unlabelled),
-        "precision": ratio(good, good + bad),
-        "failures": bad + silent,
+        "silent": sum(found is None for found in labelled),
+        "no_data": sum(unlabelled),
+        "echo": echo,
+        "risk": ratio(bad, shown) if shown else None,
+        "risk_upper": upper_bound(bad, shown),
+        "coverage": ratio(shown, cases) if cases else None,
+        "coverage_lower": lower_bound(shown, cases),
     }
 
 
@@ -238,20 +327,17 @@ def split_of(provider: str, session_root: str) -> str:
     return "holdout" if int(digest[:8], 16) % 5 == 0 else "dev"
 
 
-def unrated_status(
-    resolved: bool, before_request: bool, present: bool, share: float
-) -> str:
+def unrated_status(resolved: bool, before_request: bool, present: bool) -> str:
     """Return the status of one start-block item with no rating.
 
     Args:
         resolved: The store has the session of the block.
         before_request: The block came before ``RATE_REQUEST_AT``.
         present: The store has an active item with that ID.
-        share: The share of the item words in the replies of its session.
 
     Returns:
-        ``unresolved``, ``before_request``, ``missing``, ``used_unnamed``
-        or ``not_used``, by the first check that matches.
+        ``unresolved``, ``before_request``, ``missing`` or ``no_data``, by
+        the first check that matches.
     """
     if not resolved:
         return "unresolved"
@@ -259,9 +345,7 @@ def unrated_status(
         return "before_request"
     if not present:
         return "missing"
-    if share >= USED_SHARE:
-        return "used_unnamed"
-    return "not_used"
+    return "no_data"
 
 
 def unrated_section(
@@ -277,7 +361,7 @@ def unrated_section(
         ``items``, a count for each status and ``silent_sessions``.
     """
     out: dict[str, float] = {"items": len(statuses)}
-    for name in (*UNRATED, "not_used"):
+    for name in UNRATED:
         out[name] = statuses.count(name)
     out["silent_sessions"] = silent_sessions
     return out
