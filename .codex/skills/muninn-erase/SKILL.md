@@ -18,17 +18,31 @@ Apply the specified erasure:
 muninn erase --session S | --event REF | --match TEXT --yes
 ```
 
-Erase one origin with `--origin`. It removes all data that a merge added from one bundle. `--origin` takes an origin id or a label:
+`--session` and `--keep-session` accept a full id or a short id of 8 characters or more, as `muninn search` shows it. The lookup is that of `muninn session`.
+The answer of `--session` has `session` with the full id. The answer of a keep erase in the live store has `keep_sessions` with the sorted full ids.
+A short id of two or more sessions gives exit 2 with `ambiguous_session`, or with `keep_session_ambiguous` for `--keep-session`. The answer has `matches`, the sorted list of each full id that fits.
+
+A short id of no session gives exit 2 with `unknown_session`, or with `keep_session_unknown` for `--keep-session`.
+An id of fewer than 8 characters that is not a full id gives exit 2 with `session_id_too_short`.
+After these errors no event goes, and Muninn writes no tombstone.
+
+A full id (a lowercase UUID) with no stored session erases as before. It writes the session tombstones and gives exit 0.
+If no tombstone has the id, the answer has `"note": "no_stored_session"`. A dry run also has this note.
+A bundle uses the same short id rules.
+
+Erase the data of one `origin` with `--origin`. It removes all data that a merge added from one bundle. `--origin` takes an `origin` id or a label:
 
 ```sh
 muninn erase --origin ID_OR_LABEL
 muninn erase --origin ID_OR_LABEL --yes
 ```
 
-Without `--yes` it changes nothing. With `--yes` it removes the events, texts, raw lines, sources, knowledge, tombstones, scrub records and journal entries of that origin.
-A later merge of that origin adds the data again. `muninn origins` lists the origins.
-`--origin local` gives exit 2 with `origin_local`. An unknown origin gives exit 2 with `origin_unknown`. A label of two origins gives `origin_ambiguous`.
-`--event` and `--session` accept a ref or session that ends with `@ORIGIN`. `--origin` also limits `--match`, `--session`, `--event` and the keep selectors to that origin.
+Without `--yes` it changes nothing. With `--yes` it removes the events, texts, raw lines, sources, knowledge, tombstones, scrub records and journal entries of that `origin`.
+A subsequent merge of that `origin` adds the data again. `muninn origins` lists the `origin` values.
+
+`--origin local` gives exit 2 with `origin_local`. An unknown `origin` gives exit 2 with `origin_unknown`. A label of two `origin` values gives `origin_ambiguous`.
+
+`--event` and `--session` accept a ref or session that ends with `@ORIGIN`. `--origin` also limits `--match`, `--session`, `--event` and the keep selectors to that `origin`.
 SessionStart shows imported knowledge with its label. A user who does not want it runs `muninn erase --origin LABEL --yes`.
 Follow the same procedure: dry run, approval, then `--yes`.
 
@@ -41,21 +55,24 @@ muninn erase --bundle DIR --keep-scope PATH --yes
 ```
 
 The procedure to give a colleague one subject is: export, erase in the bundle, then give the bundle.
-`--keep-scope SCOPE`, `--keep-session ID` (both can occur more than once) and `--keep-match TEXT` keep full sessions and remove each other session.
+`--keep-scope SCOPE` and `--keep-session ID` can occur two or more times. These selectors and `--keep-match TEXT` keep full sessions and remove each other session.
 Keep selectors need `--bundle` or `--origin`. They do not mix with `--session`, `--event` or `--match`.
+
 The erase in a bundle writes no tombstone and removes the tombstones of removed sessions. It writes the new SHA-256 values into `manifest.json`.
 It removes the paths and the remote URLs of each project with no kept event.
 The dry run in a bundle only counts and changes no file.
+
 The answer has `dry_run`, `mode`, `bundle`, `removed` (counts only), `kept_sessions` and `residue`.
-Errors (exit 2, no changed file): `selector_missing`, `selector_conflict`, `keep_needs_bundle_or_origin`, `keep_scope_unknown`, `keep_session_unknown`, `keep_nothing` and `bundle_invalid`.
+Errors (exit 2, no changed file): `selector_missing`, `selector_conflict`, `keep_needs_bundle_or_origin`, `keep_scope_unknown`, `keep_session_unknown`, `keep_nothing` and `bundle_invalid`. The session id errors also change no bundle file.
 Follow the same procedure: dry run, approval, then `--yes`.
 
 Erasure is permanent.
 It secure-deletes rows and full-text entries.
 It writes tombstones with IDs and hashes only to prevent reimport from sources and fork copies.
-`--match` searches `event` text, governed knowledge, `reason` values, expiry conditions, claims, `evidence`, and unresolved content.
-It also searches the archived raw lines, also for the text in escaped JSON form. Erase removes a line that matches only there as a whole line.
-When archived raw lines still hold erased text, `residue` also lists `raw_line:N` with their count.
+
+`--match` looks in `event` text, governed knowledge, `reason` values, expiry conditions, claims, `evidence`, and unresolved content.
+It also looks in the archived raw lines, also for the text in escaped JSON format. Erase removes a line that matches only there as a full line.
+When archived raw lines hold erased text after the erase, `residue` also lists `raw_line:N` with their count.
 
 Erasure follows prior revisions and `support`/read links.
 It removes affected `guides` from current use and fences `review` `requests`.
@@ -104,7 +121,7 @@ Live erasure of a missing database refuses with exit 4 and `store_unavailable`, 
 A completed command with `residue` exits 0.
 These bounded checks do not prove that all forensic signs are gone.
 They do not erase provider or remote copies.
-Tombstones are written before any content is scrubbed.
+Muninn writes tombstones before it removes content.
 They replay first on the next start.
 Keep the journal `tombstones.jsonl`.
 

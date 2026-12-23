@@ -18,6 +18,8 @@ from muninn.obs_metrics_names import DEFAULT_PORT, LOOPBACK
 
 __all__ = ["HELP", "build_parser"]
 
+ORIGIN_HELP = "only the data of this origin id or label"
+
 HELP = query.PREVIEW_NOTICE + """
 Open originals: muninn open REF --context 3; for knowledge: muninn know show K.
 Search pages vary in size; --limit is an upper bound. If has_more is true,
@@ -106,19 +108,22 @@ def _add_search(cmd: _Commands) -> None:
     p.add_argument("--include-subagents", action="store_true")
     p.add_argument("--include-current", action="store_true")
     p.add_argument("--current-session")
-    p.add_argument("--kind", help="comma-separated kinds")
+    p.add_argument(
+        "--kind", help=f"comma-separated kinds: {', '.join(query.ALL_KINDS)}"
+    )
     p.add_argument("--provider", choices=PROVIDERS)
     p.add_argument("--scope", help="only events whose cwd is exactly this")
     p.add_argument("--since")
     p.add_argument("--until")
     p.add_argument("--session")
     p.add_argument("--recent", action="store_true")
-    p.add_argument("--origin", help="only the data of this origin id")
+    p.add_argument("--origin", help=ORIGIN_HELP)
     p.add_argument(
         "--limit",
         type=int,
         default=10,
-        help="upper bound on hits; page sizes vary with the byte budget",
+        help="upper bound on hits. Page sizes vary. The page size of 6 KiB "
+        "can show fewer hits, and --page 2 continues",
     )
     p.add_argument(
         "--page",
@@ -235,7 +240,7 @@ def _add_knowledge(cmd: _Commands) -> None:
             p.add_argument("query")
         p.add_argument("--all-projects", action="store_true")
         p.add_argument("--task")
-        p.add_argument("--origin", help="only the data of this origin id")
+        p.add_argument("--origin", help=ORIGIN_HELP)
     p = know.add("show")
     p.add_argument("kid", type=knowledge_argument)
     p.add_argument("--revision", type=int)

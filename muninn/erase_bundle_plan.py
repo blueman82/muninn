@@ -14,8 +14,11 @@ from muninn.erase_collect import collect_event, collect_match, collect_session
 from muninn.erase_select import (
     Keep,
     SelectError,
+    find_session,
     kept_sessions,
+    resolve_keep,
     resolve_origin,
+    session_known,
     sessions_of,
     tail_origin,
 )
@@ -50,11 +53,15 @@ class Plan:
         by_thread: The source id of each (provider, thread id with origin).
         kept_ids: (origin, provider, id) of each session and thread kept.
         gone_ids: (origin, provider, id) of each session and thread removed.
+        session: The full session id, for the mode ``session``.
+        stored: False when no session or tombstone has that session id.
     """
 
     mode: str
     match: str | None = None
     origin: str | None = None
+    session: str | None = None
+    stored: bool = True
     sources: set[int] = field(default_factory=set[int])
     lines: set[tuple[int, int]] = field(default_factory=set[tuple[int, int]])
     events: list[int] = field(default_factory=list[int])
@@ -171,7 +178,8 @@ def make_plan(conn: sqlite3.Connection, request: BundleRequest) -> Plan:
         The plan.
 
     Raises:
-        SelectError: If a selector or ``--origin`` is wrong.
+        SelectError: If a selector or ``--origin`` is wrong. A session id
+            is too short, fits no session or fits two or more sessions.
         ValueError: If a selector is malformed.
         LookupError: If an event ref matches nothing.
     """
@@ -185,12 +193,15 @@ def make_plan(conn: sqlite3.Connection, request: BundleRequest) -> Plan:
     target = Target()
     if request.keep:
         plan = Plan("keep", origin=origin)
-        kept = kept_sessions(conn, request.keep, origin)
+        keep = resolve_keep(conn, request.keep, origin)
+        kept = kept_sessions(conn, keep, origin)
         plan.sources = _gone(conn, sessions_of(conn, origin) - kept)
     elif request.session is not None:
-        root, owner = tail_origin(request.session, origin)
-        plan = Plan("session", origin=origin)
-        collect_session(conn, target, join(root, owner))
+        owner, root = find_session(conn, request.session, origin, strict=True)
+        session = join(root, owner)
+        stored = session_known(conn, session)
+        plan = Plan("session", origin=origin, session=session, stored=stored)
+        collect_session(conn, target, session)
     elif request.event_ref is not None:
         base, owner = tail_origin(request.event_ref, origin)
         plan = Plan("event", origin=origin)

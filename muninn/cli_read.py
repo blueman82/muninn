@@ -21,6 +21,7 @@ from muninn.cli_core import (
     Result,
     code_for,
     current_dir,
+    read_origin,
     read_store,
 )
 
@@ -46,7 +47,7 @@ def search(a: Namespace, env: Env, home: Path, record: Record) -> Result:
     kinds = _split_kinds(a.kind)
 
     def work(conn: sqlite3.Connection) -> Out:
-        return query.search(
+        return read_origin(conn, a) or query.search(
             conn,
             a.query,
             cwd=current_dir(env),

@@ -22,9 +22,12 @@ When recalling what the user said, requested or decided, start with `--kind prom
 - `--all-projects` widen beyond this repo (use when the repo scope returns nothing; `other_scopes` in the answer hints at where matches live).
 - `--recent` newest first; `--since` / `--until` bound the time.
 - `--provider claude|codex|cursor`, `--kind prompt,reply`, `--session ID`, `--scope DIR` narrow it.
+- An unknown kind gives exit 2 with `bad_kind`. The field `valid_kinds` lists the correct kinds.
+- `--origin ID_OR_LABEL` gives only the data of one `origin`. An unknown value gives exit 2 with `bad_origin`. The field `known_origins` lists the `origin` ids.
 - `--include-subagents` includes subagent threads (hidden by default).
 - `--include-current` also search the calling session (excluded by default).
 - `tool_output_hits` in the answer lists up to five matches in tool output. Use it for the words of a file or command output. `--kind tool_output` searches only tool output. Both include subagent threads with no flag.
+- On a page with event hits left, `tool_output_hits` uses at most 1,100 bytes of JSON. The cut tool output hits come on the next page. Then `tool_output_has_more` is `true`.
 - `--limit N`, `--page N`: when `has_more` is true, repeat with page N+1 even if a page has no hits.
 
 ## Source policy
