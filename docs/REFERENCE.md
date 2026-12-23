@@ -39,19 +39,22 @@ Muninn runs only on macOS (ADR 0026).
 
 | Command | What it does | Primary fields in the answer |
 |---|---|---|
-| `muninn search QUERY` | Ranked knowledge and `events` for this repo. Worktrees use the primary repo scope. A person at a terminal gets plain text: numbered hits with date, provider, event type, ref and snippet. An error stays JSON. | `hits[]`, `tool_output_hits[]`, `knowledge[]` (current typed previews), `has_more`, `page`, `limit`, `stages`, `scope`, `other_scopes` |
+| `muninn search QUERY` | Ranked knowledge and `events` for this repo. Worktrees use the primary repo scope. A person at a terminal gets plain text: numbered hits with date, provider, event type, ref and snippet. An error stays JSON. | `hits[]`, `tool_output_hits[]`, `tool_output_has_more`, `knowledge[]` (current typed previews), `has_more`, `page`, `limit`, `stages`, `scope`, `other_scopes` |
 | `muninn open REF` | One `event` in full with neighbors. REF is an `event` id or `provider:thread_id:line.part` | `text`, `origin`, `origin_label`, `neighbours[]`, `provenance`, `hash_ok`, `next_offset`. `open` and `open --raw` accept a REF that ends with `@ORIGIN`. With `--raw` it adds `raw`, the full archived line, when the archive has it. |
 | `muninn sessions` | Sessions in scope, newest first. The `session` value of an imported session ends with `@ORIGIN`, and `muninn session` accepts it. | `sessions[]` (`session`, `origin`, `provider`, `events`, `threads`, `forks`, `first_ts`, `last_ts`, `kinds`, `preview`), `has_more` |
 | `muninn session ROOT` | One session's `events` across its threads, in sequence. ROOT is the `session` value from `sessions`. | `events[]` includes `id`, `ref`, `kind`, `role`, `ts`, `preview`, `answer_citable`, and `tag`. The answer also has `total`, `provider`, and `next_from`. Use `next_from` as `--from` for the next page. |
 | `muninn quote-check REF QUOTE` | Checks if QUOTE appears verbatim in that `event`. | The equality-check result. |
 
 **`search` flags:** `--all-projects` includes other repos.
-`--origin ID` gives only the data of one `origin` (see "Origins").
+`--origin ID_OR_LABEL` gives only the data of one `origin` (see "Origins").
 `--include-subagents`.
 `--include-current` also examines the caller's own session.
 `--current-session ID` name it.
 
 `--kind a,b` `event` types.
+
+An unknown kind gives exit 2 with `bad_kind`. The field `valid_kinds` lists the correct kinds.
+
 `--provider codex|claude|cursor`.
 `--scope DIR` limits `events` to the same cwd as DIR.
 `--since`/`--until`.
@@ -59,9 +62,16 @@ Muninn runs only on macOS (ADR 0026).
 `--session ID`.
 `--recent` newest first.
 `--limit N` limits the number of hits.
-The number on each page varies with its byte budget.
+
+The number on each page varies with its byte budget of 6 KiB.
 When `has_more` is `true`, use `--page N` with N+1.
 Continue after an empty page if `has_more` is `true`.
+
+On a page with event hits left, `tool_output_hits` uses at most 1,100 bytes of JSON.
+First the longest snippets get shorter, down to 40 characters.
+Then the last tool output hits move to the next page. One hit stays on the page.
+`tool_output_has_more` is `true` when a subsequent page has more tool output hits.
+On a page with no event hit left, the remaining tool output hits use the page.
 
 **`open` flags:** `--context N` includes neighbors on each side, with default 3.
 `--offset N` continue with `next_offset`.
@@ -174,8 +184,8 @@ A single typed view keeps its fields at this JSON object's root, with the same n
 
 | Command | Meaning/output |
 |---|---|
-| `muninn know list [--all-projects] [--task TASK] [--origin ID]` | Current eligible `KnowledgeView` objects, newest first. Each has `origin`, and imported ids end with `@ORIGIN`. The answer also has `proofs`: full user proofs by knowledge ID. |
-| `muninn know search QUERY [--all-projects] [--task TASK]` | SQLite FTS5 search of current permitted knowledge. No embeddings. In each scope, the best match comes first, and equal matches keep the newest first. Each item has `origin`. |
+| `muninn know list [--all-projects] [--task TASK] [--origin ID_OR_LABEL]` | Current eligible `KnowledgeView` objects, newest first. Each has `origin`, and imported ids end with `@ORIGIN`. The answer also has `proofs`: full user proofs by knowledge ID. |
+| `muninn know search QUERY [--all-projects] [--task TASK] [--origin ID_OR_LABEL]` | SQLite FTS5 search of current permitted knowledge. No embeddings. In each scope, the best match comes first, and equal matches keep the newest first. Each item has `origin`. |
 | `muninn know show K_ID [--revision N]` | `KnowledgeView` fields (with `origin`) plus `evidence_sources` and `proof` (the full user proofs). This maps each `E_` ID to the transcript `ref` and `line_sha256` for that revision. Unavailable sources have null locators. Historical revisions need `--revision`. Explicit show can keep withdrawn content. |
 | `muninn know show --proof K_ID [--revision N]` | Only `id`, `revision` and `proof` (the full user messages), with no stored text. Agents use it when the user's own words are necessary. |
 | `muninn know context [--task TASK]` | `KnowledgeContext`: `schema_version`, complete note views in `notes`, compact `guides` (`id`, `revision`, `title`, `scope`), `unresolved_ids`, `truncated`. Bound by installed policy's `context_bytes`. It also has `imported_notes`, `imported_guides` and `imported_truncated`: the knowledge of other users for the current project. Each entry has the fields of a local entry, plus `origin` and `origin_label`. The imported lists have their own byte cap, equal to `context_bytes`. With no imported item, each list is empty. |
@@ -874,7 +884,11 @@ A ref, a session or a knowledge id of imported data ends with `@ORIGIN`. A ref w
 `origin` and `origin_label` appear on search hits, tool output hits and knowledge entries.
 `origin` appears on `sessions` items and on `know list`, `know search` and `know show`.
 
-`search --origin ID` and `know list --origin ID` give only the data of that `origin`.
+`search --origin ID_OR_LABEL`, `know list --origin ID_OR_LABEL` and `know search --origin ID_OR_LABEL` give only the data of that `origin`.
+The value is an `origin` id or a label. The id comes first.
+
+An unknown value or a label of two `origin` values gives exit 2 with `bad_origin`.
+The field `known_origins` of that error lists the id of each `origin`. `local` is always correct.
 The plain text of `search` names the label of each imported hit.
 `muninn origins` lists all `origin` values.
 
@@ -924,7 +938,10 @@ muninn erase --bundle DIR --keep-scope /path/to/project --yes
 ```
 
 The remove selectors `--session`, `--event` and `--match` work in a bundle with the same meaning as on the live store.
+A short id of `--session` and `--keep-session` follows the rule of the live store in the bundle store. See "Session ids of `muninn erase`".
+A full-shape id with no session and no tombstone in the bundle also gives exit 0 and `"note": "no_stored_session"`.
 `--origin` reads the `origin` values and labels of the bundle store.
+
 The keep selectors keep full sessions and remove each other session. They do not follow fork families. The keep selectors together keep the union of their sessions.
 
 `--keep-scope SCOPE` names the sessions with an event in a matching scope.
@@ -948,6 +965,7 @@ The erase writes the new SHA-256 of each changed file into `manifest.json`, and 
 
 Without `--yes`, or with `--dry-run`, nothing changes and the answer has `dry_run: true`. Without `--yes` and `--dry-run`, the answer also has `note`.
 The answer has `dry_run`, `mode` (`keep`, `session`, `event`, `match` or `origin`), `bundle` (the absolute path), `removed` and `kept_sessions`.
+An erase with `--session` also has `session` with the full id.
 An erase that is not a dry run also gives `residue`.
 It is 0, or the list of bundle files that hold removed text.
 
@@ -955,6 +973,7 @@ It is 0, or the list of bundle files that hold removed text.
 The answers and the call log hold counts, codes, ids and paths only.
 
 Errors, all with exit 2 and no changed file: `selector_missing`, `selector_conflict`, `keep_needs_bundle_or_origin`, `keep_scope_unknown`, `keep_session_unknown`, `keep_match_short`, `keep_nothing` and `bundle_invalid`. `bundle_invalid` means that the manifest, a SHA-256 value or the store fails its check.
+The session id errors `ambiguous_session`, `keep_session_ambiguous`, `unknown_session` and `session_id_too_short` also have exit 2 and change no file.
 
 ## `muninn erase`
 
@@ -985,6 +1004,31 @@ The answer lists kept archives as `residue` and in `aside_files`, with the liter
 
 When archived raw lines hold erased text after the erase, `residue` also lists `raw_line:N` with their count.
 Exit codes: busy 3, hot journal or unavailable store 4, bad arguments 2.
+
+### Session ids of `muninn erase`
+
+`--session` and `--keep-session` accept a full session id or a short id. A short id is the start of a full id, as `muninn search` shows it.
+The lookup is the lookup of `muninn session`. An `@ORIGIN` end or `--origin` limits it to the data of one `origin`.
+A full id is a lowercase UUID, with or without an `@ORIGIN` end. A short id has a minimum of 8 characters before the `@ORIGIN` end.
+
+Muninn reads a `--session` id in this sequence:
+
+1. An id that equals a stored session id names that session.
+2. A full id with no stored session erases as before. It writes the session tombstones, and the exit code is 0.
+3. An id of fewer than 8 characters gives `session_id_too_short`.
+4. A short id of one session names that session. A short id of two or more sessions gives `ambiguous_session`. A short id of no session gives `unknown_session`.
+
+For `--keep-session`, the errors are `session_id_too_short`, `keep_session_ambiguous` and `keep_session_unknown`. A full id with no stored session gives `keep_session_unknown`.
+These errors have exit 2, also in a dry run. Then no event goes, and Muninn writes no tombstone.
+
+The answer of `ambiguous_session` and `keep_session_ambiguous` has `matches`. It is the sorted list of each full id that the short id fits. An id of imported data ends with `@ORIGIN`.
+A tombstone does not fit a short id.
+
+The answer of `--session` has `session` with the full id, also in a dry run.
+The answer of a keep erase in the live store has `keep_sessions`. It is the sorted list of the full ids that `--keep-session` names.
+
+A full id with no session and no tombstone gives `"note": "no_stored_session"`, also in a dry run. These tombstones stop a subsequent ingest of that chat.
+`--event` accepts the start of a thread id. A thread id start of no thread or of two or more threads gives exit 2.
 
 ## `muninn scrub`
 

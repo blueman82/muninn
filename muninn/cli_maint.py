@@ -32,6 +32,7 @@ from muninn.obs_start_ratings import start_ratings
 # The live rating count reads each start session again. So a pass reuses a
 # recent count, and does not read the sessions again after each pass.
 RATINGS_MAX_AGE_S = 300.0
+DRY_RUN_NOTE = "dry run: add --yes to erase"
 
 __all__ = [
     "compact",
@@ -192,15 +193,22 @@ def erase_command(
         out: Out = erase.run_erase_request(
             home,
             erase.EraseRequest(
-                a.session, a.event, a.match, dry, a.origin, keep
+                a.session,
+                a.event,
+                a.match,
+                dry,
+                a.origin,
+                keep,
+                strict_ids=True,
             ),
             env=env,
             wait_s=cli_core.WRITER_WAIT_S,
         )
     except erase_select.SelectError as refused:
-        return 2, {"error": str(refused)}
+        found = {"matches": refused.matches} if refused.matches else {}
+        return 2, {"error": str(refused)} | found
     if dry and not a.dry_run:
-        out["note"] = "dry run: add --yes to erase"
+        out.setdefault("note", DRY_RUN_NOTE)
     record["counts"] = counts(out)
     return 0, out
 
@@ -219,7 +227,7 @@ def _erase_bundle(
     except store_bundle.BundleInvalidError:
         return 2, {"error": "bundle_invalid"}
     if dry and not a.dry_run:
-        out["note"] = "dry run: add --yes to erase"
+        out.setdefault("note", DRY_RUN_NOTE)
     record["counts"] = counts(out["removed"])
     return 0, out
 
@@ -233,7 +241,7 @@ def _erase_origin(a: Namespace, home: Path, record: Record) -> Result:
         wait_s=cli_core.WRITER_WAIT_S,
     )
     if out["dry_run"]:
-        out["note"] = "dry run: add --yes to erase"
+        out["note"] = DRY_RUN_NOTE
     record["counts"] = counts(out)
     return 0, out
 

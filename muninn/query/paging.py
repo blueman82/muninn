@@ -9,6 +9,10 @@ from muninn.query.answers import Answer, error
 from muninn.query.index_age import MAX_INDEX_AGE
 
 OUTPUT_LIMIT = 6144  # bytes of json.dumps
+# Bytes of json.dumps(tool_output_hits) on a page while event hits remain.
+# In 114 recorded searches this left room for an event hit on each page 1.
+TOOL_OUTPUT_BUDGET = 1100
+SNIPPET_FLOOR = 40  # shortest snippet that the tool output budget makes
 
 
 def output_size(out: Answer) -> int:
@@ -37,28 +41,69 @@ def _too_big(current: Answer) -> bool:
 
 
 def _new_page(
-    out: Answer, hits: list[Answer], number: int, offset: int
+    out: Answer, hits: list[Answer], number: int, offsets: tuple[int, int]
 ) -> Answer:
-    """Return an empty page; knowledge and tool output ride on page one."""
+    """Return a page with no event hits. Knowledge rides on page one.
+
+    Args:
+        out: The answer with every hit, knowledge and tool output hit.
+        hits: Every rendered event hit.
+        number: The number of the page.
+        offsets: The index of the next event hit and of the next tool
+            output hit to place.
+
+    Returns:
+        The page, with each tool output hit not on an earlier page.
+    """
+    offset, tool_offset = offsets
+    tools = out["tool_output_hits"]
     return out | {
         "page": number,
         "hits": [],
         "knowledge": (
             [dict(k) for k in out["knowledge"]] if number == 1 else []
         ),
-        "tool_output_hits": (
-            [dict(h) for h in out["tool_output_hits"]] if number == 1 else []
-        ),
+        "tool_output_hits": [dict(h) for h in tools[tool_offset:]],
+        "tool_output_has_more": False,
         "has_more": offset < len(hits),
         "stages": out["stages"] | {"returned": 0},
     }
+
+
+def _tool_bytes(tools: list[Answer]) -> int:
+    """Return the bytes of the JSON of a list of tool output hits."""
+    return len(json.dumps(tools).encode("utf-8"))
+
+
+def _budget_tools(current: Answer) -> None:
+    """Fit the tool output hits of a page into TOOL_OUTPUT_BUDGET.
+
+    The longest snippet gets shorter first, down to SNIPPET_FLOOR. Then the
+    last hits leave the page for the next page, but one hit stays.
+
+    Args:
+        current: The page, edited in place.
+    """
+    tools: list[Answer] = current["tool_output_hits"]
+    while _tool_bytes(tools) > TOOL_OUTPUT_BUDGET and (
+        left := [h for h in tools if len(h["snippet"]) > SNIPPET_FLOOR]
+    ):
+        hit = max(left, key=lambda h: len(h["snippet"]))
+        hit["snippet"] = hit["snippet"][
+            : max(SNIPPET_FLOOR, len(hit["snippet"]) // 2)
+        ]
+        hit["snippet_truncated"] = True
+    while _tool_bytes(tools) > TOOL_OUTPUT_BUDGET and len(tools) > 1:
+        tools.pop()
+        current["tool_output_has_more"] = True
+        current["has_more"] = True
 
 
 def _shrink(current: Answer, key: str, field: str) -> None:
     """Halve the longest text of a list until the page fits or none remains.
 
     Knowledge IDs, revisions and evidence identities, and the refs of tool
-    output hits, stay on page one. Only the text previews get shorter.
+    output hits, stay on the page. Only the text previews get shorter.
     """
     while _too_big(current) and (
         left := [item for item in current[key] if item[field]]
@@ -118,7 +163,9 @@ def _fill(
         hit = dict(hits[offset])
         current["hits"].append(hit)
         current["stages"]["returned"] = len(current["hits"])
-        current["has_more"] = offset + 1 < len(hits)
+        current["has_more"] = (
+            offset + 1 < len(hits) or current["tool_output_has_more"]
+        )
         if _too_big(current):
             if (
                 len(current["hits"]) > 1
@@ -153,9 +200,12 @@ def paginate(hits: list[Answer], out: Answer, limit: int, page: int) -> Answer:
         The page, or an ``output_too_large`` refusal when metadata alone
         exceeds the budget.
     """
-    offset, number = 0, 1
+    offset, tool_offset, number = 0, 0, 1
+    tools = len(out["tool_output_hits"])
     while True:
-        current = _new_page(out, hits, number, offset)
+        current = _new_page(out, hits, number, (offset, tool_offset))
+        if offset < len(hits):
+            _budget_tools(current)
         _shrink(current, "knowledge", "text")
         _shrink(current, "tool_output_hits", "snippet")
         if _too_big(current):
@@ -174,4 +224,6 @@ def paginate(hits: list[Answer], out: Answer, limit: int, page: int) -> Answer:
             return failure
         if number == page:
             return current
-        number = page if offset == len(hits) else number + 1
+        tool_offset += len(current["tool_output_hits"])
+        done = offset == len(hits) and tool_offset == tools
+        number = page if done else number + 1

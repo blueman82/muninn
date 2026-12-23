@@ -8,7 +8,12 @@ from collections.abc import Mapping
 from typing import Any, NamedTuple, Required, TypedDict, Unpack
 
 from muninn.query.answers import Answer, BadArgumentError, error
-from muninn.query.constants import NOTICE, PREVIEW_NOTICE, TOOL_OUTPUT
+from muninn.query.constants import (
+    ALL_KINDS,
+    NOTICE,
+    PREVIEW_NOTICE,
+    TOOL_OUTPUT,
+)
 from muninn.query.filters import (
     Where,
     caller_root,
@@ -183,13 +188,10 @@ def _other_scopes(other: Counter[str]) -> dict[str, int]:
 
 
 def _knowledge_part(
-    conn: sqlite3.Connection,
-    fts: str,
-    ids: list[int],
-    everywhere: bool,
-    origin: str | None,
+    conn: sqlite3.Connection, fts: str, ids: list[int], args: SearchArgs
 ) -> Answer:
     """Return current previews and supported expired omission counts."""
+    everywhere, origin = args.get("all_projects", False), args.get("origin")
     part: Answer = {"knowledge": knowledge(conn, fts, ids, everywhere, origin)}
     omitted = expired_omitted(conn, fts, ids, everywhere, origin)
     if omitted:
@@ -252,6 +254,14 @@ def _stages(
     }
 
 
+def _refusal(bad: BadArgumentError) -> Answer:
+    """Return the error answer of a bad argument. ``bad_kind`` lists kinds."""
+    refusal = error(str(bad))
+    if refusal["error"] == "bad_kind":
+        refusal["valid_kinds"] = list(ALL_KINDS)
+    return refusal
+
+
 def _pool(entries: list[Answer], recent: bool) -> list[Answer]:
     """Return the entries to show, newest first when ``recent`` is set."""
     if not recent:
@@ -269,6 +279,8 @@ def search(
 
     Tool output hits come in their own list, ``tool_output_hits``, with at
     most 5 hits. ``kinds`` asks for exact kinds and leaves that list empty.
+    While event hits remain, a page keeps that list within 1,100 bytes. The
+    cut hits come on the next page, and ``tool_output_has_more`` says so.
 
     Default scope is the repo of cwd (worktrees and subdirs fold in) plus
     global transcript scope; knowledge stays in its mapped project.
@@ -321,13 +333,14 @@ def search(
         "knowledge": [],
         "hits": [],
         "tool_output_hits": [],
+        "tool_output_has_more": False,
     }
     if fts is None:
         return out | {"note": "no searchable terms", **freshness(status)}
     try:
         found = candidate_rows(conn, fts, args)
     except BadArgumentError as bad:
-        return error(str(bad))
+        return _refusal(bad)
     scope, everywhere = args.get("scope"), args.get("all_projects", False)
     total, other = tally(conn, fts, found.where, found.params, found.inside)
     entries, session_capped, tool_capped = compose(
@@ -354,9 +367,7 @@ def search(
     }
     out["tool_output_hits"] = _tool_output_hits(conn, fts, args)
     if found.root is None:
-        out |= _knowledge_part(
-            conn, fts, found.ids, everywhere, args.get("origin")
-        )
+        out |= _knowledge_part(conn, fts, found.ids, args)
     if not total and other:
         out["note"] = _outside_note(sum(other.values()))
     return paginate(hits, out | freshness(status), limit, page)

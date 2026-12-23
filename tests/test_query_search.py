@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from muninn import scope
+from muninn.query.constants import ALL_KINDS
 from tests.query_support import NOTICE, QueryCase
 
 
@@ -297,16 +298,18 @@ class SearchFilterTests(QueryCase):
 
     def test_bad_arguments_return_error(self) -> None:
         self.one("a", "zebra")
-        cases = [
-            ({"kinds": {"bogus"}}, "bad_kind"),
-            ({"provider": "gemini"}, "bad_provider"),
-            ({"since": "yesterday"}, "bad_date"),
-            ({"until": "2026-13-45"}, "bad_date"),
+        kinds = {"valid_kinds": list(ALL_KINDS)}
+        cases: list[tuple[dict[str, Any], str, dict[str, Any]]] = [
+            ({"kinds": {"bogus"}}, "bad_kind", kinds),
+            ({"provider": "gemini"}, "bad_provider", {}),
+            ({"since": "yesterday"}, "bad_date", {}),
+            ({"until": "2026-13-45"}, "bad_date", {}),
         ]
-        for kw, code in cases:
+        for kw, code, extra in cases:
             with self.subTest(kw):
                 got = self.search("zebra", **kw)
-                self.assertEqual(got, {"error": code, "notice": NOTICE})
+                expected = {"error": code, "notice": NOTICE} | extra
+                self.assertEqual(got, expected)
 
     def ev(self, name: str, text: str, cls: str = "primary", **kw: Any) -> int:
         """Add one event in its own source of the given class.

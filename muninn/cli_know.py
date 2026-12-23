@@ -22,7 +22,9 @@ from muninn.cli_core import (
     Out,
     Record,
     Result,
+    code_for,
     current_dir,
+    read_origin,
     read_store,
     write_store,
 )
@@ -115,7 +117,7 @@ def _evidence_sources(
 def _read(conn: sqlite3.Connection, a: Namespace, env: Env) -> Out:
     """Return typed views or context bounded by the installed policy."""
     if a.know_cmd in {"list", "search"}:
-        return _views(conn, a, env)
+        return read_origin(conn, a) or _views(conn, a, env)
     if a.know_cmd == "show":
         view = knowledge_read.show_knowledge(conn, a.kid, a.revision)
         # The proof alone: the full owner messages, no stored text.
@@ -232,4 +234,4 @@ def know(a: Namespace, env: Env, home: Path, record: Record) -> Result:
             else str(exc)
         )
         return 2, {"error": code}
-    return 0, out
+    return code_for(out), out

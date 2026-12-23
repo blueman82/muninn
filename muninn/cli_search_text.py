@@ -106,6 +106,13 @@ def search_text(out: Mapping[str, Any], argv: Sequence[str]) -> str:
         ]
     noun = "hit" if len(hits) == 1 else "hits"
     lines.append(f"{len(hits)} {noun} on this page.")
+    if out.get("tool_output_has_more"):
+        later = out["page"] + 1
+        lines += _wrapped(
+            f"More tool output hits are on page {later}. Use --page {later},"
+            " or --kind tool_output for tool output only.",
+            "",
+        )
     if out.get("has_more"):
         lines += _next_page(argv, out["page"])
     return "\n".join(lines)
