@@ -17,7 +17,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from tools.run_tests import main as run_suite
+from tools.run_tests import run_suite
 from tools.standards import check_repo
 
 ROOT = Path(__file__).resolve().parent.parent

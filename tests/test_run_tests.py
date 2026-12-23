@@ -17,6 +17,8 @@ from unittest import mock
 from tools import run_tests
 
 ROOT = Path(__file__).resolve().parent.parent
+# A busy computer can make the child slow after an interrupt.
+INTERRUPT_WAIT = 30.0
 
 
 class ParseTest(unittest.TestCase):
@@ -407,7 +409,7 @@ class DeadlineTest(unittest.TestCase):
                     time.sleep(0.01)
                 self.assertTrue(ready.exists())
                 process.send_signal(signal.SIGINT)
-                stdout, stderr = process.communicate(timeout=30)
+                stdout, stderr = process.communicate(timeout=INTERRUPT_WAIT)
                 self.assertEqual(process.returncode, 130, stdout + stderr)
                 self.assertIn(b"cancelled", stderr)
                 self.assertFalse(queued.exists())

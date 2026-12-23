@@ -7,7 +7,6 @@ import socket
 import unittest
 from unittest import mock
 
-from tests import test_monitoring_holder as holder
 from tests.monitoring_install_support import REAL_CONNECT, rendered
 from tests.monitoring_port_support import (
     ARGS,
@@ -16,29 +15,6 @@ from tests.monitoring_port_support import (
     args_text,
     ini_text,
 )
-
-
-def load_tests(
-    loader: unittest.TestLoader,
-    standard: unittest.TestSuite,
-    pattern: str | None,
-) -> unittest.TestSuite:
-    """Add the holder tests when a command names this module.
-
-    The test command of the task names this module and not the holder
-    module. A discovery gives a pattern and loads the holder module itself.
-
-    Args:
-        loader: The loader of the run.
-        standard: The tests of this module.
-        pattern: The file pattern of a discovery, or None.
-
-    Returns:
-        The tests to run.
-    """
-    if pattern is None:
-        standard.addTests(loader.loadTestsFromModule(holder))
-    return standard
 
 
 class InstallTest(PortCase):
