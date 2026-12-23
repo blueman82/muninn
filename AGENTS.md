@@ -88,6 +88,8 @@ These are instructions for coding agents that work in this repository. Also use 
     .venv/bin/python3.13 -m unittest tests.test_module
     .venv/bin/python3.13 -m unittest discover -s tests -t .
 
+The first three commands put the temporary files of the tests on a memory disk (`tools/memory_disk.py`). A usual disk makes the tests slow, because the store waits for the drive at each write. If macOS refuses the memory disk, the tests use the usual disk and print one line.
+
 These two tools measure relevance:
 
 ```sh

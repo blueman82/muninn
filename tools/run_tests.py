@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+from tools.memory_disk import memory_folder
 from tools.test_process import CANCELLED_EXIT, TIMEOUT_EXIT, execute
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -297,5 +298,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     return report(results, time.monotonic() - start)
 
 
+def run_suite(argv: Sequence[str] | None = None) -> int:
+    """Run ``main`` with the temporary files of the tests on a memory disk.
+
+    Args:
+        argv: Command-line arguments; defaults to ``sys.argv``.
+
+    Returns:
+        The exit code of ``main``.
+    """
+    usual = os.environ.get("TMPDIR")
+    with memory_folder() as folder:
+        if folder is None:
+            print("tests: no memory disk, so the tests use the usual disk")
+            return main(argv)
+        os.environ["TMPDIR"] = str(folder)
+        try:
+            return main(argv)
+        finally:
+            if usual is None:
+                del os.environ["TMPDIR"]
+            else:
+                os.environ["TMPDIR"] = usual
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_suite())
