@@ -16,6 +16,8 @@ NAME = (
     "test_interrupt_cancels_running_and_queued_modules"
 )
 BUSY_SECONDS = 6.0
+WAIT = "tests.test_run_tests.INTERRUPT_WAIT"
+SHORT_WAIT = 2.0
 LIMIT_SECONDS = 120.0
 REAL_SEND = subprocess.Popen.send_signal
 
@@ -100,7 +102,8 @@ class InterruptWaitTest(unittest.TestCase):
         )
 
     def test_stuck_child_ends_the_test_with_an_error(self) -> None:
-        result = self.run_with(self.stopping(None))
+        with mock.patch(WAIT, SHORT_WAIT):
+            result = self.run_with(self.stopping(None))
         self.assertFalse(result.wasSuccessful())
 
     def test_missing_interrupt_gives_a_bad_result(self) -> None:
@@ -108,7 +111,8 @@ class InterruptWaitTest(unittest.TestCase):
             if sig != signal.SIGINT:
                 REAL_SEND(process, sig)
 
-        result = self.run_with(drop)
+        with mock.patch(WAIT, SHORT_WAIT):
+            result = self.run_with(drop)
         self.assertFalse(result.wasSuccessful())
         self.assertEqual(result.testsRun, 1)
 
