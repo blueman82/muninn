@@ -41,14 +41,14 @@ class FakeCommands:
 
 
 class MemoryDiskCase(unittest.TestCase):
-    """Replace the disk commands and the folder of the volumes."""
+    """Replace the disk commands and the temporary folder."""
 
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.volumes = Path(temp.name)
+        self.temp = Path(temp.name)
         self.use(FakeCommands())
-        patch = mock.patch.object(memory_disk, "VOLUMES", self.volumes)
+        patch = mock.patch.object(tempfile, "tempdir", temp.name)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -69,11 +69,19 @@ class FolderTest(MemoryDiskCase):
 
     def test_disk_goes_after_the_run(self) -> None:
         with memory_disk.memory_folder() as folder:
-            self.assertEqual(
-                folder, self.volumes / f"muninn-tests-{os.getpid()}"
-            )
+            self.assertEqual(folder, self.temp / f"muninn-tests-{os.getpid()}")
             self.assertEqual(self.fake.detached(), [])
+            self.assertEqual(list(self.temp.iterdir()), [folder])
         self.assertEqual(self.fake.detached(), [DEVICE])
+        self.assertEqual(list(self.temp.iterdir()), [])
+
+    def test_disk_is_in_a_private_folder_of_the_user(self) -> None:
+        with memory_disk.memory_folder() as folder:
+            assert folder is not None
+            self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+            mounts = [call for call in self.fake.calls if "mount" in call]
+            self.assertEqual(len(mounts), 1)
+            self.assertIn(str(folder), mounts[0])
 
     def test_disk_goes_after_an_interrupt(self) -> None:
         with (
@@ -84,7 +92,11 @@ class FolderTest(MemoryDiskCase):
         self.assertEqual(self.fake.detached(), [DEVICE])
 
     def test_refused_disk_gives_no_folder(self) -> None:
-        for word, gone in (("attach", []), ("erasevolume", [DEVICE])):
+        for word, gone in (
+            ("attach", []),
+            ("erasevolume", [DEVICE]),
+            ("-mountPoint", [DEVICE]),
+        ):
             with self.subTest(word=word):
                 self.use(FakeCommands(word))
                 with memory_disk.memory_folder() as folder:
@@ -94,16 +106,18 @@ class FolderTest(MemoryDiskCase):
     def test_only_the_disk_of_an_ended_run_goes_at_the_start(self) -> None:
         with subprocess.Popen(["/usr/bin/true"]) as ended:
             pass
-        old = self.volumes / f"muninn-tests-{ended.pid}"
+        old = self.temp / f"muninn-tests-{ended.pid}"
         for path in (
             old,
-            self.volumes / f"muninn-tests-{os.getppid()}",
-            self.volumes / "muninn-tests-notes",
-            self.volumes / "Backup",
+            self.temp / f"muninn-tests-{os.getppid()}",
+            self.temp / "muninn-tests-notes",
+            self.temp / "Backup",
         ):
             path.mkdir()
         memory_disk.remove_leftovers()
         self.assertEqual(self.fake.detached(), [str(old)])
+        self.assertFalse(old.exists())
+        self.assertEqual(len(list(self.temp.iterdir())), 3)
 
 
 class SuiteTest(MemoryDiskCase):
@@ -132,9 +146,7 @@ class SuiteTest(MemoryDiskCase):
 
     def test_tests_get_the_folder_of_the_disk(self) -> None:
         temp, output = self.run_suite()
-        self.assertEqual(
-            temp, str(self.volumes / f"muninn-tests-{os.getpid()}")
-        )
+        self.assertEqual(temp, str(self.temp / f"muninn-tests-{os.getpid()}"))
         self.assertEqual(output, "")
 
     def test_refused_disk_uses_the_usual_folder_and_says_so(self) -> None:

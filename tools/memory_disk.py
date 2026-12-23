@@ -9,10 +9,10 @@ from __future__ import annotations
 import contextlib
 import os
 import subprocess
+import tempfile
 from collections.abc import Generator
 from pathlib import Path
 
-VOLUMES = Path("/Volumes")
 PREFIX = "muninn-tests-"
 # 2 GiB in sectors of 512 bytes. The disk takes memory only as files fill it.
 SECTORS = 4 * 1024 * 1024
@@ -31,10 +31,13 @@ def _run(*argv: str) -> str:
     return done.stdout
 
 
-def _detach(target: str) -> None:
-    """Remove a memory disk, and accept that it is gone or busy."""
-    with contextlib.suppress(OSError, subprocess.SubprocessError):
-        _run("hdiutil", "detach", target, "-force")
+def _detach(target: str, folder: Path) -> None:
+    """Remove a memory disk, if there is one, and its folder."""
+    if target:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            _run("hdiutil", "detach", target, "-force")
+    with contextlib.suppress(OSError):
+        folder.rmdir()
 
 
 def _process_runs(pid: int) -> bool:
@@ -50,15 +53,19 @@ def _process_runs(pid: int) -> bool:
 
 def remove_leftovers() -> None:
     """Remove each memory disk of a test run that a kill signal ended."""
-    for volume in VOLUMES.glob(f"{PREFIX}*"):
-        pid = volume.name.removeprefix(PREFIX)
+    for folder in Path(tempfile.gettempdir()).glob(f"{PREFIX}*"):
+        pid = folder.name.removeprefix(PREFIX)
         if pid.isdecimal() and not _process_runs(int(pid)):
-            _detach(str(volume))
+            _detach(str(folder), folder)
 
 
 @contextlib.contextmanager
 def memory_folder() -> Generator[Path | None]:
     """Mount a memory disk for one test run and remove it at the end.
+
+    The disk has no file owners, so other users could open a disk in
+    ``/Volumes``. The temporary folder of the user is private, so the disk
+    is mounted there.
 
     Yields:
         The folder of the disk, or None when macOS refuses the disk, for
@@ -66,19 +73,27 @@ def memory_folder() -> Generator[Path | None]:
     """
     remove_leftovers()
     name = f"{PREFIX}{os.getpid()}"
-    folder: Path | None = VOLUMES / name
+    folder = Path(tempfile.gettempdir()) / name
     device = ""
     try:
         try:
+            folder.mkdir(mode=0o700)
             device = _run(
                 "hdiutil", "attach", "-nomount", f"ram://{SECTORS}"
             ).strip()
             _run("diskutil", "erasevolume", "APFS", name, device)
-            # Finder does not show a volume with nobrowse.
-            _run("mount", "-u", "-o", "nobrowse,noowners", f"{VOLUMES / name}")
+            _run("diskutil", "unmount", name)
+            _run(
+                "diskutil",
+                "mount",
+                "nobrowse",
+                "-mountPoint",
+                str(folder),
+                name,
+            )
+            mounted = True
         except (OSError, subprocess.SubprocessError):
-            folder = None
-        yield folder
+            mounted = False
+        yield folder if mounted else None
     finally:
-        if device:
-            _detach(device)
+        _detach(device, folder)
