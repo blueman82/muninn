@@ -127,13 +127,13 @@ The values of `actor`, `query_sha12`, `K_` ids, event ids and scope names have n
 
 ### Gate 3, the brew question
 
-- D52. The installer shows the question only when monitoring is on.
-- D53. The installer prints the command `brew install prometheus grafana`. Then it shows `Install Prometheus and Grafana now with Homebrew? [y/N]`.
+- D52. The installer shows the question only when monitoring is on, and only when `prometheus` or `grafana` is not on PATH.
+- D53. When D52 permits the question, the installer prints the command `brew install prometheus grafana`. Then it shows `Install Prometheus and Grafana now with Homebrew? [y/N]`.
 
 The default is no.
 
 - D54. The installer runs `brew` only after an explicit yes, and only when stdin is a TTY.
-- D55. A run with no TTY does not run `brew`. It only prints the command.
+- D55. A run with no TTY does not run `brew`. It only prints the command, and only when a tool is not on PATH.
 - D56. When `brew` is not on PATH, the installer prints the command and a short note. Then it goes on.
 - D57. When `brew` exits with an error, the installer prints the exit code and a short note. Then it goes on.
 - D58. A `brew` error does not stop the Muninn install and starts no rollback. The user can run the printed command after the install.

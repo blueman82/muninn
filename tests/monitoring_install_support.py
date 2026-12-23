@@ -209,6 +209,7 @@ class MonitoringCase(unittest.TestCase):
         self.folder = w.home / MONITORING
         self.stamp = 1
         self.brew_path: str | None = FAKE_BREW
+        self.tools: set[str] = set()
         patch = mock.patch("shutil.which", side_effect=self.which)
         patch.start()
         self.addCleanup(patch.stop)
@@ -228,7 +229,9 @@ class MonitoringCase(unittest.TestCase):
             self.addCleanup(signal.stop)
 
     def which(self, cmd: str, *rest: Any) -> str | None:
-        """Find ``brew`` at ``brew_path`` and other programs as usual.
+        """Find ``brew`` at ``brew_path`` and the monitoring ``tools``.
+
+        Other programs are found as usual.
 
         Args:
             cmd: The program name.
@@ -239,6 +242,8 @@ class MonitoringCase(unittest.TestCase):
         """
         if cmd == "brew":
             return self.brew_path
+        if cmd in ("prometheus", "grafana"):
+            return f"/fake/{cmd}" if cmd in self.tools else None
         return _REAL_WHICH(cmd, *rest)
 
     def commit(self, note: str) -> str:

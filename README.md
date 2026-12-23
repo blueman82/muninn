@@ -50,7 +50,7 @@ With no flag and no terminal, the install keeps the current value.
 
 With monitoring on, the install starts the launchd service `com.muninn.metrics`.
 It writes the Prometheus and Grafana files in `~/.local/share/muninn-monitoring/`.
-Then it prints `brew install prometheus grafana` and the steps to do by hand.
+Then it prints the steps to do by hand, and `brew install prometheus grafana` when a tool is not on PATH.
 
 On a terminal, it gives the option to run that command immediately. The default answer is no.
 A missing or failed `brew` does not stop the install.

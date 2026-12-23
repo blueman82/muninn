@@ -425,10 +425,9 @@ def set_monitoring(ctx: Ctx, rec: Record) -> None:
 
 
 def offer_brew(ctx: Ctx) -> None:
-    """Print the Homebrew steps and offer to run ``brew`` one time.
+    """Print the hand steps, and offer ``brew`` when a tool is not on PATH.
 
-    A missing or failed ``brew`` prints a note and does not fail the
-    install.
+    A missing or failed ``brew`` prints a note. It does not fail the install.
 
     Args:
         ctx: The run context. ``monitoring`` holds the chosen state.
@@ -436,19 +435,20 @@ def offer_brew(ctx: Ctx) -> None:
     if not ctx.monitoring:
         return
     folder = _folder(ctx)
-    ctx.say(f"Prometheus and Grafana come from Homebrew: {BREW_COMMAND}")
+    missing = not all(map(shutil.which, BREW_ARGS[1:]))
+    if missing:
+        ctx.say(f"Prometheus and Grafana come from Homebrew: {BREW_COMMAND}")
     ctx.say("Then point the Homebrew services at the Muninn files by hand:")
     ctx.say(
         "  Prometheus: put the lines of"
         f" {folder / PROMETHEUS_ARGS} in its prometheus.args."
     )
     ctx.say(f"  Grafana: start it with the config {folder / GRAFANA_INI}.")
-    if ctx.dry_run or not sys.stdin.isatty():
+    if ctx.dry_run or not missing or not sys.stdin.isatty():
         return
+    ask = "Install Prometheus and Grafana now with Homebrew? [y/N] "
     try:
-        choice = input(
-            "Install Prometheus and Grafana now with Homebrew? [y/N] "
-        )
+        choice = input(ask)
     except (EOFError, OSError):
         return
     if choice.strip().casefold() not in ("y", "yes"):
