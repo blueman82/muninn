@@ -795,7 +795,9 @@ The password goes to no output and no log. The install prints only the path of i
 Grafana reads the password from the file with `$__file{...}`.
 No file points Grafana at `muninn.sqlite`.
 
-After the install, it prints `brew install prometheus grafana` and the steps to do by hand.
+After the install, it prints the steps to do by hand.
+When `prometheus` or `grafana` is not on PATH, it also prints `brew install prometheus grafana`.
+
 On a terminal, it then shows `Install Prometheus and Grafana now with Homebrew? [y/N]`.
 Only `y` or `yes` runs that command. `--check`, `--dry-run` and a run with no terminal do not run `brew`.
 When `brew` is not there or fails, the install prints a note and ends with exit 0.

@@ -290,6 +290,18 @@ class BrewTest(MonitoringCase):
                 self.assertIn(BREW_QUESTION, ask.call_args.args[0])
                 self.assertEqual(len(self.fake.brew), runs)
 
+    def test_question_comes_only_when_a_tool_is_missing(self) -> None:
+        self.fresh(True)
+        cases = (("prometheus",), ("grafana",), ("prometheus", "grafana"))
+        for tools in cases:
+            with self.subTest(tools=tools):
+                self.tools = set(tools)
+                self.w.out.clear()
+                missing = len(tools) < 2
+                self.assertEqual(self.offer("n").called, missing)
+                self.assertEqual(BREW_COMMAND in self.said(), missing)
+                self.assertIn(str(self.folder / "grafana.ini"), self.said())
+
     def test_no_terminal_prints_the_command_and_runs_no_brew(self) -> None:
         self.fresh(True)
         self.w.out.clear()
