@@ -247,8 +247,8 @@ def cut_sessions(logs: Path, kept: int) -> int:
 
     The count calls a copy of ``start_blocks`` with no limit in its
     globals. So the count keeps the same filter as the measure. The copy
-    keeps the defaults and the closure of ``start_blocks``. The call
-    changes no module.
+    keeps the defaults, the closure and the name of ``start_blocks``. The
+    call changes no module.
 
     Args:
         logs: The data folder with the call logs.
