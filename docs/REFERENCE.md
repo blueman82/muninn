@@ -545,7 +545,7 @@ Muninn judges each item alone. It records a kept item as a note with the sentenc
 The model writes nothing. The learner only adds notes.
 
 An erase of a line of the part drops the full answer.
-A stop signal ends a run and all child jobs in its group. The request runs again.
+A stop signal ends a run and all child processes in its group. The request runs again.
 
 A Claude run uses `--tools Bash`. `--allowedTools` names the four read commands.
 It uses no user setting, MCP server or slash command, and it keeps no session.
@@ -576,7 +576,7 @@ Muninn does not redact. Each text that a run read can go into a note sentence.
 | `muninn origins` | Lists each `origin` in `origins[]`, with `origin`, `label`, `events` and `knowledge`. The local `origin` is `local`. |
 | `muninn erase --origin ID_OR_LABEL [--yes]` | Removes all data of one `origin`. See "Origins". |
 | `muninn erase --bundle DIR ...` | Erases in an export bundle. See "Erase in a bundle". |
-| `muninn erase` | Forgets selected events and any knowledge, citations, requests and questions based on them. Without `--yes` it is a dry run. See below. |
+| `muninn erase` | Forgets selected events and the knowledge, citations, requests and questions based on them. Without `--yes` it is a dry run. See below. |
 | `muninn scrub TEXT [--yes]` | Changes TEXT to `[scrubbed]`. Without `--yes` it is a dry run. See below. |
 | `muninn tool-output on\|off\|status` | Turns new tool output events on or off. Answer `tool_output`: `on` or `off`. |
 | `muninn hook ...` | Provider hooks: payload on stdin, compact JSON on stdout, exit 0 always. |
@@ -600,7 +600,7 @@ Keep the live file, `tombstones.jsonl` and all archives after an error.
 Index counters describe work across the full invocation.
 `files_seen`, `skipped_files` and `unreadable_files` count visits across passes, not unique files.
 `files_changed`, `events_added`, `events_removed` and `skipped_lines` sum committed work.
-`failed` and `errors` include failed reads when a later read succeeds.
+`failed` and `errors` include failed reads when a subsequent read succeeds.
 Each pass takes the writer lock on its own.
 Git lookups run while the lock is free, each with a ten second timeout.
 
