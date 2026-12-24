@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from muninn import classify, store_text
+from muninn import classify, scrub_spans, store_text
 from muninn.ingest_lines import lines
 from muninn.ingest_model import PROVIDER, Work
 from muninn.platform_io import open_regular
@@ -83,6 +83,7 @@ def backfill(conn: sqlite3.Connection, w: Work, row: sqlite3.Row) -> None:
         )
     }
     events = _event_hashes(conn, source_id)
+    scrubs = scrub_spans.load(conn)
     trust_bare = not _replays_erased(conn, w)
     with open_regular(w.path, expected=w.st) as handle:
         for number, _, end, raw in lines(handle, 0, 0):
@@ -96,5 +97,11 @@ def backfill(conn: sqlite3.Connection, w: Work, row: sqlite3.Row) -> None:
                 continue
             if hashes is not None and hashes != {digest}:
                 continue
-            store_text.add_line(conn, source_id, number, raw.rstrip(b"\r\n"))
+            body = raw.rstrip(b"\r\n")
+            spans = scrubs.get((scrub_spans.LINE, digest))
+            if spans:
+                body = scrub_spans.apply_bytes(body, spans)
+                if (number, classify.record_hash(body)) in tombs:
+                    continue
+            store_text.add_line(conn, source_id, number, body)
     conn.execute("DELETE FROM raw_backfill WHERE source_id = ?", (source_id,))

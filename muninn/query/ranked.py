@@ -45,6 +45,13 @@ RECENT_POOL = 50  # entries re-sorted by time when recent=True
 OTHER_SCOPES = 5  # labels listed in other_scopes
 TOOL_OUTPUT_HITS = 5  # hits in tool_output_hits
 TOOL_OUTPUT_CANDIDATES = 40
+# Drops the matches of other sessions before their rows are read. The unary
+# plus is necessary: without it SQLite runs the MATCH once for each event of
+# the session, which took 43 s for the largest one.
+_IN_SESSION = (
+    "+event_fts.rowid IN (SELECT i.id FROM source o JOIN event_row i"
+    " ON i.source_id = o.id WHERE o.session_root = ? AND o.origin = ?)"
+)
 
 
 class SearchArgs(TypedDict, total=False):
@@ -101,7 +108,7 @@ def _eligibility(
         current = args.get("current_session")
         me = current and root_of(conn, current)
         me = me or caller_root(conn, args["env"])
-    return root, eligible(
+    clauses, params = eligible(
         set(args.get("kinds") or ()),
         args.get("provider"),
         times(args.get("since"), args.get("until")),
@@ -110,6 +117,10 @@ def _eligibility(
         me,
         args.get("origin"),
     )
+    if root:
+        clauses.append(_IN_SESSION)
+        params += root
+    return root, (clauses, params)
 
 
 class Candidates(NamedTuple):

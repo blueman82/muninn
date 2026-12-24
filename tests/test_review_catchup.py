@@ -13,6 +13,7 @@ from muninn import (
     review_requests,
 )
 from muninn.review_read_budget import ReadBudget
+from tests import review_support
 from tests.ingest_support import TID, line, rollout
 from tests.policy_patch import use_policy
 from tests.scope_support import global_scope
@@ -32,7 +33,7 @@ class ReviewCatchupTests(RequestCase):
     def step(self) -> None:
         """Run one bounded pass with its own caller-owned transaction."""
         self.after_id = self.transaction(
-            lambda: review_catchup.catch_up(
+            lambda: review_support.catch_up_turn(
                 self.conn, self.policy, 12.0, self.after_id
             )
         )
@@ -261,7 +262,11 @@ class ReviewCatchupTests(RequestCase):
         )
         self.conn.execute("UPDATE source SET first_seen=1800000001.0")
         self.step()
-        self.assertFalse((self.home / "calls.jsonl").exists())
+        (record,) = map(
+            json.loads, (self.home / "calls.jsonl").read_text().splitlines()
+        )
+        self.assertEqual(set(record), {"at", "event"})
+        self.assertEqual(record["event"], "review_catchup_history")
 
     def test_idle_history_does_not_delay_a_fresh_session_for_hundreds_of_turns(
         self,

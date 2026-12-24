@@ -300,6 +300,6 @@ else
   "$py" -E -s -B -m install.installer --repo "$root" --sha "$head" "--$mode" "$@"
   pid=$(sed -n 's/.*"pid": *\([0-9][0-9]*\).*/\1/p' \
     "$data/status.json" 2>/dev/null || true)
-  echo "installed $short ($mode); poller pid ${pid:-unknown}; doctor ok;" \
+  echo "installed $short ($mode); poller pid ${pid:-unknown}; doctor found no error;" \
     "log: $lib/install.log"
 fi

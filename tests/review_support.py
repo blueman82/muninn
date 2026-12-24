@@ -69,12 +69,20 @@ def admit_application(
     )
 
 
+def catch_up_turn(
+    conn: sqlite3.Connection, policy: ReviewPolicy, now: float, after_id: int
+) -> int:
+    """Run one catch-up turn that takes a source of any age."""
+    state = review_catchup.CatchUp(since=0.0, after_id=after_id)
+    return review_catchup.catch_up(conn, policy, now, state)[0]
+
+
 def catch_up(
     conn: sqlite3.Connection, policy: ReviewPolicy, now: float
 ) -> tuple[str, ...]:
     """Run one catch-up turn and return the ids of the new pending requests."""
     before = {row[0] for row in conn.execute("SELECT id FROM review_request")}
-    review_catchup.catch_up(conn, policy, now, 0)
+    catch_up_turn(conn, policy, now, 0)
     return tuple(
         row[0]
         for row in conn.execute(

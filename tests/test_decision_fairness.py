@@ -11,6 +11,7 @@ from uuid import UUID
 
 from muninn import decision_requests, review_requests, review_settings
 from muninn.decision_write import submit_intent
+from muninn.review_catchup import CatchUp
 from muninn.review_learner import Learner
 from tests.decision_support import DecisionCase
 from tests.home_support import initialize
@@ -71,7 +72,7 @@ class DecisionFairnessTests(DecisionCase):
         )
         review_settings.save(self.home, review_settings.Settings(enabled=True))
         learner = Learner(self.home)
-        learner._catchup = (0, 100.0)
+        learner._catchup = CatchUp(0.0, due=100.0)
         for now in (25.0, 26.0, 27.0):
             learner.tick(now)
         self.assertEqual(
@@ -317,9 +318,10 @@ class DecisionFairnessTests(DecisionCase):
         code = """
 import sys
 from pathlib import Path
+from muninn.review_catchup import CatchUp
 from muninn.review_learner import Learner
 learner = Learner(Path(sys.argv[1]))
-learner._catchup = (0, 100.0)
+learner._catchup = CatchUp(0.0, due=100.0)
 learner.tick(float(sys.argv[2]))
 """
         for now in (25.0, 26.0):

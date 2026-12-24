@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 from collections.abc import Callable
 from contextlib import closing
 from unittest import mock
 
-from muninn import ingest, review_progress, review_requests, store
+from muninn import (
+    ingest,
+    review_catchup,
+    review_progress,
+    review_requests,
+    store,
+)
 from muninn.knowledge_models import RequestId, Scope
 from muninn.review_evidence_models import EvidenceWindow, SourceRef
 from muninn.review_json import canonical_json
@@ -36,6 +43,9 @@ class RequestCase(IngestCase):
         )
         patch.start()
         self.addCleanup(patch.stop)
+        self.enterContext(
+            mock.patch.object(review_catchup, "QUIET_S", -math.inf)
+        )
         self.records = primary()
         self.path = self.write(rollout(), self.records)
         self.run_ingest()

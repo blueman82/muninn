@@ -20,11 +20,12 @@ from muninn import (
 from muninn.decision_requests import continue_decisions
 from muninn.review_activation import digest
 from muninn.review_call import run_call
+from muninn.review_catchup import CatchUp, begin, catch_up_due
 from muninn.review_claims import UNKNOWN_CONFIG
 from muninn.review_codes import CODES
 from muninn.review_commit import CommitContext, commit_review
 from muninn.review_commit_state import EVIDENCE_ERRORS
-from muninn.review_db import catch_up_due, database, is_contention
+from muninn.review_db import database, is_contention
 from muninn.review_items import OwnerMessage, admit_owners, judge
 from muninn.review_json import canonical_json, canonical_json_value
 from muninn.review_models import RequestView
@@ -43,6 +44,8 @@ _PROVIDERS = {
 }
 # A Codex run streams the output of its read commands before the answer.
 _MAX_STDOUT = 64 * 1024 * 1024
+# After a read kept a write out, leave the store to its readers this long.
+_READER_TURN_S = 5.0
 _FAILURES = {
     "cli_missing": "unavailable",
     "cli_failed": "unavailable",
@@ -110,8 +113,9 @@ class Learner:
         self.home = home
         self.stopping = stopping
         self._recovered = False
-        self._catchup = (0, 0.0)
+        self._catchup: CatchUp | None = None
         self._job: _Job | None = None
+        self._resume_at = 0.0
 
     def tick(self, now: float) -> None:
         """Save a waiting outcome, or run at most one ready request.
@@ -123,6 +127,8 @@ class Learner:
             sqlite3.OperationalError: For a database error that is not
                 contention.
         """
+        if time.monotonic() < self._resume_at:
+            return
         try:
             if self._job is not None:
                 self._write(self._job)
@@ -138,6 +144,7 @@ class Learner:
         except sqlite3.OperationalError as exc:
             if not is_contention(exc):
                 raise
+            self._resume_at = time.monotonic() + _READER_TURN_S
 
     def _tick(self, settings: Settings, now: float) -> None:
         """Recover once, continue decisions, then run one request."""
@@ -145,7 +152,8 @@ class Learner:
             with database(self.home) as conn:
                 recover_attempts(conn, time.time())
             self._recovered = True
-        self._catchup = catch_up_due(self.home, POLICY, now, self._catchup)
+        self._catchup = self._catchup or begin(self.home, now)
+        catch_up_due(self.home, POLICY, now, self._catchup)
         continue_decisions(self.home, time.time())
         try:
             job = self._claim(now)
@@ -166,8 +174,8 @@ class Learner:
     def _claim(self, now: float) -> _Job | None:
         """Claim the oldest ready request, new work before history.
 
-        All writes happen under one writer lock, so a busy lock can never
-        leave a claimed attempt behind.
+        All writes are one transaction, so a busy store can never leave a
+        claimed attempt behind.
 
         Args:
             now: Time used to choose ready work.
@@ -198,18 +206,18 @@ class Learner:
                     raise
                 conn.rollback()
                 return None
-            conn.commit()
             if isinstance(attempt, RequestView):
+                conn.commit()
                 return None
             claimed = request_row(conn, row["id"])
             view = request_view(claimed)
             job = _Job(view, attempt.id, claimed["session_root"])
+            conn.execute("SAVEPOINT owners")
             try:
                 job.owners = admit_owners(conn, self.home, view)
             except (ValueError, OSError) as exc:
-                conn.rollback()
+                conn.execute("ROLLBACK TO owners")
                 job.ended = time.time()
-                conn.execute("BEGIN IMMEDIATE")
                 _fail(conn, job, _code(exc))
                 conn.commit()
                 return None
@@ -226,6 +234,7 @@ class Learner:
                         canonical_json(UNKNOWN_CONFIG),
                     ),
                 )
+            conn.commit()
         return job
 
     def _run(self, settings: Settings, job: _Job) -> bool:

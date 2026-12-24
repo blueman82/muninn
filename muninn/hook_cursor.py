@@ -136,16 +136,8 @@ def pre_compact(
             max_bubbles=message_count,
             conversation_id=conversation_id,
         )
-    except Exception as exc:
+    except Exception:
         trace["error"] = "cursor_import_failed"
-        code = (
-            "review_enqueue_busy"
-            if isinstance(exc, store.BusyError)
-            else "unavailable"
-        )
-        hook_learn.record_capture(
-            store.data_home(env), hook_learn.HookCapture(False, (), code), env
-        )
         return {
             "user_message": (
                 "Muninn could not refresh Cursor history before compaction;"
@@ -153,45 +145,47 @@ def pre_compact(
             )
         }
     trace["counts"] = counts
-    if counts["conversations_seen"] == 1:
-        hook_learn.capture_event(payload, provider, "pre-compact", env, trace)
-    else:
+    if counts["conversations_seen"] != 1:
         trace["error"] = "cursor_import_empty"
-        hook_learn.record_capture(
-            store.data_home(env),
-            hook_learn.HookCapture(False, (), "source_unavailable"),
-            env,
-        )
     return {}
 
 
-def _session_refresh(
+def refresh(
     payload: object,
     provider: str,
     env: Mapping[str, str],
     event: str,
     trace: dict[str, object],
-) -> bool:
-    """Finish one exact import before capture may own its writer root."""
+) -> None:
+    """Import one exact conversation with all of its messages.
+
+    Args:
+        payload: The provider's hook payload.
+        provider: The hook provider. Only Cursor has this import.
+        env: Environment, for the data directory and kill switch.
+        event: ``session-end`` or ``pre-compact``.
+        trace: Receives counts and a skip or error code.
+    """
     if env.get("MUNINN_HOOK_DISABLE") == "1":
         trace["skipped"] = "disabled"
-        return False
+        return
     data = hook_context.as_payload(payload)
     if provider != "cursor" or not hook_learn.valid_event(
         provider, event, data
     ):
         trace["skipped"] = "native_event_unavailable"
-        return False
+        return
     cwd = _workspace_cwd(data, env)
     if cwd is None:
         trace["skipped"] = "workspace_unavailable"
-        return False
+        return
     try:
         database = cursor_import.default_database(
             ingest.provider_home(env), env=env
         )
         if database is None or not database.is_file():
-            raise ValueError("missing_cursor_db")
+            trace["error"] = "cursor_import_failed"
+            return
         counts = cursor_import.run(
             store.data_home(env),
             database,
@@ -200,21 +194,12 @@ def _session_refresh(
             max_bubbles=None,
             conversation_id=cast(str, data["conversation_id"]),
         )
-        trace["counts"] = counts
-        if counts["conversations_seen"] != 1:
-            raise ValueError("conversation_unavailable")
-    except Exception as exc:
+    except Exception:
         trace["error"] = "cursor_import_failed"
-        code = (
-            "review_enqueue_busy"
-            if isinstance(exc, store.BusyError)
-            else "unavailable"
-        )
-        hook_learn.record_capture(
-            store.data_home(env), hook_learn.HookCapture(False, (), code), env
-        )
-        return False
-    return True
+        return
+    trace["counts"] = counts
+    if counts["conversations_seen"] != 1:
+        trace["error"] = "cursor_import_empty"
 
 
 def session_end(
@@ -225,9 +210,9 @@ def session_end(
     trace: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """Import an exact ended conversation without inventing message_count."""
-    trace = {} if trace is None else trace
-    if _session_refresh(payload, provider, env, "session-end", trace):
-        hook_learn.capture_event(payload, provider, "session-end", env, trace)
+    refresh(
+        payload, provider, env, "session-end", {} if trace is None else trace
+    )
     return {}
 
 

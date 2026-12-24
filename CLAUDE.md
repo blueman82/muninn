@@ -35,7 +35,7 @@ Line length is 79 (black and ruff, set in `pyproject.toml`). Run the CLI from so
 
 - `hook*.py` turns query results into the bounded SessionStart and UserPromptSubmit blocks. `scope.py` maps a cwd to a repository scope. Worktrees fold into the primary repository.
 
-- **Single writer:** these commands take the exclusive `writer.lock`. They are the poller (`serve`), `ingest`, `erase`, `compact` and `rebuild`. Also `learn request`, `know propose` and `know retract`.
+- **Single writer:** these commands take the exclusive `writer.lock`. They are the poller (`serve`), `ingest`, `erase`, `compact` and `rebuild`. Also `learn request`, `know propose` and `know retract`. `doctor` holds the lock for some milliseconds, to copy the store.
 
 - `cli_rebuild.py` takes `writer_lock` for `rebuild`.
 

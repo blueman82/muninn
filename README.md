@@ -131,7 +131,7 @@ Skills in the repository help Claude Code and Codex. They do not install hooks. 
 
 - `muninn stats` and `muninn doctor`: counts, the size of the database, the free disk space and health checks.
 
-- `muninn compact` makes the database smaller. `muninn rebuild` makes a new store from the transcripts and keeps the ledger and the tombstones.
+- `muninn compact` makes the database smaller. The poller also does this when it is necessary. `muninn rebuild` makes a new store from the transcripts and keeps the ledger and the tombstones.
 
 - `--pretty` or `MUNINN_PRETTY=1` adds indents to the JSON.
 
@@ -212,7 +212,7 @@ A poller is stale when it did not end a pass or write an alive stamp in 3 interv
   They do this only while learning is on (`muninn learn on`).
   The poller then starts one headless model run for each part that has a user message. Agents see one clean sentence for each learned item.
 
-  When the queue is busy, the hook gives a safe answer with a diagnostic that holds no content.
+  The hook only writes a small file without chat text, so it does not wait for the store. The poller puts the parts in the queue after its next good pass.
   Recovery cannot prove the exact cutoff that it missed. Nobody has proved the Cursor context after a resume or a compaction.
   Run `muninn know context` to see the current context. Muninn cannot take back context that a hook added.
 

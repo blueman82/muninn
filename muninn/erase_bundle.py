@@ -20,12 +20,9 @@ from muninn import store
 from muninn.erase_bundle_count import count_removed
 from muninn.erase_bundle_plan import BundleRequest, Plan, make_plan
 from muninn.erase_bundle_rows import delete_rows, needle_texts
-from muninn.erase_residue import (
-    archive_residue,
-    needles_of,
-    residue_scan,
-    still_stored,
-)
+from muninn.erase_inplace import apply_changes
+from muninn.erase_leftover import Check, leftovers, plan_check
+from muninn.erase_residue import residue_scan
 from muninn.erase_select import NO_STORED_SESSION
 from muninn.store_bundle import (
     DB_FILE,
@@ -121,16 +118,11 @@ def _publish(
     store.write_json_atomic(bundle / MANIFEST, manifest | {"files": files})
 
 
-def _residue(bundle: Path, texts: list[str]) -> list[str] | int:
+def _residue(bundle: Path, check: Check) -> list[str] | int:
     """Look for the removed texts in each file of the bundle."""
     uri = (bundle / DB_FILE).as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as conn:
-        needles = [n for n in needles_of(texts) if not still_stored(conn, n)]
-        found = residue_scan(bundle, needles)
-        archived = archive_residue(conn, needles)
-    if archived:
-        found.append(f"raw_line:{archived}")
-    return found or 0
+        return leftovers(conn, bundle, check, residue_scan)[1] or 0
 
 
 def _open(copy: Path) -> sqlite3.Connection:
@@ -181,7 +173,7 @@ def run_bundle_erase(
     check_bundle(bundle)
     staged: list[Path] = []
     counted: dict[str, int] = {}
-    texts: list[str] = []
+    check = Check({}, {}, {}, {})
     try:
         if not dry_run:
             staged.append(_stage(bundle))  # fails first, if no write access
@@ -195,11 +187,12 @@ def run_bundle_erase(
                 counted = count_removed(conn, plan)
                 before = after = {}
             else:
-                texts = needle_texts(conn, plan)
+                check = plan_check(conn, needle_texts(conn, plan), plan)
                 before = _snapshot(conn)
                 conn.execute("BEGIN IMMEDIATE")
                 delete_rows(conn, plan)
                 after = _snapshot(conn)
+                apply_changes(conn, plan.changes, record=False)
                 keys = {r[0] for r in conn.execute("SELECT key FROM scope")}
                 manifest = _kept_remotes(manifest, keys)
                 conn.execute("COMMIT")
@@ -223,7 +216,7 @@ def run_bundle_erase(
         else:
             out = _answer(bundle, plan, before, after)
         out["removed"]["journal_lines"] = dropped
-        out["dry_run"] = dry_run
+        out |= {"scrubbed_lines": len(plan.changes), "dry_run": dry_run}
         if plan.session is not None:
             out["session"] = plan.session
             if not plan.stored:
@@ -240,5 +233,5 @@ def run_bundle_erase(
         for path in staged:
             with suppress(OSError):
                 path.unlink()
-    out["residue"] = _residue(bundle, texts)
+    out["residue"] = _residue(bundle, check)
     return out

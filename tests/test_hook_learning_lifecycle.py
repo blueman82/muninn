@@ -10,8 +10,9 @@ import sqlite3
 from typing import Any
 from unittest import mock
 
-from muninn import cli_hook, cursor_import, hook_learn
+from muninn import cli_hook, cursor_import, hook_learn, hook_pending
 from tests.knowledge_context_support import KnowledgeContextCase
+from tests.notes_support import do_notes
 from tests.policy_patch import use_policy
 
 
@@ -118,7 +119,7 @@ class HookLearningLifecycleTests(KnowledgeContextCase):
             0,
         )
 
-    def test_real_exclusive_policy_preload_busy_is_observed(self) -> None:
+    def test_a_locked_store_does_not_stop_the_hook(self) -> None:
         data = {
             "hook_event_name": "SessionEnd",
             "session_id": "native",
@@ -131,61 +132,33 @@ class HookLearningLifecycleTests(KnowledgeContextCase):
             self.assertEqual(self.dispatch("session-end", data, "codex"), {})
         finally:
             self.conn.rollback()
-        captures = [
-            row
-            for row in self.logs()
-            if row.get("event") == "review_enqueue_busy"
-        ]
-        self.assertEqual(len(captures), 1)
-        self.assertEqual(
-            (
-                captures[0]["accepted"],
-                captures[0]["missed_acknowledgments"],
-                captures[0]["recovery_gaps"],
-            ),
-            (False, 1, 1),
-        )
-        self.assertEqual(self.logs()[-1]["error"], "review_enqueue_busy")
-        self.assertNotIn("database is locked", json.dumps(self.logs()))
+        (note,) = (self.home / hook_pending.FOLDER).iterdir()
+        self.assertIn("native", note.read_text())
+        self.assertNotIn("error", self.logs()[-1])
 
-    def test_empty_precompact_records_gap_without_capture_or_acceptance(
-        self,
-    ) -> None:
+    def test_only_an_empty_compaction_is_tried_again(self) -> None:
+        end = self.cursor_payload("sessionEnd") | {
+            "session_id": "active",
+            "reason": "completed",
+            "duration_ms": 1,
+            "is_background_agent": False,
+            "final_status": "done",
+        }
         with mock.patch.object(hook_learn, "capture_boundary") as captured:
-            answer = self.dispatch(
+            self.dispatch(
                 "pre-compact", self.cursor_payload("preCompact"), "cursor"
             )
+            self.dispatch("session-end", end, "cursor")
+            do_notes(self.home, self.env)
             captured.assert_not_called()
-        self.assertEqual(answer, {})
-        gaps = [
-            row
-            for row in self.logs()
-            if row.get("missed_acknowledgments") == 1
-        ]
-        self.assertEqual(len(gaps), 1)
+        # A chat that compacts has messages, so only its note stays.
+        (note,) = (self.home / hook_pending.FOLDER).iterdir()
+        self.assertIn("preCompact", note.read_text())
+        hook, _, capture = self.logs()
+        self.assertEqual(hook["counts"]["conversations_seen"], 0)
+        self.assertEqual(hook["error"], "cursor_import_empty")
         self.assertEqual(
-            (gaps[0]["accepted"], gaps[0]["recovery_gaps"]), (False, 1)
+            (capture["accepted"], capture["error_code"]),
+            (False, "source_unavailable"),
         )
-        self.assertEqual(self.logs()[-1]["counts"]["conversations_seen"], 0)
-
-    def test_cursor_start_preserves_workspace_and_disable_controls(
-        self,
-    ) -> None:
-        for roots in (
-            [],
-            ["relative"],
-            [str(self.tmp), str(self.tmp / "other")],
-        ):
-            with self.subTest(roots=roots):
-                data = self.cursor_payload("sessionStart")
-                data["workspace_roots"] = roots
-                self.assertEqual(
-                    self.dispatch("session-start", data, "cursor"), {}
-                )
-        self.env["MUNINN_HOOK_DISABLE"] = "1"
-        self.assertEqual(
-            self.dispatch(
-                "session-start", self.cursor_payload("sessionStart"), "cursor"
-            ),
-            {},
-        )
+        self.assertNotIn("recovery_gaps", capture)

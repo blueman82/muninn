@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
-from muninn import cli, obs, store
+from muninn import cli, obs, store, store_maint
 from tests.cli_support import ALWAYS, CliCase, fake_run
 from tests.home_support import initialize
 from tests.store_support import public_read
@@ -315,8 +315,8 @@ class StatsDoctorTests(CliCase):
         conn.execute("DELETE FROM junk")  # frees the pages, keeps the file
         conn.close()
         with (
-            mock.patch.object(cli.obs, "FREE_WARN_BYTES", 0),
-            mock.patch.object(cli.obs, "FREE_WARN_RATIO", 0.0),
+            mock.patch.object(store_maint, "FREE_WARN_BYTES", 0),
+            mock.patch.object(store_maint, "FREE_WARN_RATIO", 0.0),
         ):
             code, out, _ = self.doctor()
         warn = {c["check"]: c for c in out["checks"]}["db_free_space"]
@@ -330,6 +330,26 @@ class StatsDoctorTests(CliCase):
             out["compact"]["bytes_after"], out["compact"]["bytes_before"]
         )
         self.assertEqual(out["db_space"]["freelist_count"], 0)
+
+    def test_compact_needs_two_times_the_pages_in_use(self) -> None:
+        self.session(TID, "hello there", "hi")
+        self.muninn("ingest")
+        conn = cli.store.connect_rw(cli.store.db_path(self.home))
+        conn.execute("CREATE TABLE junk(x)")
+        conn.execute("INSERT INTO junk VALUES (zeroblob(5000000))")
+        conn.execute("DELETE FROM junk")
+        space = cli.obs.db_space(conn)
+        conn.close()
+        used = space["page_count"] - space["freelist_count"]
+        need = int(2 * used * space["page_size"])
+        with mock.patch("shutil.disk_usage") as disk:
+            disk.return_value.free = need - 1
+            code, out, _ = self.muninn("compact")
+            self.assertEqual((code, out["error"]), (2, "refused"))
+            self.assertIn(f"need {need} bytes", out["reason"])
+            disk.return_value.free = need
+            code, out, _ = self.muninn("compact")
+            self.assertEqual(code, 0, out)
 
     def test_pretty_is_indented_same_json(self) -> None:
         self.session(TID, "hello there", "hi")

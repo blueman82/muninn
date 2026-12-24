@@ -37,14 +37,14 @@ _SESSION_KEY = (
 # the MATCH once for each event row. With many query terms that took seconds.
 _HITS_FROM = """
 FROM event_fts
-CROSS JOIN event e ON e.id = event_fts.rowid
+CROSS JOIN event_row e ON e.id = event_fts.rowid
 JOIN source s ON s.id = e.source_id
 LEFT JOIN origin o ON o.id = s.origin
 JOIN scope sc ON sc.id = e.scope_id
 WHERE event_fts MATCH ? AND """
 CANDIDATES_SQL = (
-    "SELECT e.id, e.line, e.part, e.ts, e.role, e.kind, e.tag, e.cwd, e.text,"
-    " e.flags, s.provider, s.thread_id, " + _SESSION_KEY + ","
+    "SELECT e.id, e.line, e.part, e.ts, e.role, e.kind, e.tag, e.cwd,"
+    " e.text_id, e.flags, s.provider, s.thread_id, " + _SESSION_KEY + ","
     " s.status,"
     " s.thread_class, sc.label, s.origin,"
     " COALESCE(o.label, s.origin) AS origin_label"
@@ -126,9 +126,8 @@ def compose(
     session_capped = tool_capped = in_page_tools = 0
     for row in rows:
         root = row["session_root"]
-        # hash() is salted per process, which is fine: the key never leaves
-        # this call, and it avoids holding every text twice.
-        key = (root, hash(row["text"]))
+        # The store keeps each distinct text once, so its id stands for it.
+        key = (root, row["text_id"])
         if key in seen:
             seen[key]["repeats"] += 1
             continue

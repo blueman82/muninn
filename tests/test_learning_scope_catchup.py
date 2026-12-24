@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from unittest import mock
 
-from muninn import hook_learn, review_catchup
+from muninn import hook_learn
+from tests import review_support
 from tests.test_review_requests import RequestCase
 
 
@@ -27,7 +28,7 @@ class ScopeCatchupTests(RequestCase):
     def catch_up(self) -> None:
         """Run one bounded caller-owned catch-up transaction."""
         self.transaction(
-            lambda: review_catchup.catch_up(
+            lambda: review_support.catch_up_turn(
                 self.conn, self.policy, 1800000002.0, 0
             )
         )

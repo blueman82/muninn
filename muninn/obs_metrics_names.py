@@ -40,7 +40,6 @@ RULES = (
     "poller_restart",
     "hash_mismatch",
     "hook_slow",
-    "reads_waiting",
     "search_slow",
     "exporter_down",
 )

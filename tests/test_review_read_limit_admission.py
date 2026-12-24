@@ -17,13 +17,13 @@ from unittest import mock
 
 from muninn import (
     hook_learn,
-    review_catchup,
     review_progress,
     review_read_budget,
 )
 from muninn.review_parts import MAX_LINES, safe_limit
 from muninn.review_read_budget import ReadBudget
 from muninn.review_request_views import request_view
+from tests import review_support
 from tests.classify_support import custom_call
 from tests.ingest_support import TID, Record, line
 from tests.policy_patch import use_policy
@@ -176,7 +176,9 @@ class LimitCase(RequestCase):
     def step(self) -> None:
         """Run one catch-up pass in its own caller-owned transaction."""
         self.transaction(
-            lambda: review_catchup.catch_up(self.conn, self.policy, 12.0, 0)
+            lambda: review_support.catch_up_turn(
+                self.conn, self.policy, 12.0, 0
+            )
         )
 
     def settle(self) -> None:

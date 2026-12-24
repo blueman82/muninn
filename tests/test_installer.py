@@ -208,6 +208,11 @@ class FreshInstallTest(unittest.TestCase):
             self.install()
         self.assertFalse((self.w.home / ".local/share/muninn").exists())
 
+    def test_a_store_check_that_did_not_finish_is_said(self) -> None:
+        self.w.fake.report = b'{"ok": null, "note": "did not finish"}'
+        self.install()
+        self.assertIn("  did not finish", self.w.out)
+
     def test_wrong_codex_answer_rolls_back(self) -> None:
         self.w.fake.probe_mode = "wrong"
         with self.assertRaises(co.StepFailedError):

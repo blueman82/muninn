@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from muninn import hook, hook_cursor, hook_learn, obs, store
+from muninn import hook, hook_cursor, hook_learn, hook_pending, obs, store
 from muninn.cli_hook_contract import PROVIDERS
 from muninn.obs_log import START_CMD, fits_line, session_tag
 
@@ -57,10 +57,7 @@ def _session_end(
 ) -> dict[str, object]:
     """Capture the committed end prefix using an empty native envelope."""
     trace = {} if trace is None else trace
-    if provider == "cursor":
-        return hook_cursor.session_end(payload, provider, env, trace=trace)
-    hook_learn.capture_event(payload, provider, "session-end", env, trace)
-    return {}
+    return hook_pending.capture(payload, provider, "session-end", env, trace)
 
 
 def _pre_compact(
@@ -72,10 +69,7 @@ def _pre_compact(
 ) -> dict[str, object]:
     """Capture before compaction after the existing exact Cursor refresh."""
     trace = {} if trace is None else trace
-    if provider == "cursor":
-        return hook_cursor.pre_compact(payload, provider, env, trace=trace)
-    hook_learn.capture_event(payload, provider, "pre-compact", env, trace)
-    return {}
+    return hook_pending.capture(payload, provider, "pre-compact", env, trace)
 
 
 # Tests patch entries in this dict, so it must stay the one shared object.

@@ -14,9 +14,11 @@ from contextlib import ExitStack, closing, suppress
 from pathlib import Path
 
 from muninn import erase_origin_journal, store, store_text
+from muninn.erase_busy import refuse_if_read
 from muninn.erase_select import SelectError, resolve_origin
 from muninn.origin import LOCAL, SEPARATOR
 from muninn.store_maint import maintenance_connection
+from muninn.store_mark import forget_clean
 
 __all__ = ["run_erase_origin"]
 
@@ -110,10 +112,12 @@ def _apply(
 ) -> dict[str, int]:
     """Count, delete in one transaction, then rewrite the journal."""
     out = _counts(conn, home, origin)
+    forget_clean(home)
     try:
-        conn.execute("BEGIN IMMEDIATE")
-        _delete(conn, origin)
-        conn.execute("COMMIT")
+        with refuse_if_read():
+            conn.execute("BEGIN IMMEDIATE")
+            _delete(conn, origin)
+            conn.execute("COMMIT")
     except BaseException:
         if conn.in_transaction:
             with suppress(BaseException):
@@ -154,9 +158,9 @@ def run_erase_origin(
         raise SelectError("origin_local")
     with ExitStack() as resources:
         if yes:
-            conn = resources.enter_context(
-                maintenance_connection(home, wait_s=wait_s)
-            )
+            opened = maintenance_connection(home, wait_s=wait_s)
+            with refuse_if_read():
+                conn = resources.enter_context(opened)
         else:
             if not store.db_path(home).is_file():
                 raise SelectError("origin_unknown")

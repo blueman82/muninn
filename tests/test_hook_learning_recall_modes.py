@@ -8,8 +8,9 @@ import json
 import os
 from unittest import mock
 
-from muninn import cli_hook
+from muninn import cli_hook, hook_pending, review_settings
 from tests.ingest_support import primary, rollout
+from tests.notes_support import do_notes
 from tests.test_review_requests import RequestCase
 
 
@@ -60,9 +61,8 @@ class HookLearningRecallModeTests(RequestCase):
         result = next(
             row
             for row in map(json.loads, reversed(lines))
-            if row.get("event") in {"review_enqueued", "review_enqueue_busy"}
+            if row.get("event") == "review_enqueued"
         )
-        self.assertEqual(result["event"], "review_enqueued")
         self.assertTrue(result["accepted"], result)
 
     def test_all_recall_modes_allow_session_end_and_precompact_capture(
@@ -84,4 +84,20 @@ class HookLearningRecallModeTests(RequestCase):
                     command,
                     self.payload(event, session_id, str(path)),
                 )
+                do_notes(self.home, self.env)
                 self.assert_last_capture_accepted()
+
+    def test_learning_off_records_nothing(self) -> None:
+        review_settings.save(self.home, review_settings.Settings())
+        trace: dict[str, object] = {}
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            hook_pending.capture(
+                self.payload("SessionEnd", "id", "/path"),
+                "codex",
+                "session-end",
+                self.env,
+                trace,
+            )
+        self.assertEqual(trace, {})
+        self.assertFalse((self.home / "calls.jsonl").exists())
+        self.assertFalse((self.home / hook_pending.FOLDER).exists())

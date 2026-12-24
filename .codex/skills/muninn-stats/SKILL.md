@@ -33,7 +33,7 @@ description: Show muninn counts and index health with `muninn stats`. Use when t
 - The durable coverage stays after a log turns off or rolls. `observed_enqueue_busy` counts only the busy log lines that the logs keep, or is null.
   - `busy_count_complete` is always `false`. A count of 0 does not prove that no acknowledgment went missing.
   - Muninn does not keep the exact cause of each refusal of a source.
-- `db_bytes` and `db_space.free_ratio`. With a high ratio, think about `muninn compact`.
+- `db_bytes` and `db_space.free_ratio`. With a high ratio, the poller makes the file smaller at a quiet time.
 - `install_sha` is the pinned release. Compare it with `git rev-parse HEAD` to find an upgrade that did not run.
 - `hash_mismatches`, `skipped_lines`, `issues` and `flags` (marker, replay, and older redacted and cut rows).
 - `distinct_texts` counts stored event texts. Events with the same text share one.

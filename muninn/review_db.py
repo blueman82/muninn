@@ -8,8 +8,10 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 from muninn import store
-from muninn.review_catchup import catch_up
-from muninn.review_models import ReviewPolicy
+
+# A commit that waits for a reader keeps each new reader out, so the
+# background writers wait only this long. A later try repeats the work.
+COMMIT_WAIT_MS = 1000
 
 
 def is_contention(error: sqlite3.OperationalError) -> bool:
@@ -30,27 +32,17 @@ def database(
         store.writer_lock(home, wait_s=0),
         closing(store.connect_rw(store.db_path(home))) as conn,
     ):
+        conn.execute(f"PRAGMA busy_timeout={COMMIT_WAIT_MS}")
         if transaction:
             conn.execute("BEGIN IMMEDIATE")
+        before = conn.total_changes
         try:
             yield conn
-            if transaction:
+            if conn.total_changes == before:
+                # Also a commit with no change waits for each reader.
+                conn.rollback()
+            elif transaction:
                 conn.commit()
         except BaseException:
             conn.rollback()
             raise
-
-
-def catch_up_due(
-    home: Path,
-    policy: ReviewPolicy,
-    now: float,
-    state: tuple[int, float],
-) -> tuple[int, float]:
-    """Give one source a turn between closed writer transactions."""
-    after, due = state
-    if now < due:
-        return state
-    with database(home) as conn:
-        after = catch_up(conn, policy, now, after)
-    return after, now + 5.0

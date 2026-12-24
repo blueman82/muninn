@@ -20,6 +20,8 @@ from muninn.store_bundle import (
     check_bundle,
     read_manifest,
 )
+from muninn.store_check import stop_checks
+from muninn.store_mark import forget_clean
 from muninn.store_merge_scopes import map_scopes
 from muninn.store_move import counts as store_counts
 from muninn.tombstone_intent import TombstoneRow
@@ -95,6 +97,7 @@ def _merge(
     store_merge_rows.add_events(conn, base["event_row"])
     store_merge_rows.add_raw_lines(conn)
     store_merge_rows.add_scrub_records(conn, params)
+    store_merge_rows.scrub_held_lines(conn)
     knowledge = store_merge_know.merge_knowledge(
         conn, params["o"], params["me"]
     )
@@ -135,10 +138,11 @@ def merge_bundle(
     Raises:
         BundleInvalidError: If the bundle is missing, changed or not a store.
         BundleIsLocalError: If the bundle holds this store.
-        store.BusyError: If the writer lock stays busy.
+        store.BusyError: If the writer lock stays busy, or if a store check
+            does not stop.
     """
     manifest = read_manifest(bundle)
-    check_bundle(bundle)
+    check_bundle(bundle, pages=True)
     origin, store_id = _identity(manifest)
     with (
         store.writer_lock(home, wait_s=wait_s),
@@ -150,6 +154,8 @@ def merge_bundle(
         ).fetchone()[0][:12]
         if origin == own:
             raise BundleIsLocalError
+        # A bundle can bring erasures of rows that an earlier merge added.
+        stop_checks(home)
         params = {"o": origin, "me": own}
         conn.execute("ATTACH DATABASE ? AS b", (str(copy),))
         known = conn.execute(
@@ -159,6 +165,7 @@ def merge_bundle(
         shown = (label or "").strip()[:_LABEL_LENGTH] or (
             known[0] if known else _label(manifest, origin)
         )
+        forget_clean(home)
         conn.execute("BEGIN IMMEDIATE")
         try:
             _store_origins(conn, params, store_id, shown)

@@ -16,6 +16,7 @@ from muninn import (
     query,
     store,
 )
+from muninn.erase_leftover import leftovers, plan_check
 from muninn.knowledge_models import Scope
 from tests.erase_support import EraseCase
 from tests.test_ingest import TID, primary, rollout
@@ -114,10 +115,14 @@ class TypedEraseTests(EraseCase):
         target = erase_collect.Target()
         target.knowledge.add(self.k1)
         target.review.versions.add((self.k1, 1))
-        needles = erase_residue.pick_needles(self.conn, target)
-        self.assertIn(MARKER.encode(), needles)
-        self.assertTrue(erase_residue.still_stored(self.conn, MARKER.encode()))
+        texts = erase_residue.erased_texts(self.conn, target)
+        self.assertIn(MARKER, texts)
+        check = plan_check(self.conn, [MARKER], erase_collect.Target())
+
+        def left() -> int:
+            scan = erase_residue.residue_scan
+            return leftovers(self.conn, self.home, check, scan)[0]
+
+        self.assertEqual(left(), 0)
         self.erase(session=TID)
-        self.assertFalse(
-            erase_residue.still_stored(self.conn, MARKER.encode())
-        )
+        self.assertEqual(left(), 1)

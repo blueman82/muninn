@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
+from muninn import classify, scrub_spans, scrub_store, store_text
 from muninn.origin import LOCAL
 from muninn.tombstone_intent import KEY_FIELDS
 from muninn.tombstones import event_tag
@@ -18,6 +19,7 @@ __all__ = [
     "base_ids",
     "mapped",
     "remove_erased",
+    "scrub_held_lines",
 ]
 
 _SOURCE_COLUMNS = (
@@ -268,3 +270,26 @@ def add_scrub_records(
         " AND n.text_sha256 = r.text_sha256)",
         params,
     )
+
+
+def scrub_held_lines(conn: sqlite3.Connection) -> None:
+    """Apply the copied scrub records to lines from an earlier merge.
+
+    The owner of the bundle changed these lines after that merge.
+
+    Args:
+        conn: Writer connection in the merge transaction.
+    """
+    held = conn.execute(
+        "SELECT s.lid, l.line FROM b.source_line l"
+        " JOIN m_src s ON s.bid = l.source_id"
+        " JOIN b.raw_line r ON r.id = l.raw_id JOIN main.source_line n"
+        " ON n.source_id = s.lid AND n.line = l.line"
+        " JOIN main.raw_line m ON m.id = n.raw_id WHERE m.key != r.key"
+    ).fetchall()
+    scrubs = scrub_spans.load(conn) if held else {}
+    for source, line in held:
+        body = store_text.archived(conn, source, line) or b""
+        spans = scrubs.get((scrub_spans.LINE, classify.record_hash(body)))
+        if spans:
+            scrub_store.scrub_line(conn, source, line, spans, record=False)

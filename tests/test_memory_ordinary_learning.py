@@ -11,6 +11,7 @@ from unittest import mock
 
 from muninn import cli_hook, review_requests
 from tests.ingest_support import TID, line
+from tests.notes_support import do_notes
 from tests.test_classify import user_msg
 from tests.test_review_learner import LearnerCase
 
@@ -65,6 +66,7 @@ class OrdinaryLearningTests(LearnerCase):
                 0,
             )
         self.assertEqual(output.getvalue(), "{}\n")
+        do_notes(self.home, env)
         self.assertTrue(
             self.conn.execute(
                 "SELECT 1 FROM review_request WHERE trigger='hook'"

@@ -81,7 +81,7 @@ class CapKnobTests(QueryCase):
         # Search never leaves tools on for kinds that include tool_call, so
         # the tool cap is exercised through compose.
         rows: Any = [
-            {"session_root": f"s{i}", "text": f"t{i}", "kind": "tool_call"}
+            {"session_root": f"s{i}", "text_id": i, "kind": "tool_call"}
             for i in range(6)
         ]
         _, session_capped, tool_capped = compose(

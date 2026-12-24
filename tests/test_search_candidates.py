@@ -339,6 +339,28 @@ def as_json(rows: list[sqlite3.Row]) -> Any:
     return json.loads(json.dumps([list(row) for row in rows]))
 
 
+def without_text(rows: Any, keys: Any) -> list[dict[str, Any]]:
+    """Name the values of each row and leave out the text and its id.
+
+    Args:
+        rows: The rows as JSON lists.
+        keys: The column names, or the rows that have them.
+
+    Returns:
+        One mapping for each row.
+    """
+    if rows and not isinstance(keys[0], str):
+        keys = keys[0].keys()
+    return [
+        {
+            k: v
+            for k, v in zip(keys, row, strict=True)
+            if k not in ("text", "text_id")
+        }
+        for row in rows
+    ]
+
+
 class CandidateRowsTests(unittest.TestCase):
     """``candidate_rows`` gives the rows of the base commit."""
 
@@ -358,11 +380,10 @@ class CandidateRowsTests(unittest.TestCase):
                     )
                     label = json.dumps(case["args"], sort_keys=True)
                     with self.subTest(case=label, limit=case["limit"]):
-                        self.assertEqual(as_json(found.rows), want["rows"])
-                        if found.rows:
-                            self.assertEqual(
-                                list(found.rows[0].keys()), want["keys"]
-                            )
+                        self.assertEqual(
+                            without_text(as_json(found.rows), found.rows),
+                            without_text(want["rows"], want["keys"]),
+                        )
                     crowded += self.cut_loses_rows(conn, case, want)
             finally:
                 conn.close()

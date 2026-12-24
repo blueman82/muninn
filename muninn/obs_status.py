@@ -32,6 +32,7 @@ DATA_FILES = frozenset(
         "poller.log",
         "poller.log.1",
         "tombstones.jsonl",
+        "erase.clean",
         # An old key file stays in a data home. Muninn no longer reads it.
         "tombstone.key",
         "learning.json",
@@ -48,6 +49,7 @@ DATA_FILES = frozenset(
         "review-policy-codex-ongoing.json",
         "review-policy-codex-ongoing-v2.json",
         "review-policy-codex-ongoing-v3.json",
+        "review-pending",
         "review-prompts",
         "review-runner-cwd",
     }
@@ -273,8 +275,9 @@ def recall_mode_check(home: Path) -> tuple[str, bool, str, str]:
 REVIEW_RECORDS = (
     " FROM (SELECT s.provider,s.thread_id,s.id AS source_id,e.line,"
     "CASE WHEN count(DISTINCT e.line_sha256)=1 THEN min(e.line_sha256) "
-    "END AS line_sha256 FROM event e JOIN source s ON s.id=e.source_id "
-    "WHERE e.kind IN ('prompt','reply') GROUP BY s.id,e.line) e "
+    "END AS line_sha256 FROM event_row e JOIN source s "
+    "ON s.id=e.source_id WHERE e.kind IN ('prompt','reply') "
+    "GROUP BY s.id,e.line) e "
 )
 ELIGIBLE = (
     "(EXISTS (SELECT 1 FROM review_source p WHERE p.provider=e.provider "
@@ -286,11 +289,11 @@ ELIGIBLE = (
 _CURRENT_INPUT = (
     "EXISTS (SELECT 1 FROM source s WHERE s.id=e.source_id "
     "AND s.status='active' AND s.replay_mode!='unverified' "
-    "AND s.session_root=r.session_root AND (EXISTS (SELECT 1 FROM event b "
-    "WHERE b.source_id=s.id AND b.line=r.through_line "
+    "AND s.session_root=r.session_root AND (EXISTS (SELECT 1 "
+    "FROM event_row b WHERE b.source_id=s.id AND b.line=r.through_line "
     "AND b.line_sha256=r.boundary_hash) OR (s.cursor_line=r.through_line "
     "AND s.anchor_sha256=r.boundary_hash)) "
-    "AND NOT EXISTS (SELECT 1 FROM event b WHERE b.source_id=s.id "
+    "AND NOT EXISTS (SELECT 1 FROM event_row b WHERE b.source_id=s.id "
     "AND b.line=r.through_line AND b.line_sha256!=r.boundary_hash)) "
     "AND ((e.line=r.through_line AND e.line_sha256=r.boundary_hash) "
     "OR EXISTS (SELECT 1 FROM review_input i JOIN review_evidence v "

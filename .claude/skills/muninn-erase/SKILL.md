@@ -62,7 +62,7 @@ The erase in a bundle writes no tombstone and removes the tombstones of removed 
 It removes the paths and the remote URLs of each project with no kept event.
 The dry run in a bundle only counts and changes no file.
 
-The answer has `dry_run`, `mode`, `bundle`, `removed` (counts only), `kept_sessions` and `residue`.
+The answer has `dry_run`, `mode`, `bundle`, `removed` (counts only), `scrubbed_lines`, `kept_sessions` and `residue`.
 Errors (exit 2, no changed file): `selector_missing`, `selector_conflict`, `keep_needs_bundle_or_origin`, `keep_scope_unknown`, `keep_session_unknown`, `keep_nothing` and `bundle_invalid`. The session id errors also change no bundle file.
 Follow the same procedure: dry run, approval, then `--yes`.
 
@@ -70,9 +70,19 @@ Erasure is permanent.
 It secure-deletes rows and full-text entries.
 It writes tombstones with IDs and hashes only to prevent reimport from sources and fork copies.
 
+It also removes each raw line with no event that holds only erased text, in the same thread and in its forks. `lines` counts these lines, also in a dry run.
+The memories that Muninn learned from a part of the chat with such a line go too, with each memory that Muninn links to them. `knowledge` counts them.
+
+A raw line with no event that also holds other text stays. Erase changes only the erased text in it to `[scrubbed]`, also the start of a prompt in the `last-prompt` lines of Claude Code.
+`scrubbed_lines` counts these lines, also in a dry run. They cancel no memory.
+Claude Code writes the `last-prompt` line again while the chat is open. Muninn stores each new line of an erased prompt with `[scrubbed]`.
+
 `--match` looks in `event` text, governed knowledge, `reason` values, expiry conditions, claims, `evidence`, and unresolved content.
 It also looks in the archived raw lines, also for the text in escaped JSON format. Erase removes a line that matches only there as a full line.
+
 When archived raw lines hold erased text after the erase, `residue` also lists `raw_line:N` with their count.
+A usual erase leaves no such line, thus a second command is not necessary.
+A raw line with a kept event can contain the erased text. That text stays, and `residue` does not list it. `--match` removes it too.
 
 Erasure follows prior revisions and `support`/read links.
 It removes affected `guides` from current use and fences `review` `requests`.
@@ -115,10 +125,26 @@ Do not claim that all possible provenance strings are content-free.
 
 Erasure takes the writer lock.
 If a poller pass runs at that time, it exits 3 (busy).
+If a long read is active, it also exits 3.
+Exit 3 means that this run changed nothing and recorded nothing.
+Tell the user that the text stays in the store, and run the command again.
+
 Dry runs can make an empty database when no database is on disk.
 Live erasure of a missing database refuses with exit 4 and `store_unavailable`, without making one.
 
 A completed command with `residue` exits 0.
+
+SQLite can keep removed text in empty space of the store file. If the check finds erased text there, the command does the work of `muninn compact` and looks again. This adds 0.5 to 5 minutes for a store of 4.8 GB, and other commands cannot read the store in that time.
+
+If the disk is too full or a read is active, the erase is complete, but `residue` lists `muninn.sqlite`. `residue_note` then gives the reason. The poller clears the empty space at a quiet time. The user has nothing to do, but a full disk must get free space first.
+
+If an erase stops before it answers, the next poller pass completes it. The poller also clears the empty space, at a quiet time.
+
+The poller clears the empty space after each erase, `scrub` and import. It waits until no chat has changed for 10 minutes, but not longer than one day while it runs. Then it does the work of `muninn compact`. Other commands cannot read the store in that time.
+
+If the poller cannot do the work, it tries again after 10 minutes or more.
+If `residue` lists `muninn.sqlite` with no `residue_note`, a table that stays holds the text. `muninn compact` does not remove it.
+
 These bounded checks do not prove that all forensic signs are gone.
 They do not erase provider or remote copies.
 Muninn writes tombstones before it removes content.

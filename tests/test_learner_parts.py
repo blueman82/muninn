@@ -12,6 +12,7 @@ from typing import Any
 from muninn import review_settings
 from tests.ingest_support import TID
 from tests.learner_run_support import ROOT, LearnerRunCase, ref
+from tests.notes_support import do_notes
 from tests.policy_patch import patched_policy
 from tests.test_classify import reply, user_msg
 
@@ -89,6 +90,7 @@ class PartTests(LearnerRunCase):
             check=False,
         )
         self.assertEqual(done.returncode, 0, done.stderr)
+        do_notes(self.home, os.environ)
         queued = self.value(
             "SELECT count(*) FROM review_request WHERE trigger='hook'"
         )

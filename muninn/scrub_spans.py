@@ -124,7 +124,7 @@ def to_original(position: int, spans: list[Span]) -> int:
     """
     shift = 0
     for start, end in merge(spans):
-        if start + shift + len(SCRUBBED) > position:
+        if start - shift + len(SCRUBBED) > position:
             break
         shift += (end - start) - len(SCRUBBED)
     return position + shift

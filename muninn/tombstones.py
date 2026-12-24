@@ -16,6 +16,11 @@ from pathlib import Path
 
 from muninn import platform_io, store_text
 from muninn.decision_erase_replay import expand_decision_intent
+from muninn.erase_inplace import (
+    apply_changes,
+    erased_content,
+    plan_changes,
+)
 from muninn.file_sync import sync_fd
 from muninn.knowledge_erase import (
     erase_attempt_material,
@@ -24,6 +29,8 @@ from muninn.knowledge_erase import (
     replay_support,
 )
 from muninn.origin import LOCAL
+from muninn.store_check import stop_checks
+from muninn.store_mark import forget_clean
 from muninn.tombstone_intent import (
     KEY_FIELDS,
     TombstoneRow,
@@ -229,6 +236,7 @@ def reapply_tombstones(conn: sqlite3.Connection, home: Path) -> int:
     Raises:
         ValueError: If the caller has a transaction or intent cannot be proved.
         OSError: If cleanup fails or a reader prevents WAL truncation.
+        store.BusyError: If a store check does not stop.
     """
     if conn.in_transaction:
         raise ValueError("replay_autocommit_required")
@@ -243,11 +251,16 @@ def reapply_tombstones(conn: sqlite3.Connection, home: Path) -> int:
             intent = read_intent(conn, home)
             support = plan_replay_support(conn, intent.rows)
             target = plan_transcripts(conn, intent)
+        if intent.missing:
+            stop_checks(home)
         conn.executemany(
             f"INSERT INTO tombstone({', '.join(KEY_FIELDS[:6])},"
             " created_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             intent.missing,
         )
+        if intent.missing or target.events or target.sources:
+            forget_clean(home)
+        content = erased_content(conn, target.events, target.sources)
         conn.executemany(
             "DELETE FROM event WHERE id=?", [(i,) for i in target.events]
         )
@@ -256,6 +269,7 @@ def reapply_tombstones(conn: sqlite3.Connection, home: Path) -> int:
             "DELETE FROM source WHERE id=?", [(i,) for i in target.sources]
         )
         store_text.drop_tombstoned_lines(conn)
+        apply_changes(conn, plan_changes(conn, content))
         conn.execute("COMMIT")
     except BaseException:
         with suppress(BaseException):

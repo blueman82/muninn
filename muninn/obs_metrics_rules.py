@@ -22,17 +22,13 @@ STALE_AGE_S = 180.0
 STALE_FOR_S = 300.0
 SCRAPE_GAP_S = 300.0
 # A p95 of fewer calls says little.
-MIN_CALLS = 20
+MIN_CALLS = 21
 PROMPT_LIMIT_MS = 200.0
 START_LIMIT_MS = 1000.0
 SEARCH_LIMIT_MS = 4000.0
-# The reader busy timeout is 5000 ms. A lookup this slow waited for a lock.
-WAIT_MS = 4900.0
-WAIT_SHARE = 0.01
 PROMPT = "hook prompt"
 SEARCH = "search"
-LOOKUPS = frozenset({"search", "open", "session", "sessions", "quote-check"})
-WATCHED = LOOKUPS | {PROMPT, START_CMD}
+WATCHED = frozenset({SEARCH, PROMPT, START_CMD})
 
 
 @dataclass(frozen=True)
@@ -170,8 +166,6 @@ class Rules:
         stale = self._heartbeat(now, facts)
         calm = not facts.quiet
         steady = calm and facts.pending == 0
-        lookups = self._window(now, HOOK_WINDOW_S, LOOKUPS)
-        waits = sum(1 for ms in lookups if ms >= WAIT_MS)
         prompts = self._window(now, HOOK_WINDOW_S, frozenset({PROMPT}))
         starts = self._window(now, HOOK_WINDOW_S, frozenset({START_CMD}))
         searches = self._window(now, SEARCH_WINDOW_S, frozenset({SEARCH}))
@@ -188,9 +182,6 @@ class Rules:
             "hash_mismatch": facts.mismatches > 0,
             "hook_slow": _above(prompts, PROMPT_LIMIT_MS)
             or _above(starts, START_LIMIT_MS),
-            "reads_waiting": calm
-            and len(lookups) >= MIN_CALLS
-            and waits > WAIT_SHARE * len(lookups),
             "search_slow": calm and _above(searches, SEARCH_LIMIT_MS),
             "exporter_down": now - facts.last_scrape > SCRAPE_GAP_S,
         }

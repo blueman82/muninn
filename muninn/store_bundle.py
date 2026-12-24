@@ -124,11 +124,13 @@ def _check_version(conn: sqlite3.Connection) -> int:
     return int(version)
 
 
-def check_bundle(bundle: Path) -> None:
+def check_bundle(bundle: Path, *, pages: bool = False) -> None:
     """Refuse a bundle whose store is not a usable schema 4 or 5 store.
 
     Args:
         bundle: The bundle folder with a checked manifest.
+        pages: Also run ``quick_check``. The manifest hash cannot show damage
+            that was there before the export.
 
     Raises:
         BundleInvalidError: If the store of the bundle is not usable.
@@ -137,6 +139,10 @@ def check_bundle(bundle: Path) -> None:
     try:
         with closing(sqlite3.connect(uri, uri=True)) as src:
             _check_version(src)
+            if pages:
+                found = src.execute("PRAGMA quick_check(1)").fetchone()[0]
+                if found != "ok":
+                    raise BundleInvalidError
     except sqlite3.Error as err:
         raise BundleInvalidError from err
 

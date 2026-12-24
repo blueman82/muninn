@@ -578,8 +578,8 @@ Muninn does not redact. Each text that a run read can go into a note sentence.
 | `muninn ingest [--full]` | Catch up with Claude and Codex transcripts immediately. `--full` rescans everything and imports Cursor history from `MUNINN_CURSOR_DB`, or `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`. Muninn only reads Cursor data and does not poll it. Answer: `files_seen`, `files_changed`, `events_added`, `events_removed`, `skipped_files`, `unreadable_files`, `skipped_lines`, `failed`, `errors`, `missing`, `duration_s` |
 | `muninn serve [--interval S]` | The managed poller loop (default 60 s). Prints nothing. It is also the only learner. |
 | `muninn stats [--usage]` | Counts, see below |
-| `muninn doctor` | Health checks, see below. Exit 1 if an error-level check is `false`. |
-| `muninn compact` | VACUUM the database with the writer lock held. Answer `compact.bytes_before`/`bytes_after`, `db_space`. Refuses without about one database of free disk |
+| `muninn doctor` | Health checks, see below. Exit 1 if an error-level check is `false`. Exit 0 means that doctor found no error, not that all checks finished. |
+| `muninn compact` | VACUUM the database with the writer lock held. Answer `compact.bytes_before`/`bytes_after`, `db_space`. Refuses if the free disk is less than two times the size of the pages in use (database size without free pages). A long read gives exit 3 (`busy`) |
 | `muninn rebuild` | Makes the store again from the transcripts and keeps the earlier file as `muninn.sqlite.recovery-<id>`. It copies each governed table, keeps Cursor and missing-source history, re-ingests all transcripts and replays erase intent. |
 | `muninn export --to DIR [--label TEXT]` | Writes a bundle of the store to DIR. See "`muninn export`" below. |
 | `muninn import DIR [--merge [--label TEXT]]` | Reads a bundle into the data home. See "`muninn import`" below. |
@@ -706,7 +706,7 @@ Exit codes:
 | 2 | The command cannot write `alerts.json` (`error`: `refused`). It closes its socket. |
 | 3 | A different socket holds the `--port` number (`error`: `busy`). |
 
-The alert rules are `poller_stale`, `poller_crash`, `reads_failing`, `pass_failed`, `poller_restart`, `hash_mismatch`, `hook_slow`, `reads_waiting`, `search_slow` and `exporter_down`. ADR 0035 gives their limits.
+The alert rules are `poller_stale`, `poller_crash`, `reads_failing`, `pass_failed`, `poller_restart`, `hash_mismatch`, `hook_slow`, `search_slow` and `exporter_down`. ADR 0035 gives their limits.
 
 ## Installing and removing (from a checkout)
 
@@ -870,6 +870,7 @@ A tombstone of the bundle removes the matching events of its `origin` and counts
 
 A tombstone of one `origin` does not block or remove events of a different `origin`. This also holds for `ingest --full`.
 The merge keeps scrub records. A scrubbed text stays scrubbed, also in `open --raw`.
+If the sender of the bundle erased a message after an earlier merge, a new merge also changes the raw lines that repeat it.
 The merge does not replace a line that the store has.
 
 The merge maps each scope in this sequence. A local git scope with the same remote URL of `origin` comes first.
@@ -925,8 +926,10 @@ This includes its tombstones, its journal entries and its scrub records. A subse
 
 `erase --origin local` gives exit 2 with `origin_local`. An unknown `origin` gives exit 2 with `origin_unknown`.
 `erase --event` and `erase --session` accept a ref or a session that ends with `@ORIGIN`.
+
 A local erase of imported data writes tombstones with the `origin` of that data. A subsequent merge does not add it again.
 A local `muninn scrub` acts on all `origin` values.
+If a different process reads the store for longer than five seconds, `muninn scrub --yes` exits 3 (`busy`) and changes nothing.
 
 ## Erase in a bundle
 
@@ -966,10 +969,11 @@ A bundle store of schema 4 becomes a schema 5 store. The new store file has mode
 The erase writes the new SHA-256 of each changed file into `manifest.json`, and `muninn import DIR` accepts the bundle. An error before Muninn replaces the files leaves each bundle file as it was.
 
 Without `--yes`, or with `--dry-run`, nothing changes and the answer has `dry_run: true`. Without `--yes` and `--dry-run`, the answer also has `note`.
-The answer has `dry_run`, `mode` (`keep`, `session`, `event`, `match` or `origin`), `bundle` (the absolute path), `removed` and `kept_sessions`.
+The answer has `dry_run`, `mode` (`keep`, `session`, `event`, `match` or `origin`), `bundle` (the absolute path), `removed` and `kept_sessions`. It also has `scrubbed_lines`.
+
 An erase with `--session` also has `session` with the full id.
 An erase that is not a dry run also gives `residue`.
-It is 0, or the list of bundle files that hold removed text.
+It is 0, or the list of bundle files that hold removed text. The list also has `raw_line:N`, as in the live store.
 
 `removed` has the counts `sessions`, `sources`, `events`, `raw_lines`, `knowledge`, `tombstones` and `journal_lines`. A dry run gives the same counts as the run with `--yes`. In a bundle, a dry run only counts with SELECT queries and changes no file.
 The answers and the call log hold counts, codes, ids and paths only.
@@ -985,6 +989,29 @@ The match has four characters or more without the whitespace at the ends.
 `--match` searches event text and governed knowledge content, conditions, claims, source excerpts and unresolved content.
 It also examines the archived raw lines, also for the text in escaped JSON format.
 Erase removes a line that matches only there as a full line.
+
+A provider can write one message in two or more lines, and Muninn makes an event from only one of them.
+Erase also removes each line with no event that holds only erased text, in the same thread and in its forks. `lines` counts these lines, also in a dry run.
+If Muninn learned from a part of the chat with such a line, the memories from that part go too. Each memory that Muninn links to them also goes. `knowledge` counts them, also in a dry run.
+
+A line with no event can also hold other text, for example the summary of a long chat. Erase keeps that line and changes only the erased text in it to `[scrubbed]`.
+It does the same in the `last-prompt` lines of Claude Code. They hold approximately the first 200 characters of a prompt, with a space for each line end.
+
+`scrubbed_lines` counts the changed lines, also in a dry run and with `--bundle`. No memory goes because of them.
+Erase makes `scrub` records for these lines, so a new read of the file changes the same text again. In a bundle it makes no records, because a record tells the receiver that text is gone.
+
+If a different event of the thread has the same text, these lines do not change until you erase that event too.
+If a different message starts with the same words as a cut prompt, that `last-prompt` line also stays as it is.
+
+While a chat is open, the provider can write an erased message again. Examples are a `last-prompt` line and a summary of the chat.
+Erase records the hash of the message and of its `last-prompt` text. Thus, if a new line has no event, Muninn changes that text to `[scrubbed]`.
+If an earlier event of the chat has the same text, the new line stays as it is. An earlier prompt with the same first 200 characters also keeps its `last-prompt` line.
+
+`ingest --full` and `rebuild` read all lines again, and they use only the earlier events. Thus they can change a line that comes before the first kept message with that text, also if the erased message comes after it. The kept message stays complete.
+
+Erase cannot find the text in a new message that quotes it. It also cannot find it in a new chat that Claude Code copied from this chat, because the copy does not name its parent.
+If a fork has the text after its own first message, erase keeps it as a new message. To remove the text from these positions too, use `--match`.
+
 Erasure follows `support` links and review-read links through earlier revisions.
 Erasure withdraws affected guides, clears explanations and fences affected requests.
 
@@ -994,17 +1021,50 @@ Removed text does not go into the call log.
 
 Erasure takes the writer lock.
 If a poller pass is active, erasure exits 3 (busy).
+If a different process reads the store for longer than five seconds, erasure also exits 3.
+The `note` of the answer then says that this run changed nothing and recorded nothing. The text stays in the store, so run the command again.
+If Muninn cannot take back a recorded erase, the answer is exit 4 and its `detail` says so.
+
+If a crash stops a recorded erase, the poller completes it in its next pass. If a read or a different writer has the store then, the poller tries again in each subsequent pass.
 A missing database exits 4 with `store_unavailable` and creates nothing.
 A dry run changes nothing.
 
-Muninn writes tombstones before a content scrub, and replays them first on the next start.
+Muninn writes tombstones before a content scrub, and replays them in the next poller pass or at the next start.
 Event content tombstones are plain SHA-256 tags (`ev2:`) of role and text. They apply to fork replay. Muninn has no secret key.
 
 Provider transcripts and kept archives stay unchanged.
 The answer lists kept archives as `residue` and in `aside_files`, with the literal removal command in `aside_remove`.
 `vocab` and `residue` report bounded checks, not proof that all text is gone, and nothing about copies held by providers.
+If Muninn cannot read a file in this check, `residue` lists it, because the file can hold the text. This also applies to `erase --bundle` and `muninn scrub`.
+
+SQLite can keep removed text in empty space of the store file. If the check finds erased text there, the command does the work of `muninn compact` and looks again. This adds 0.5 to 5 minutes for a store of 4.8 GB, and other commands cannot read the store in that time.
+
+If the disk is too full or a read is active, the erase is complete, but `residue` lists `muninn.sqlite`. `residue_note` then gives the reason. The poller clears the empty space at a quiet time. The user has nothing to do, but a full disk must get free space first.
+If `residue` lists `muninn.sqlite` with no `residue_note`, a table that stays holds the text, for example as a folder name. `muninn compact` does not remove it.
+
+If an erase stops before it answers, the next poller pass completes it. The poller also clears the empty space, at a quiet time.
+
+The poller clears the empty space after each erase, `scrub` and import. It waits until no chat has changed for 10 minutes, but not longer than one day while it runs. Then it does the work of `muninn compact`. Other commands cannot read the store in that time.
+
+If the poller cannot do the work, it tries again after 10 minutes or more.
+
+`muninn scrub` also looks for text in empty space and clears it. The poller does not complete a `scrub` that stops. Run the same `scrub` again. The poller clears only the empty space.
 
 When archived raw lines hold erased text after the erase, `residue` also lists `raw_line:N` with their count.
+N counts each raw line that no kept source has. In the same thread and its forks, it also counts each raw line with no event that holds the full text of an erased event. The start of that text, with 48 characters or more, counts too.
+
+`raw_line:N` counts a text of fewer than 48 characters only if the text is a full JSON value of the line. Thus it does not report such a text in a longer value. A folder name or a file path does not count.
+A value that is the text of a kept event, or its start, does not count.
+
+One erase removes or changes these lines, so `residue` has no `raw_line:N` after a usual erase.
+Erase does not change a text of one word in an unknown field, because the word can be a name or a type. `residue` then lists that line.
+
+A raw line with a kept event can contain the erased text. That text stays, and `residue` does not list it. `--match` removes it too.
+
+Erase looks for the start and the end of a maximum of 50 erased texts, plain and in escaped JSON format. `needles` is the number of these texts that no kept data holds.
+It does not look for a text of fewer than 12 bytes, and it does not report a leftover of such a text. It looks for a compressed copy of only five erased raw lines.
+
+A kept text can have the same first 48 bytes as an erased text. Then erase does not look for the start and the end of the erased text in the files.
 Exit codes: busy 3, hot journal or unavailable store 4, bad arguments 2.
 
 ### Session ids of `muninn erase`
@@ -1040,6 +1100,10 @@ A dry run counts what holds TEXT and changes nothing.
 `--yes` changes TEXT, plain and JSON-escaped, to `[scrubbed]` in event texts, archived raw lines, knowledge, learning and decision rows.
 The answer has `dry_run`, `texts`, `events`, `raw_lines`, `provider_files`, `aside_files`, `aside_remove` and `knowledge_rows`.
 A run with `--yes` adds `residue`. It names what holds TEXT after the run, or it is 0.
+
+A `last-prompt` line of Claude Code holds only the start of a prompt. `scrub` also changes the part of TEXT that is there, and `raw_lines` counts the line.
+If the prompt is not in the store, that part must have 48 characters or more.
+If a message without TEXT in the same chat has the same start, the line stays as it is. That message keeps these words, and the line can be its copy.
 
 The `scrub` records keep line hashes, offsets and the SHA-256 of TEXT. They do not keep TEXT.
 A new read of the same line or saved file applies the same spans, and `rebuild` keeps the records.
@@ -1167,7 +1231,7 @@ The two values are nonnegative or null.
 Only success receipts (also no-change receipts) with current indexed provenance count as completed.
 `unresolved_items` counts open items.
 `usage` sums reported per-call usage, and unknown parts stay null.
-`observed_enqueue_busy` counts kept `review_enqueue_busy` log records, and `busy_count_complete` is always `false`.
+`observed_enqueue_busy` counts kept `review_enqueue_busy` log records of earlier releases, and `busy_count_complete` is always `false`.
 Stats read no transcript, so these numbers come from the index and not from a live check.
 
 ## `muninn doctor`
@@ -1187,9 +1251,20 @@ It reports constant codes when observation fails: `launchctl_unavailable`, `laun
 When `launchctl print` times out or fails, the result is `false` at error level, with `launchctl_timeout` or `launchctl_failed`.
 Each native command has a 60 second limit, and Muninn reports no native message or command line.
 
-Exit 0 means only that no error-level check is `false`.
+Exit 0 means that doctor found no error. It does not mean that all checks finished.
+When `quick_check` is `null` and no error-level check is `false`, the full answer has `ok: null`, exit 0 and a `note` that says so. A different `null` check does not change the full answer.
 If doctor reports a stopped service, start it with the system service manager.
 Doctor does not stop a service or change data files.
+
+For its long checks, doctor takes the writer lock for some milliseconds and makes a copy of the store. The copy shares the disk blocks of the store and has a name for some milliseconds only. Thus doctor does not stop the poller, a hook or a search.
+If the computer stops doctor in these milliseconds, a copy stays in the data dir. The next `doctor`, `erase`, `scrub` or start of the poller removes it.
+
+Each `erase`, `scrub` and `import --merge`, and each start of the poller, stops the check and waits until the copy is closed. Thus the copy keeps no removed text.
+Without a copy, doctor does not do the long checks. Then `quick_check` is `null`, and one `null` line `review_health` replaces the learning checks. `detail` gives the reason:
+
+- `stopped before the end`, or `BusyError`: a different command changes the store. Run `doctor` again after that command.
+- `OSError` or `PermissionError`: doctor cannot write to the data dir, or the volume is not APFS. An example is a sandbox that permits only reads. Do not run `doctor` again there. Run it in a usual terminal.
+- `journal mode`: see the `journal_mode` check.
 
 | Check | Level | Satisfactory when | `detail` |
 |---|---|---|---|
@@ -1198,14 +1273,14 @@ Doctor does not stop a service or change data files.
 | `unexpected_files` | Error | Only known files are in the data dir | Names of stray files |
 | `unowned_journal` | Error | No crashed writer's journal is lying around | Explanation |
 | `store_readable` | Error | The database opens read-only and has the right schema | The refusal message if not, such as `store format marker missing` or `cannot read the store (SQLITE_BUSY)` |
+| `quick_check` | Error | SQLite's `quick_check` read all of the store and says `ok`. `null` when it did not start or did not end | Its first 80 characters, an SQLite error name, or `not checked:` and the reason |
 | `journal_mode` | Error | SQLite journal mode is `delete` | The mode |
 | `fts_secure_delete` | Error | The two full-text indexes have `secure_delete` on. | None. |
-| `quick_check` | Error | SQLite's `quick_check` says `ok` | Its first 80 characters |
 | `missing_sources` | Info | Always | Count of indexed files no longer on disk |
 | `other_threads` | Info | Always | Count of unrecognized thread types |
 | `reread` | Info | Always | `N of M`: active sources to be re-read after a classifier change. Examine `failed_sources` and `stats` `last_pass.unreadable_files` as `attempt` totals, not different or unresolved source counts |
 | `db_size` | `warn` | The database is below 2 GiB. | Its byte count and the threshold. |
-| `db_free_space` | `warn` | Free pages are below 25% or below 64 MiB. | Free byte count and ratio. `run: muninn compact` |
+| `db_free_space` | `warn` | Free pages are below 25% or below 64 MiB. | Free byte count and ratio. The poller gives the space back to the disk at a quiet time. |
 | `writer_secure_delete` | Error | Writer connections turn `secure_delete` on. | None. |
 | `heartbeat` | Error | The poller finished a pass, or an active pass stamped `alive_at`, in 3 intervals (`poller: ok`) | `index_age_s` |
 | `failed_sources` | `warn` | No ordinary source read `attempt` had an error during the last completed invocation. | Unsuccessful read `attempts`, with duplicate `attempts` and possibly subsequently repaired sources. Missing Git lookup facts do not count. The SessionStart block also reports these `attempts`. |
@@ -1227,6 +1302,7 @@ Doctor does not stop a service or change data files.
 
 | Check | Level | Meaning of `detail` |
 |---|---|---|
+| `review_health` | `warn` | `not checked:` and the reason. This line replaces the other lines when doctor has no copy to read |
 | `review_backlog` | Info | Durable pending and waiting `request` count |
 | `review_admission` | Info | `open` when learning is on, `closed` when it is off |
 | `review_config` | `warn` | Attempt-history count with that finite error code |
@@ -1341,10 +1417,41 @@ Cursor users read `monitor_alerts` in `muninn doctor`.
 End/PreCompact capture admission is different from startup refresh.
 Learning must be on. While it is off, the hook stores no window and records no error. Run `muninn learn on` to turn it on.
 Muninn acknowledges only a durable `request`.
-If SQLite is busy, the hook reports an empty response and logs `review_enqueue_busy` without content.
+
+The hook takes no lock and does not open the store for this. It writes a small file, a note, in `review-pending`. The poller captures the session after its next good pass, then removes the note.
+
+- The next pass usually starts in less than one minute. A learning call stops the passes while it runs, for 10 minutes at most. The note waits for that time too.
+- If a read or a different writer has the store, the poller waits 5 seconds before the next try. The note stays.
+- If the poller is stopped, the notes wait until it starts again. `muninn ingest` does not read the notes.
+- If learning is off, the hook writes no note, and the poller removes the notes that wait.
+- A Cursor hook writes the note, then imports the conversation, and the import can be slow. If the import fails, the poller tries it again. It also tries again if the database of Cursor does not have a chat that compacts.
+
+The poller and `erase` touch only files with a name that Muninn gives to a note. If `review-pending` is a link, they do nothing, and the hook logs that the capture was not possible.
+A damaged note does not stop the others. The poller removes it and logs `rejected_validation`.
+If a different error stops a note, `poller.log` gets one `error` record with the name of the error class. The poller tries that note for one day, then removes it and logs `unavailable`.
+
+A `review_enqueued` record in `calls.jsonl` shows the end of each note:
+
+- `accepted: true`: the poller did the capture, and the learning request is in the store.
+- `accepted: false` and no code: there were no new lines to learn.
+- `error_code: source_unavailable`: Muninn has no such primary session. This is usual for an empty session or a subagent. It is not a loss.
+- `recovery_gaps`: the capture was not possible, or there was no room for the note. Muninn does not try this event again.
 
 Subsequent recovery can capture subsequently indexed content, not prove the missed `event` or cutoff.
-Cursor waits for the next native import or explicit full index.
+The poller also looks for sessions that no hook gave to learning, for example after a crash of the provider. This is the catch-up. Its rules are:
+
+- It uses only a session that got no new lines for an hour. A session that runs stays with its hooks.
+- A session counts as history if its first dated `event` is before learning started. Muninn learns from its subsequent lines.
+- A session that was in the store before the first catch-up of this release stays with its hooks. `catch_up_since` in `status.json` holds that time.
+- When it cannot use a session, it tries again after an hour, or when the session has new lines.
+
+The catch-up writes these records to `calls.jsonl`. They hold no session id:
+
+- `review_catchup_started`: the catch-up has a new `catch_up_since`. `sessions_left` is the number of sessions that stay with their hooks. A second record of this type shows that `status.json` was not there.
+- `review_catchup_history`: a session counts as history. Muninn does not learn from the lines that it has at that time.
+- `review_catchup_refused`: Muninn has no such primary session, or cannot read it. There is one record until the session has new lines or the poller starts again.
+
+Other Cursor chats wait for the next native import or explicit full index.
 A recovery `gap` is not proof of coverage.
 Cursor startup uses its native `sessionStart` envelope (`additional_context`).
 
@@ -1388,9 +1495,11 @@ Learning can continue when its checks pass.
 
 - `muninn.sqlite` is the database. `writer.lock` is the writer lock.
 - `status.json` is the poller heartbeat, with counts only. Its `start_ratings` has `at`, `by_provider` and `unresolved_by_provider` of `stats`. A pass counts them again 300 s or more after the time `at`. `last_error` and `last_error_at` give the class and time of the last pass with an error. The next good poller pass clears them. Manual `ingest` does not.
+- `review-pending` is a folder (mode 0700) with small files (mode 0600). Each file is one session end or compaction that waits for the poller. A file holds the provider, the event and native fields such as the session id and the transcript path. It holds no chat text. The limits are 1,000 files and 8 KiB for each file. `erase --session` removes the files of the session. If the capture cannot read the data of a file, the file goes away after a day. The time without a poller does not count. After a `scrub`, a waiting note can hold a path with the text until the next good pass. The `residue` of the answer names that file.
 - `calls.jsonl` and `calls.jsonl.1` have one allowlisted line for each CLI call: IDs and counts, no text. The log rolls at 1 MiB.
 - `poller.log` and `poller.log.1` have poller events with the same limit. Launchd restarts the poller after each exit. Only `launchctl bootout` keeps it stopped.
 - `tombstones.jsonl` has erase records.
+- `erase.clean` is an empty file. It shows that no erase, `scrub` or import came after the last full cleanup of the empty space. With no such file, the poller clears the empty space and makes the file again.
 - `learning.json` holds the four learning settings (see Learning settings).
 - `muninn.sqlite.unreadable-*` and `muninn.sqlite.recovery-*` are kept unreadable and rebuild copies.
 - `muninn.sqlite.pre-upgrade-schema4` is a private copy (mode 0600) that Muninn writes before the upgrade from schema 4 to schema 5. It does not change after that. To roll back, stop Muninn and replace `muninn.sqlite` with the copy. Muninn does not remove it.
