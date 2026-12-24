@@ -31,7 +31,7 @@ A first draft removed each line with no event that had the erased text. For 1,00
 
 - D7. Erase writes a scrub record for each changed line. Thus a full read of the transcript changes the same text again. ADR 0030 gave these records only to `muninn scrub`.
 - D8. A changed line gets no tombstone, because a line tombstone cancels the memories from that part of the chat.
-- D9. An open chat can write an erased message again in a new line with no event. Examples are a `last-prompt` line and a summary. Thus erase also records content tombstones for the `last-prompt` text and for the message without its outer space. `ingest` hashes the message fields of each such line and changes the text that agrees. If an earlier event of the chat has the same text, the line stays. A chat with no erase does no more work.
+- D9. An open chat can write an erased message again in a new line with no event. Examples are a `last-prompt` line and a summary. Thus erase also records content tombstones for the `last-prompt` text and for the message without its outer space. `ingest` hashes the message fields of each such line and changes the text that agrees. It writes scrub records for the change, with the hash and the number of the line. If an earlier event of the chat has the same text, the line stays. A chat with no erase does no more work.
 - D10. An erase in a bundle writes no scrub records, because a record tells the receiver that text is gone.
 
 ### What the answer reports

@@ -106,13 +106,7 @@ def _original_spans(
     if not earlier:
         return {classify.record_hash(body): new}
     return {
-        subject: [
-            (
-                scrub_spans.to_original(start, spans),
-                scrub_spans.to_original(end, spans),
-            )
-            for start, end in new
-        ]
+        subject: scrub_spans.originals(new, spans)
         for subject, spans in earlier.items()
     }
 
@@ -195,6 +189,41 @@ def _record_line(
             " AND subject = ?",
             (new_key, subject),
         )
+
+
+def scrub_read(
+    conn: sqlite3.Connection,
+    subject: str,
+    raw: bytes,
+    spans: list[scrub_spans.Span],
+) -> bytes:
+    """Change a transcript line before its archive, and record the spans.
+
+    The records let a later scrub or erase of the archived line find the
+    transcript line that it came from.
+
+    Args:
+        conn: Writer connection inside the caller's transaction.
+        subject: The hash and the number of the transcript line.
+        raw: The transcript line.
+        spans: All spans to change, as offsets in that line.
+
+    Returns:
+        The line to archive.
+    """
+    body = raw.rstrip(b"\r\n")
+    decoded = scrub_spans.decode(body)
+    new = scrub_spans.apply_bytes(body, spans)
+    key = store_text.line_key(new)
+    for start, end in scrub_spans.merge(spans):
+        span, part = (start, end), decoded[start:end]
+        _record(conn, scrub_spans.LINE, subject, span, part, key)
+    conn.execute(
+        "UPDATE scrub_record SET digest = ? WHERE kind = 'line'"
+        " AND subject = ?",
+        (key, subject),
+    )
+    return new
 
 
 def scrub_line(

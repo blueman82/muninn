@@ -130,6 +130,19 @@ def to_original(position: int, spans: list[Span]) -> int:
     return position + shift
 
 
+def originals(new: list[Span], spans: list[Span]) -> list[Span]:
+    """Map the spans of a scrubbed text to the original text.
+
+    Args:
+        new: Spans in the scrubbed text.
+        spans: The spans that made the scrubbed text from the original.
+
+    Returns:
+        The new spans, in the coordinates of the original.
+    """
+    return [(to_original(a, spans), to_original(b, spans)) for a, b in new]
+
+
 def load(conn: sqlite3.Connection) -> Spans:
     """Read the spans of each scrubbed line and file.
 
