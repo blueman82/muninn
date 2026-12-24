@@ -85,7 +85,7 @@ def _original_spans(
     body: bytes,
     new: list[scrub_spans.Span],
 ) -> dict[str, list[scrub_spans.Span]]:
-    """Return the new spans of a line, in the coordinates of the original.
+    """Return the new spans of a line, for each version of the line.
 
     Args:
         conn: Any connection to the store.
@@ -94,7 +94,8 @@ def _original_spans(
         new: The new spans, in the coordinates of the archived body.
 
     Returns:
-        New spans by the hash of the original line.
+        New spans by the subject of the archived body and of each earlier
+        version, in the coordinates of that version.
     """
     earlier: dict[str, list[scrub_spans.Span]] = {}
     for subject, start, end in conn.execute(
@@ -103,9 +104,8 @@ def _original_spans(
         (key,),
     ):
         earlier.setdefault(subject, []).append((start, end))
-    if not earlier:
-        return {classify.record_hash(body): new}
-    return {
+    # A merged store can hold the archived body, and it finds only its hash.
+    return {classify.record_hash(body): new} | {
         subject: scrub_spans.originals(new, spans)
         for subject, spans in earlier.items()
     }

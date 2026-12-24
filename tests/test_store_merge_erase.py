@@ -192,6 +192,29 @@ class MergeChangedLineTests(MergeCase):
         self.assertNotIn(WORD.encode(), self.bodies())
         self.assertIn(b"the end", self.bodies())
 
+    def test_a_scrub_of_a_changed_line_goes_to_a_held_line(self) -> None:
+        """An erase and an ingest changed the lines before a first merge."""
+        self.ok("erase", "--event", REF, "--yes")
+        words = [{"text": f"the notes name {WORD}"}, {"text": "one more"}]
+        path = next(self.roots["codex-sessions"].rglob(f"*{KEEP}*"))
+        later = {"type": "compacted", "payload": {"history": words}}
+        self.append(path, [later])
+        self.ok("ingest")
+        self.export()
+        self.colleague()
+        self.merge()
+        for word in (b"the end", b"one more"):
+            self.assertIn(word, self.bodies())
+        self.computer_a()
+        self.ok("scrub", "the end", "--yes")
+        self.ok("scrub", "one more", "--yes")
+        newer = self.tmp / "newer"
+        self.ok("export", "--to", str(newer))
+        self.colleague_again()
+        self.merge(bundle=newer)
+        for word in (b"the end", b"one more", WORD.encode()):
+            self.assertNotIn(word, self.bodies())
+
 
 if __name__ == "__main__":
     unittest.main()
