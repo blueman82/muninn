@@ -7,16 +7,17 @@ health checks read private state and the native service. Tests replace ``run``.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import sqlite3
 import subprocess
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from pathlib import Path
 from typing import TypedDict
 
-from muninn import ingest, platform_io, store
+from muninn import ingest, platform_io, store, store_check
 from muninn.knowledge_read import read_snapshot
 from muninn.obs_alerts import monitor_alerts_check, monitoring_on
 from muninn.obs_log import ROTATE_BYTES, actor, log_call, log_poller
@@ -34,6 +35,8 @@ from muninn.obs_status import (
     writer_secure_delete,
 )
 from muninn.query.index_age import freshness
+from muninn.store_check import private_copy, quick_check
+from muninn.store_maint import wastes_space
 
 __all__ = [
     "ROTATE_BYTES",
@@ -56,10 +59,7 @@ __all__ = [
     "write_status",
 ]
 
-# ponytail: untuned guesses; retune from real colleague databases.
-DB_WARN_BYTES = 2 * 1024**3
-FREE_WARN_RATIO = 0.25
-FREE_WARN_BYTES = 64 * 1024**2
+DB_WARN_BYTES = 2 * 1024**3  # ponytail: untuned guess, retune from use
 
 LABEL = "com.muninn"
 METRICS_LABEL = "com.muninn.metrics"
@@ -81,7 +81,7 @@ class CheckResult(TypedDict):
 class DoctorReport(TypedDict):
     """The doctor output: overall verdict and every check."""
 
-    ok: bool
+    ok: bool | None
     checks: list[CheckResult]
 
 
@@ -126,15 +126,6 @@ def _names(home: Path) -> list[str]:
     return sorted(p.name for p in home.iterdir()) if home.is_dir() else []
 
 
-def _lock_free(home: Path) -> bool:
-    """Whether the writer lock is free right now (never waits)."""
-    try:
-        with store.writer_lock(home, wait_s=0):
-            return True
-    except (store.BusyError, OSError):
-        return False
-
-
 def _data_dir_mode(home: Path) -> CheckResult:
     """Check private data-directory permissions."""
     present = home.is_dir()
@@ -175,7 +166,7 @@ def _unowned_journal(home: Path) -> CheckResult:
     journal = (home / "muninn.sqlite-journal").exists()
     return _result(
         "unowned_journal",
-        not (journal and _lock_free(home)),
+        not (journal and store_check.lock_free(home)),
         "a crashed writer's journal: the next writer rolls it back",
     )
 
@@ -195,12 +186,6 @@ def _fts_secure_delete(conn: sqlite3.Connection) -> CheckResult:
         for t in ("event_fts", "knowledge_fts")
     ]
     return _result("fts_secure_delete", all(r and r[0] == 1 for r in rows))
-
-
-def _quick_check(conn: sqlite3.Connection) -> CheckResult:
-    """SQLite's quick integrity check passes."""
-    quick = conn.execute("PRAGMA quick_check").fetchone()[0]
-    return _result("quick_check", quick == "ok", quick[:80])
 
 
 def _count(conn: sqlite3.Connection, sql: str) -> int:
@@ -248,14 +233,10 @@ def _db_free_space(conn: sqlite3.Connection) -> CheckResult:
     """Free pages are not a large share of the file."""
     space = db_space(conn)
     free = space["freelist_count"] * space["page_size"]
-    # Warn only above both a ratio and an absolute size, so a small file
-    # with a high free share does not trigger it.
-    wasteful = space["free_ratio"] > FREE_WARN_RATIO and free > FREE_WARN_BYTES
     return _result(
         "db_free_space",
-        not wasteful,
-        f"{human_bytes(free)} free ({space['free_ratio']:.0%});"
-        " run: muninn compact",
+        not wastes_space(conn),
+        f"{human_bytes(free)} free ({space['free_ratio']:.0%})",
         level="warn",
     )
 
@@ -264,13 +245,23 @@ def _db_free_space(conn: sqlite3.Connection) -> CheckResult:
 _STORE_CHECKS: tuple[Callable[[sqlite3.Connection], CheckResult], ...] = (
     _journal_mode,
     _fts_secure_delete,
-    _quick_check,
     _missing_sources,
     _other_threads,
     _reread,
     _db_size,
     _db_free_space,
 )
+
+
+@contextlib.contextmanager
+def _read_errors(results: list[CheckResult]) -> Generator[None]:
+    """Report an SQLite error as a check, so that the next checks run."""
+    try:
+        yield
+    except sqlite3.Error as exc:
+        if store_check.stopped(exc):
+            raise
+        results.append(_result("store_readable", False, type(exc).__name__))
 
 
 def _store_checks(home: Path) -> list[CheckResult]:
@@ -280,15 +271,20 @@ def _store_checks(home: Path) -> list[CheckResult]:
     except store.StoreUnavailableError as exc:
         return [_result("store_readable", False, str(exc)[:80])]
     results = [_result("store_readable", True)]
-    try:
-        # extend() appends as the generator yields, so the checks that ran
-        # before an SQLite error are kept.
-        results.extend(check(conn) for check in _STORE_CHECKS)
-        results.extend(review_checks(conn, time.time(), home))
-    except sqlite3.Error as exc:
-        results.append(_result("store_readable", False, type(exc).__name__))
-    finally:
-        conn.close()
+    with contextlib.closing(conn):
+        # extend() keeps the results that came before an SQLite error.
+        with _read_errors(results):
+            results.extend(check(conn) for check in _STORE_CHECKS)
+        # The long reads use only the copy: they would keep a writer out.
+        missing = [("review_health", "warn"), ("quick_check", "error")]
+        try:
+            with _read_errors(results), private_copy(conn, home) as copy:
+                with _read_errors(results):
+                    results.extend(review_checks(copy, time.time(), home))
+                del missing[0]
+                results.append(_result("quick_check", *quick_check(copy)))
+        except store_check.NotCheckedError as exc:
+            results += [_result(n, None, exc, level) for n, level in missing]
     return results
 
 
@@ -442,10 +438,9 @@ def doctor(home: Path, env: Mapping[str, str]) -> DoctorReport:
         env: Environment, for provider roots and ``HOME``.
 
     Returns:
-        ``ok`` and the ordered list of check results.
+        ``ok``, None if only ``quick_check`` has no result, and the checks.
     """
-    checks = [check(home) for check in _DIRECTORY_CHECKS]
-    checks += _store_checks(home)
+    checks = [check(home) for check in _DIRECTORY_CHECKS] + _store_checks(home)
     checks += [_result(*value) for value in review_protocol(home)]
     checks += [
         _writer_pragmas(),
@@ -465,8 +460,8 @@ def doctor(home: Path, env: Mapping[str, str]) -> DoctorReport:
     if monitoring_on(home):
         checks.append(_launchd_job("metrics_job", METRICS_LABEL, "warn"))
     ok = all(c["ok"] is not False for c in checks if c["level"] == "error")
-    report: DoctorReport = {"ok": ok, "checks": checks}
-    return report
+    unended = ("quick_check", None) in [(c["check"], c["ok"]) for c in checks]
+    return {"ok": None if ok and unended else ok, "checks": checks}
 
 
 def review_checks(

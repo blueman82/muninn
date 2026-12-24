@@ -8,6 +8,7 @@ from unittest import mock
 
 from muninn import decision_requests, review_requests, review_settings, store
 from muninn.decision_write import submit_intent
+from muninn.review_catchup import CatchUp
 from muninn.review_learner import Learner
 from tests import review_support
 from tests.decision_support import DecisionCase
@@ -308,7 +309,7 @@ with store.writer_lock(home, wait_s=0):
         )
         review_settings.save(self.home, review_settings.Settings(enabled=True))
         learner = Learner(self.home)
-        learner._catchup = (0, 100.0)
+        learner._catchup = CatchUp(0.0, due=100.0)
         learner.tick(25.0)
         view = decision_requests.decision_view(self.conn, candidate.id)
         self.assertEqual(view.state, "saved")

@@ -16,8 +16,10 @@ from contextlib import ExitStack, suppress
 from pathlib import Path
 
 from muninn import erase, ingest, scrub_rows, scrub_spans, scrub_store, store
+from muninn.erase_busy import refuse_if_read
 from muninn.erase_residue import archive_residue, residue_scan
-from muninn.store_maint import maintenance_connection
+from muninn.store_maint import clear_unused, maintenance_connection
+from muninn.store_mark import forget_clean
 
 __all__ = ["run_scrub", "scrub"]
 
@@ -36,8 +38,9 @@ def _changes(
 ) -> dict[str, object]:
     """Count the places that hold the text, and change them if asked."""
     forms = scrub_spans.forms(text)
-    raw_count, raw_ids = scrub_store.raw_lines(conn, forms, text, apply)
-    texts, events, sources = scrub_store.events(conn, forms, apply)
+    texts = scrub_store.event_texts(conn, forms)
+    raw_count, raw_ids = scrub_store.raw_lines(conn, forms, text, texts, apply)
+    events, sources = scrub_store.events(conn, forms, texts, apply)
     found = scrub_store.places(conn, sources, raw_ids, dict(roots))
     files = scrub_store.files(
         conn, scrub_store.saved_files(conn, found), forms, text, apply
@@ -50,7 +53,7 @@ def _changes(
     scrub_rows.search_index(conn, forms, apply)
     provider_files = sorted({str(place[4]) for place in found} | set(files))
     return {
-        "texts": texts,
+        "texts": len(texts),
         "events": events,
         "raw_lines": raw_count,
         "provider_files": provider_files,
@@ -60,7 +63,7 @@ def _changes(
 
 def _residue(
     conn: sqlite3.Connection, home: Path, text: str
-) -> list[str] | int:
+) -> dict[str, object]:
     """Look for the text in every file and table that is left."""
     forms = scrub_spans.forms(text)
     needles = [form.encode("utf-8", "surrogatepass") for form in forms]
@@ -69,7 +72,7 @@ def _residue(
     if archive_residue(conn, needles):
         left.append("raw_line")
     left += [f"table:{name}" for name in scrub_rows.left_over(conn, forms)]
-    return left or 0
+    return clear_unused(conn, home, left, lambda: residue_scan(home, needles))
 
 
 def scrub(
@@ -102,10 +105,12 @@ def scrub(
         return {"dry_run": True, "texts": out.pop("texts"), **out} | (
             erase.aside_report(home)
         )
+    forget_clean(home)
     try:
-        conn.execute("BEGIN IMMEDIATE")
-        out = _changes(conn, text, roots, True)
-        conn.execute("COMMIT")
+        with refuse_if_read():
+            conn.execute("BEGIN IMMEDIATE")
+            out = _changes(conn, text, roots, True)
+            conn.execute("COMMIT")
     except BaseException:
         if conn.in_transaction:
             with suppress(BaseException):
@@ -114,7 +119,7 @@ def scrub(
     return (
         {"dry_run": False, **out}
         | erase.aside_report(home)
-        | {"residue": _residue(conn, home, text)}
+        | _residue(conn, home, text)
     )
 
 
@@ -141,9 +146,9 @@ def run_scrub(
     _check(text)
     with ExitStack() as resources:
         if yes:
-            conn = resources.enter_context(
-                maintenance_connection(home, wait_s=wait_s)
-            )
+            opened = maintenance_connection(home, wait_s=wait_s)
+            with refuse_if_read():
+                conn = resources.enter_context(opened)
         else:
             resources.enter_context(store.writer_lock(home, wait_s=wait_s))
             conn = store.connect_rw(store.db_path(home))

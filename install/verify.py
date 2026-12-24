@@ -164,9 +164,11 @@ def _doctor(ctx: Ctx) -> subprocess.CompletedProcess[bytes]:
     """
     env = installed_env(ctx)
     result = ctx.run(command(ctx, "doctor"), env=env)
-    if result.returncode == 0:
-        return result
     report = _health(result.stdout)
+    if result.returncode == 0:
+        if report.get("ok", True) is None:
+            ctx.say(f"  {report.get('note')}")
+        return result
     ctx.say("Install health check failed.")
     _show_health_help(ctx, report)
     return result

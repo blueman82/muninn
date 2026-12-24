@@ -27,6 +27,7 @@ from muninn.store_bundle import (
     sha,
 )
 from muninn.store_label import default_label
+from muninn.store_mark import forget_clean
 from muninn.tombstone_names import TOMBSTONE_FILE
 
 __all__ = [
@@ -238,10 +239,11 @@ def import_bundle(home: Path, bundle: Path, wait_s: float) -> dict[str, Any]:
         store.BusyError: If the writer lock stays busy.
     """
     manifest = read_manifest(bundle)
-    check_bundle(bundle)
+    check_bundle(bundle, pages=True)
     with store.writer_lock(home, wait_s=wait_s):
         if _holds_owner_data(home):
             raise StoreExistsError
+        forget_clean(home)
         with (
             bundle_store(bundle, home) as copy,
             closing(sqlite3.connect(copy)) as source,

@@ -32,7 +32,7 @@ class FixedListTests(ExporterCase):
 
     def test_lists_hold_the_design_names(self) -> None:
         self.assertEqual(obs_metrics.LABELS, LABELS)
-        self.assertEqual(len(obs_metrics.RULES), 10)
+        self.assertEqual(len(obs_metrics.RULES), 9)
         self.assertEqual(set(obs_metrics.RULES), RULES)
         self.assertLessEqual(METRICS, obs_metrics.METRICS)
         self.assertLessEqual(COMMANDS, obs_metrics.COMMANDS)
@@ -304,14 +304,30 @@ class RuleTests(ExporterCase):
         self.append("calls.jsonl", *[self.call("hook prompt", 1.0)] * 25)
         self.assertEqual(self.rule(exporter, self.now, "hook_slow"), 0)
 
-    def test_slow_searches_wait_for_locks(self) -> None:
+    def test_slow_searches(self) -> None:
         exporter = self.exporter()
         self.append("calls.jsonl", *[self.call("search", 5000.0)] * 25)
+        self.assertEqual(self.rule(exporter, self.now, "search_slow"), 1)
+
+    def test_one_slow_call_is_no_alert(self) -> None:
+        exporter = self.exporter()
+        fast, slow = (self.call("search", ms) for ms in (1.0, 5000.0))
+        for calls, active in (([fast] * 19 + [slow], 0), ([slow] * 2, 1)):
+            self.append("calls.jsonl", *calls)
+            found = self.rule(exporter, self.now, "search_slow")
+            self.assertEqual(found, active)
+
+    def test_learning_calls_count_by_error_and_not_by_time(self) -> None:
+        self.fresh(self.now - 5)
+        exporter = self.exporter()
+        slow = self.call("search", 5000.0, learning=True)
+        self.append("calls.jsonl", *[slow] * 25)
         body = self.body(exporter, self.now)
-        slow = value(body, "muninn_alert_active", rule="search_slow")
-        waiting = value(body, "muninn_alert_active", rule="reads_waiting")
-        self.assertEqual(slow, 1)
-        self.assertEqual(waiting, 1)
+        for code in ("search_slow", "reads_failing"):
+            gauge = value(body, "muninn_alert_active", rule=code)
+            self.assertEqual(gauge, 0, code)
+        self.append("calls.jsonl", slow | {"error": "store_unavailable"})
+        self.assertEqual(self.rule(exporter, self.now, "reads_failing"), 1)
 
     def test_exporter_down_without_a_scrape(self) -> None:
         exporter = self.exporter()

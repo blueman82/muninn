@@ -147,7 +147,7 @@ def _flag_counts(conn: sqlite3.Connection) -> dict[str, int]:
     """Count events carrying each flag bit."""
     flags = conn.execute(
         "SELECT total(flags & 1 > 0), total(flags & 2 > 0),"
-        " total(flags & 4 > 0) FROM event"
+        " total(flags & 4 > 0) FROM event_row"
     ).fetchone()
     names = ("marker", "redacted", "truncated")
     return dict(zip(names, (int(n) for n in flags), strict=True))
@@ -163,10 +163,12 @@ def _table_counts(conn: sqlite3.Connection) -> dict[str, object]:
                 " FROM source GROUP BY 1, 2, 3, 4"
             )
         },
-        "events": _pairs(conn, "SELECT kind, count(*) FROM event GROUP BY 1"),
+        "events": _pairs(
+            conn, "SELECT kind, count(*) FROM event_row GROUP BY 1"
+        ),
         "events_by_provider": _pairs(
             conn,
-            "SELECT s.provider, count(*) FROM event e"
+            "SELECT s.provider, count(*) FROM event_row e"
             " JOIN source s ON s.id = e.source_id GROUP BY 1",
         ),
         "flags": _flag_counts(conn),

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import sys
@@ -13,6 +14,7 @@ from typing import Any
 from unittest import mock
 
 from muninn import (
+    review_catchup,
     review_provider_claude,
     review_provider_codex,
     review_settings,
@@ -166,6 +168,9 @@ class LearnerRunCase(CliCase):
             "MUNINN_PYTHON": sys.executable,
         }
         self.enterContext(mock.patch.dict(os.environ, self.env, clear=True))
+        self.enterContext(
+            mock.patch.object(review_catchup, "QUIET_S", -math.inf)
+        )
         self.present = True
         for module, name in (
             (review_provider_claude, "claude"),

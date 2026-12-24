@@ -88,8 +88,7 @@ def admit_owners(
     """Store each direct owner message of a part as request evidence.
 
     Args:
-        conn: Store connection with no open transaction, under the writer
-            lock.
+        conn: Store connection inside the caller's write transaction.
         home: Data directory.
         view: The claimed request.
 
@@ -103,7 +102,6 @@ def admit_owners(
     # The part passed the read limit. This reads the same lines again.
     found = initial_evidence(home, view.window, MAX_SCAN_BYTES).excerpts
     output: dict[str, OwnerMessage] = {}
-    conn.execute("BEGIN IMMEDIATE")
     source = source_row(conn, view.window.source)
     for record in found:
         if (
@@ -129,7 +127,6 @@ def admit_owners(
             record.line,
             (*(held.records if held else ()), _store(conn, view.id, record)),
         )
-    conn.commit()
     return output
 
 

@@ -100,7 +100,7 @@ Monitor the result with `muninn stats`: `reread.pending` decreases to 0.
 You can also use the `reread` line in `muninn doctor`.
 The new read holds the writer lock longer, so other writers see exit 3 during that time.
 The store can then have free pages.
-If `doctor` then reports `db_free_space`, run `muninn compact`.
+If there are many, the poller gives that space back to the disk at a quiet time.
 An upgrade error can make recovery necessary with no rollback to the previous release, as described above.
 
 

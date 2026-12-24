@@ -167,9 +167,14 @@ def stats(a: Namespace, env: Env, home: Path, record: Record) -> Result:
 
 
 def doctor(a: Namespace, env: Env, home: Path, record: Record) -> Result:
-    """Run ``muninn doctor``; exit 1 when any check fails."""
+    """Run ``muninn doctor``; exit 1 only for an error that it found."""
     report = obs.doctor(home, env)
     failed = sum(check["ok"] is False for check in report["checks"])
     record["counts"] = {"failed": failed}
     out: dict[str, Any] = dict(report)
-    return (0 if report["ok"] else 1), out
+    if report["ok"] is None:
+        out["note"] = (
+            "Doctor found no error, but the check of the full store did not "
+            "finish. The detail of quick_check gives the reason."
+        )
+    return int(report["ok"] is False), out

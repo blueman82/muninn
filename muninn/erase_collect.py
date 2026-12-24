@@ -10,6 +10,8 @@ import sqlite3
 
 from muninn import decision_erase, query, store_text
 from muninn.cli_hook_contract import PROVIDERS
+from muninn.erase_copies import collect_copies
+from muninn.erase_inplace import plan_changes
 from muninn.erase_line_selection import (
     add_line as _add_line,
 )
@@ -19,9 +21,11 @@ from muninn.erase_line_selection import (
 from muninn.erase_line_selection import (
     evidence_lines as _evidence_lines,
 )
-from muninn.erase_target import Target
+from muninn.erase_target import Content, Target
+from muninn.event_model import as_record
 from muninn.knowledge_erase import support_closure
 from muninn.origin import LOCAL, join, of_id, split
+from muninn.raw_spans import BARE_TEXT, LAST_PROMPT, prompt_labels
 from muninn.tombstone_intent import IntentRow, TombstoneRow, event_tag
 from muninn.tombstone_rows import tombstone_row
 
@@ -269,6 +273,38 @@ def collect_match(
     target.review = plan
 
 
+def _repeats(conn: sqlite3.Connection, target: Target) -> list[Content]:
+    """Return each different form in which a provider can repeat a message.
+
+    Returns:
+        The labels that the erase changes, and the label of each erased
+        prompt, because Claude Code can write its first label later. Also
+        each erased text without its outer space.
+    """
+    found = [
+        (provider, thread, LAST_PROMPT, label, origin)
+        for provider, thread, role, text, origin in target.content
+        if provider == "claude" and role == "user" and text.strip()
+        for label in sorted(prompt_labels(text))
+    ]
+    found += [
+        (provider, thread, BARE_TEXT, text.strip(), origin)
+        for provider, thread, _, text, origin in target.content
+        if text.strip() not in ("", text)
+    ]
+    for source, line, _ in target.changes:
+        body = store_text.archived(conn, source, line) or b"{}"
+        record = as_record(json.loads(body)) or {}
+        if isinstance(record.get(LAST_PROMPT), str):
+            provider, thread, origin = conn.execute(
+                "SELECT provider, thread_id, origin FROM source WHERE id = ?",
+                (source,),
+            ).fetchone()
+            label = record[LAST_PROMPT]
+            found.append((provider, thread, LAST_PROMPT, label, origin))
+    return list(dict.fromkeys(found))
+
+
 def content_tombstones(
     conn: sqlite3.Connection, target: Target
 ) -> list[TombstoneRow]:
@@ -279,10 +315,10 @@ def content_tombstones(
         target: The plan.
 
     Returns:
-        One content tombstone for each planned role and text.
+        One content tombstone for each planned role and text, and one for
+        each different form in which the provider can repeat the text.
     """
-    if not target.content:
-        return []
+    texts = target.content + _repeats(conn, target)
     return [
         tombstone_row(
             provider,
@@ -292,7 +328,7 @@ def content_tombstones(
             line_sha256=event_tag(role, text),
             origin=origin,
         )
-        for provider, thread, role, text, origin in target.content
+        for provider, thread, role, text, origin in texts
     ]
 
 
@@ -319,6 +355,7 @@ def collect_knowledge(conn: sqlite3.Connection, target: Target) -> None:
             )
         )
     seen: set[str] = set()
+    copied: dict[int, set[str]] = {}
     while True:
         before = (len(target.lines), *plan.sizes())
         decision_erase.collect_intents(
@@ -336,6 +373,7 @@ def collect_knowledge(conn: sqlite3.Connection, target: Target) -> None:
             decision_ids=tuple(plan.decisions),
         )
         _decision_lines(conn, target, plan)
+        collect_copies(conn, target, copied)
         for source_id, line in tuple(target.lines):
             source = target.touched[source_id]
             thread = join(source["thread_id"], source["origin"])
@@ -370,3 +408,10 @@ def collect_knowledge(conn: sqlite3.Connection, target: Target) -> None:
             break
     target.review = plan
     target.knowledge = {ident for ident, _ in target.review.versions}
+    target.changes = plan_changes(
+        conn,
+        target.content,
+        events=target.events,
+        lines=target.lines,
+        sources=target.sources,
+    )

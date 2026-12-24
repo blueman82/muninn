@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-import shutil
 import sqlite3
 import time
 from argparse import Namespace
@@ -24,9 +23,12 @@ from muninn import (
     scrub,
     store,
     store_bundle,
+    store_maint,
+    store_mark,
     tool_output_switch,
 )
 from muninn.cli_core import Env, Out, Record, Result, counts
+from muninn.erase_busy import BUSY
 from muninn.obs_start_ratings import start_ratings
 
 # The live rating count reads each start session again. So a pass reuses a
@@ -207,6 +209,8 @@ def erase_command(
     except erase_select.SelectError as refused:
         found = {"matches": refused.matches} if refused.matches else {}
         return 2, {"error": str(refused)} | found
+    except store.BusyError:
+        return 3, dict(BUSY)
     if dry and not a.dry_run:
         out.setdefault("note", DRY_RUN_NOTE)
     record["counts"] = counts(out)
@@ -250,13 +254,16 @@ def scrub_command(
     a: Namespace, env: Env, home: Path, record: Record
 ) -> Result:
     """Run ``muninn scrub``; without ``--yes`` it is always a dry run."""
-    out: Out = scrub.run_scrub(
-        home,
-        a.text,
-        yes=a.yes,
-        wait_s=cli_core.WRITER_WAIT_S,
-        env=env,
-    )
+    try:
+        out: Out = scrub.run_scrub(
+            home,
+            a.text,
+            yes=a.yes,
+            wait_s=cli_core.WRITER_WAIT_S,
+            env=env,
+        )
+    except store.BusyError:
+        return 3, dict(BUSY)
     if not a.yes:
         out["note"] = "dry run: add --yes to scrub"
     record["counts"] = counts(out)
@@ -276,8 +283,7 @@ def tool_output_command(
 def compact(a: Namespace, env: Env, home: Path, record: Record) -> Result:
     """VACUUM the store under the writer lock.
 
-    The poller skips its passes while the lock is held.  VACUUM copies the
-    database, so it needs about one database's worth of free disk.
+    The poller skips its passes while the lock is held.
 
     Args:
         a: Parsed arguments (unused).
@@ -290,22 +296,18 @@ def compact(a: Namespace, env: Env, home: Path, record: Record) -> Result:
 
     Raises:
         StoreUnavailableError: If there is no store yet.
-        ValueError: If the disk is too full to hold the copy.
+        ValueError: If the disk is too full to hold both copies.
     """
     db = store.db_path(home)
     if not db.exists():
         raise store.StoreUnavailableError("no store")
-    with store.writer_lock(home, wait_s=cli_core.WRITER_WAIT_S):
-        conn = store.connect_rw(db)
-        try:
-            before = db.stat().st_size
-            free = shutil.disk_usage(home).free
-            if free < before:
-                raise ValueError(f"need {before} bytes free, have {free}")
-            conn.execute("VACUUM")
-            space: Any = obs.db_space(conn)
-        finally:
-            conn.close()
+    with store_maint.maintenance_connection(
+        home, wait_s=cli_core.WRITER_WAIT_S
+    ) as conn:
+        before = db.stat().st_size
+        store_maint.vacuum(conn, home)
+        store_mark.mark_clean(home)
+        space: Any = obs.db_space(conn)
     after = db.stat().st_size
     sizes = {"bytes_before": before, "bytes_after": after}
     record["counts"] = dict(sizes)

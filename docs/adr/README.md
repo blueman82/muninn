@@ -39,3 +39,6 @@ Each `exception` or deferred decision has an explicit status.
 | [0033](0033-merge-origins-schema-5.md) | Merge the store of a different person with `import --merge`. Schema 5 adds the `origin` of each record. Accepted 2026-12-04. It changes ADR 0031 and ADR 0032. |
 | [0034](0034-erase-in-a-bundle.md) | Erase in an export bundle with keep selectors, and imported knowledge at session start. The default label is the git name. Accepted 2026-12-04. It changes ADR 0033 D7, D9 and D23. |
 | [0035](0035-optional-local-monitoring.md) | Optional local monitoring with an exporter on 127.0.0.1, Prometheus, Grafana and alert codes in the hooks. Accepted 2026-12-06. It changes ADR 0001, ADR 0002 and ADR 0004. |
+| [0036](0036-readers-and-writers-share-the-store.md) | Long reads and writes share the store. `doctor` does its full check on a private copy. Accepted 2026-12-24. It changes ADR 0035. |
+| [0037](0037-session-notes-and-catch-up.md) | Session hooks write a note, and the poller captures the session after its next pass. Accepted 2026-12-24. |
+| [0038](0038-erase-copies-and-leftovers.md) | One erase also changes the copies of the erased text, and `residue` names each leftover. Accepted 2026-12-24. It changes ADR 0028 and ADR 0030. |

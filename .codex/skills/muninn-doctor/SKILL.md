@@ -9,7 +9,9 @@ description: Run Muninn health checks after installation, upgrade, or a reported
 muninn doctor --pretty
 ```
 
-Exit 0 means no check reported an error-level problem.
+Exit 0 means doctor found no error-level problem. It does not mean that all checks finished.
+Top-level `ok` null means the check of the full store did not finish. Tell the user this, and do not report a good store.
+
 Exit 1 means a check reported an error-level problem.
 Warnings do not change the exit code.
 Each check has `ok`, `level`, and `detail`.
@@ -38,6 +40,13 @@ Read `detail` before taking a step.
   The other checks remain in the report.
   An unavailable observation does not make a repair step necessary.
 
+- `quick_check`: `false` means that the store is damaged.
+  Null means that Muninn did not check all of the store, and `detail` gives the reason.
+  Null does not prove that the store is good.
+  For `stopped before the end` or `BusyError`, run `muninn doctor` again after a minute.
+  For `OSError` or `PermissionError`, doctor cannot write to the data directory, for example in a read-only sandbox.
+  Do not run it again there. Tell the user to run `muninn doctor` in a usual terminal.
+
 - `file_modes` or `data_dir_mode`: directories must have mode 0700 and files must have mode 0600.
 
 - `unexpected_files`: examine the named files.
@@ -47,7 +56,7 @@ Read `detail` before taking a step.
 - `unowned_journal`: a writer crashed and left a journal.
   The next writer rolls it back.
 
-- `db_free_space`: run `muninn compact` when space recovery is necessary.
+- `db_free_space`: the poller gives the space back to the disk at a quiet time. `muninn compact` does it immediately.
 
 - `aside_files`: a store that Muninn kept but cannot read can contain erased text.
   Collect necessary data before removing that store.
@@ -133,7 +142,8 @@ They read no transcript text.
 
 - `review_erasure_intent` reports if a `tombstones.jsonl` journal exists without proving consistency.
 
-Doctor does not make, reset, or remove files.
+Doctor does not make, reset, or remove files of the user.
+It makes a copy of the store for its long checks and removes it after some milliseconds.
 A missing database, PID, or lock does not prove that related OS tasks stopped.
 Report checks that did not succeed.
 Claim a repair only after a new doctor run passes.

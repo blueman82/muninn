@@ -15,10 +15,10 @@ from muninn import (
     cursor_import,
     hook_learn,
     review_requests,
-    review_settings,
     store,
 )
 from tests.ingest_support import SEG, TID, line, rollout
+from tests.notes_support import do_notes
 from tests.policy_patch import use_policy
 from tests.test_classify import codex_meta, user_msg
 from tests.test_review_requests import RequestCase
@@ -79,6 +79,8 @@ class HookLearningTests(RequestCase):
 
     def test_provider_event_names_and_payloads(self) -> None:
         self.assertEqual(self.call_hook("session-end", self.payload()), {})
+        self.assertEqual(self.count("review_request"), 0)
+        do_notes(self.home, self.env)
         rows = self.conn.execute(
             "SELECT trigger,provider,thread_id,from_line,through_line "
             "FROM review_request ORDER BY from_line"
@@ -173,6 +175,7 @@ class HookLearningTests(RequestCase):
         start = self.call_hook("session-start", self.payload("SessionStart"))
         self.assertIn("hookSpecificOutput", start)
         self.call_hook("pre-compact", self.payload("PreCompact"))
+        do_notes(self.home, self.env)
         self.assertEqual(self.count("review_request"), 2)
         self.assertEqual(
             self.capture(hook_event_name="Stop").code, "rejected_validation"
@@ -208,17 +211,6 @@ class HookLearningTests(RequestCase):
             4,
         )
         self.assertFalse(self.capture().accepted)
-
-    def test_learning_off_records_nothing(self) -> None:
-        review_settings.save(self.home, review_settings.Settings())
-        trace: dict[str, object] = {}
-        with mock.patch.dict(os.environ, self.env, clear=True):
-            hook_learn.capture_event(
-                self.payload(), "codex", "session-end", self.env, trace
-            )
-        self.assertEqual(trace, {})
-        self.assertFalse((self.home / "calls.jsonl").exists())
-        self.assertEqual(self.count("review_request"), 0)
 
     def test_each_window_gets_its_own_original_budget(self) -> None:
         """A sum of windows above the limit does not stop a capture."""
@@ -319,6 +311,7 @@ class HookLearningTests(RequestCase):
             "custom_instructions": None,
         }
         self.call_hook("pre-compact", payload, "claude")
+        do_notes(self.home, self.env)
         self.assertEqual(self.count("review_request", "claude"), 1)
         for identity in (None, "conflict"):
             record["sessionId"] = identity
@@ -390,11 +383,12 @@ INSERT INTO cursorDiskKV VALUES
             self.assertEqual(
                 self.call_hook("session-end", payload, "cursor"), {}
             )
+            do_notes(self.home, self.env)
         self.assertEqual(imported.call_count, 1)
         self.assertIsNone(imported.call_args.kwargs["max_bubbles"])
         self.assertEqual(self.count("review_request", "cursor"), 1)
 
-    def test_busy_cursor_end_reports_unrecovered_boundary(self) -> None:
+    def test_busy_cursor_end_is_imported_again_by_the_poller(self) -> None:
         payload = self.cursor_payload()
         self.import_cursor()
         for failure in (
@@ -409,11 +403,13 @@ INSERT INTO cursorDiskKV VALUES
                     self.call_hook("session-end", payload, "cursor"), {}
                 )
                 captured.assert_not_called()
+                do_notes(self.home, self.env)
         self.assertEqual(self.count("review_request", "cursor"), 0)
         logs = (self.home / "calls.jsonl").read_text()
         self.assertNotIn("private native content", logs)
-        self.assertIn('"missed_acknowledgments":1', logs)
-        self.assertIn('"review_enqueue_busy"', logs)
+        self.assertNotIn("missed_acknowledgments", logs)
+        do_notes(self.home, self.env)
+        self.assertEqual(self.count("review_request", "cursor"), 1)
 
     def test_cursor_zero_import_never_acknowledges_stale_source(self) -> None:
         payload = self.cursor_payload()
@@ -421,6 +417,7 @@ INSERT INTO cursorDiskKV VALUES
         payload.update(conversation_id="absent", session_id="absent")
         with mock.patch.object(hook_learn, "capture_boundary") as captured:
             self.call_hook("session-end", payload, "cursor")
+            do_notes(self.home, self.env)
             captured.assert_not_called()
         self.assertEqual(self.count("review_request"), 0)
 

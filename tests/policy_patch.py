@@ -29,7 +29,7 @@ _CONSUMERS = (
     "cli_learn",
     "decision_candidates",
     "decision_requests",
-    "hook_learn",
+    "hook_pending",
     "knowledge_read",
     "review_claims",
     "review_commit",

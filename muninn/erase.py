@@ -2,12 +2,11 @@
 
 ``erase`` needs caller-held writer ownership and established producer
 pause for real erasure; ``run_erase`` establishes both. Targets are
-collected first. One transaction then inserts the
-tombstones, deletes the events (their FTS rows go under secure-delete),
-scrubs revisioned knowledge and review content, and deletes source rows of
-erased sessions. Tombstones and logs hold ids and hashes only; residue
-needles and rare terms stay in memory. Provider transcripts are never
-touched, only listed.
+collected first. One transaction then inserts the tombstones, deletes the
+events (their FTS rows go under secure-delete), scrubs revisioned knowledge
+and review content, and deletes source rows of erased sessions. Tombstones
+and logs hold ids and hashes only; residue needles and rare terms stay in
+memory. Provider transcripts are never touched, only listed.
 """
 
 from __future__ import annotations
@@ -22,6 +21,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from muninn import ingest, query, store, store_text
+from muninn.erase_busy import refuse_if_read, take_back_if_read
 from muninn.erase_collect import (
     Target,
     collect_event,
@@ -30,14 +30,14 @@ from muninn.erase_collect import (
     collect_session,
     content_tombstones,
 )
+from muninn.erase_inplace import apply_changes
 from muninn.erase_keep import collect_keep
+from muninn.erase_leftover import leftovers, plan_check
 from muninn.erase_residue import (
-    archive_residue,
     aside_files,
-    pick_needles,
+    erased_texts,
     rare_terms,
     residue_scan,
-    still_stored,
     vocab_left,
 )
 from muninn.erase_select import (
@@ -51,13 +51,14 @@ from muninn.erase_select import (
     session_known,
     tail_origin,
 )
+from muninn.hook_pending import forget
 from muninn.knowledge_erase import (
     ErasureSummary,
     erase_attempt_material,
     erase_support_closure,
 )
 from muninn.origin import LOCAL, join, split
-from muninn.store_maint import maintenance_connection
+from muninn.store_maint import clear_unused, maintenance_connection
 from muninn.tombstone_names import TOMBSTONE_FILE
 from muninn.tombstones import append_tombstones, reapply_tombstones
 
@@ -149,8 +150,7 @@ def _provider_files(target: Target, roots: Mapping[str, Path]) -> list[str]:
 def _out_of_scope(env: Mapping[str, str]) -> list[str]:
     """List other derived copies that exist, for the owner to deal with."""
     home = Path(env.get("HOME") or Path.home())
-    found = [str(home / rel) for rel in _DERIVED if (home / rel).exists()]
-    return sorted(found)
+    return sorted(str(home / r) for r in _DERIVED if (home / r).exists())
 
 
 def _aside_remove(aside: list[str]) -> str | None:
@@ -183,7 +183,7 @@ def _apply(conn: sqlite3.Connection, target: Target) -> ErasureSummary:
         "DELETE FROM source WHERE id = ?", [(i,) for i in target.sources]
     )
     store_text.drop_tombstoned_lines(conn)
-
+    apply_changes(conn, target.changes)
     return summary
 
 
@@ -207,12 +207,17 @@ def _erase_and_verify(
     conn: sqlite3.Connection,
     home: Path,
     target: Target,
-    match: str | None,
+    request: EraseRequest,
 ) -> dict[str, object]:
     """Commit the plan, then measure what survived."""
-    needles = [match.encode()] if match else pick_needles(conn, target)
-    # Both must be computed before the delete: afterwards the texts and the
-    # vocabulary evidence are gone.
+    check = plan_check(
+        conn,
+        erased_texts(conn, target),
+        target,
+        request.match,
+        request.origin,
+    )
+    # Read before the delete, which removes the vocabulary evidence.
     fts_ids = [
         r[0]
         for ident, revision in target.review.versions
@@ -223,11 +228,12 @@ def _erase_and_verify(
         )
     ]
     rare = rare_terms(conn, target.events, fts_ids)
-    # Write-ahead: the tombstones reach disk before the commit, so a crash
-    # in between cannot lose an erasure.
+    # Write-ahead: a crash before the commit cannot lose an erasure.
     target.tombstones += content_tombstones(conn, target)
-    append_tombstones(home, target.tombstones)
-    summary = _commit(conn, target)
+    with take_back_if_read(home):
+        append_tombstones(home, target.tombstones)
+        summary = _commit(conn, target)
+    forget(home, target.sessions)
     working_files = sum(
         erase_attempt_material(home, row[0])
         for ident in target.review.requests
@@ -242,20 +248,13 @@ def _erase_and_verify(
     )
     # A held reader can prevent truncation; the residue scan then reports WAL.
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    if not match:  # a needle still in a surviving row is not residue
-        needles = [n for n in needles if not still_stored(conn, n)]
     vocab = vocab_left(conn, rare)
-    residue = residue_scan(home, needles)
-    archived = archive_residue(conn, needles)
-    if archived:
-        residue.append(f"raw_line:{archived}")
+    needles, left, wanted = leftovers(conn, home, check, residue_scan)
     return {
         "review": asdict(summary),
         "vocab": vocab,
-        "needles": len(needles),
-        # The list of leftover files, or 0 when the scan is clean.
-        "residue": residue or 0,
-    }
+        "needles": needles,
+    } | clear_unused(conn, home, left, lambda: residue_scan(home, wanted))
 
 
 def erase(
@@ -349,7 +348,6 @@ def _erase(
     env: Mapping[str, str],
 ) -> dict[str, object]:
     """Collect and erase once under the caller's established barriers."""
-    dry_run = request.dry_run
     mode = _pick_mode(
         request.session, request.event_ref, request.match, request.keep
     )
@@ -357,15 +355,17 @@ def _erase(
     target = _collect(conn, request, mode)
     collect_knowledge(conn, target)
     out: dict[str, object] = {
-        "dry_run": dry_run,
+        "dry_run": request.dry_run,
         "mode": mode,
         "sessions": len(target.sessions),
         "sources": len(target.sources),
         "lines": len(target.lines),
+        "scrubbed_lines": len(target.changes),
         "events": len(target.events),
         "evidence": len(target.review.evidence),
         "knowledge": len(target.knowledge),
-        "tombstones": len(target.tombstones) + len(target.content),
+        "tombstones": len(target.tombstones)
+        + len(content_tombstones(conn, target)),
         "provider_files": _provider_files(target, ingest.default_roots(env)),
         "out_of_scope": _out_of_scope(env),
         "not_covered": list(NOT_COVERED),
@@ -376,9 +376,9 @@ def _erase(
             out["note"] = NO_STORED_SESSION
     if mode == "keep":
         out["keep_sessions"] = list(request.keep.sessions)
-    if dry_run:
+    if request.dry_run:
         return out
-    return out | _erase_and_verify(conn, home, target, request.match)
+    return out | _erase_and_verify(conn, home, target, request)
 
 
 def run_erase(
@@ -432,9 +432,9 @@ def run_erase_request(
                 conn = store.connect_rw(store.db_path(home))
                 resources.callback(conn.close)
             else:
-                conn = resources.enter_context(
-                    maintenance_connection(home, wait_s=wait_s)
-                )
+                opened = maintenance_connection(home, wait_s=wait_s)
+                with refuse_if_read():
+                    conn = resources.enter_context(opened)
             return _erase(conn, home, request, env)
         except BaseException:
             # Secondary cleanup must not hide the original body failure.

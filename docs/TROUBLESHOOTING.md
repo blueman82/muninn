@@ -15,12 +15,12 @@ None of them holds transcript text.
 | `poller: stale` while the poller runs | One source takes more than 3 intervals. Muninn writes the alive timestamp between sources, not during one source. The poller could use a release from before the alive-timestamp feature. | Wait for the pass to end. Check `reread.pending` and `last_pass.alive_age_s` in `muninn stats`. A continuously increasing `alive_age_s` indicates a pass that stopped without a new poller start. `poller.log` gets a line only after a pass finishes. A pass with recurring errors or writer contention writes no heartbeat and reports `stale`. |
 | `launchd_job` fails | The service has no launchd registration. | Run `bin/muninn-install` again. It upgrades an installed machine. |
 | `muninn search` finds small numbers of results | Small numbers of indexed sources. | Run `muninn --pretty stats`. Check `sources`, `events_by_provider`, `last_pass.unreadable_files`, and `last_pass.skipped_files`. A provider count of 0 indicates that Muninn found no root for it. `last_pass.unreadable_files` counts files the poller could not open. `muninn doctor` shows `roots_present`. |
-| `db_free_space` warns | Many deletes left free pages | `muninn compact` (needs about one database's worth of free disk) |
+| `db_free_space` warns | Many deletes left free pages | Do nothing. The poller gives the space back at a quiet time. The free disk must be two times the size of the pages in use. `muninn compact` does it immediately. |
 | `aside_files` warns | Historical unreadable files or kept rebuild archives include copies that did not finish. Erasure cannot scrub them. | Examine the reported paths. Keep recovery `evidence` until the user explicitly approves removal. `aside_remove` supplies literal removal commands. It does not automatically put data back. |
 | `upgrade_snapshot` warns | A governed pre-upgrade archive stays and can contain erased text | Keep it while recovery is unresolved. Only remove the named archive after an explicit user decision, using the literal `aside_remove` command |
 | `release_leftovers` warns | An upgrade sweep could not remove a previous `.pruning-<ts>-<sha>` release directory in `~/.local/lib/muninn`. | The next `bin/muninn-install` retries the sweep. You can also remove the named directory manually. |
 | `db_size` warns | The database exceeds 2 GiB. | Run `muninn compact`. You can use `muninn erase` for previous sessions. |
-| Exit 3, `busy` | A different writer holds the lock (poller pass, compact, erase) | Retry in a small number of seconds |
+| Exit 3, `busy` | A different writer holds the lock (poller pass, compact, erase), or a long read stops the change | Retry in a small number of seconds |
 | `store_unavailable` (hooks say `memory unavailable`) | The database cannot be read, or its schema is not one that this release accepts. | Keep the file. Ordinary index and rebuild operations do not change a schema. Run `bin/muninn-install` for an accepted older store. |
 
 | Symptom | Likely cause | What to do |
@@ -58,6 +58,7 @@ The hook's 90-second deadline does not guarantee that all hosts finish.
   `start` records startup.
   `pass` records changed files or errors, and `idle` records hourly idle status.
   `error` records an `exception` class.
+  `clean` records that the poller cleared the empty space of the store file, and `clean_failed` records the error class if it could not.
   `heartbeat_failed` records the error class when the alive timestamp could not be written.
   This happens one time for each pass and makes the poller `stale`.
 

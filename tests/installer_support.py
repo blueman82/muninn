@@ -147,6 +147,7 @@ class Fake:
         self.pid = 64653
         self.heartbeat = True
         self.doctor = 0
+        self.report = b""
         self.toml_writes: list[str] = []
         self.probe_mode = "ok"
         self.store_version = store.SCHEMA_VERSION
@@ -274,7 +275,7 @@ class Fake:
                 b'{"events_by_provider":{"claude":2,"codex":3,"cursor":1}}'
             )
         assert args == ["doctor"], args
-        return done(rc=self.doctor)
+        return done(self.report, rc=self.doctor)
 
     def _codex(
         self, args: list[str], env: Mapping[str, str], input: bytes | None

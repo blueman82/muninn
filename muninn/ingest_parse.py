@@ -17,9 +17,11 @@ from muninn import (
     ingest_saved,
     scope,
     scrub_spans,
+    scrub_store,
     store_text,
     tool_errors,
 )
+from muninn.erase_repeat import erased_spans
 from muninn.ingest_lines import as_record, decode, lines
 from muninn.ingest_model import PROVIDER, Record, Work
 from muninn.ingest_state import Extra, dump_state, load_state
@@ -236,15 +238,34 @@ class _SourceParser:
             # be stored as the fork's own.
             return
         body = raw.rstrip(b"\r\n")
-        spans = self.scrubs.get((scrub_spans.LINE, digest))
+        here = f"{digest}:{number}"  # an equal line can keep its text
+        spans = [
+            span
+            for subject in (digest, here)
+            for span in self.scrubs.get((scrub_spans.LINE, subject), [])
+        ]
         if spans:  # a scrub of this line: read the scrubbed line
             body = scrub_spans.apply_bytes(body, spans)
+            # An erase after the scrub knows only the scrubbed line.
+            scrubbed = classify.record_hash(body)
+            if (number, scrubbed) in self.tombs:
+                return
+            if self.extra.prefix_open and scrubbed in self.ancestor_lines:
+                return
         record = decode(body)
         keep = True
         if isinstance(record, str):
             self._issue(number, record)
         else:
+            before = self.added
             keep = self._events(record, number, begin, digest)
+            if self.erased and self.added == before:
+                found = erased_spans(
+                    self.conn, self.source_id, record, body, self.erased
+                )
+                if found:
+                    spans += scrub_spans.originals(found, spans)
+                    body = scrub_store.scrub_read(self.conn, here, raw, spans)
         if keep:
             store_text.add_line(self.conn, self.source_id, number, body)
 

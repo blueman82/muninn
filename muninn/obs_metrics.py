@@ -247,6 +247,9 @@ class Exporter:
                         key = (("cmd", cmd), ("state", state))
                         self.lookups[key] = self.lookups.get(key, 0) + 1
             at = number(record.get("at"))
+            # Learning is background work: count its errors, not its time.
+            if record.get("learning"):
+                ms = None
             self.rules.call(now if at is None else at, cmd, ms, error)
 
     def _read_poller(self, now: float) -> None:

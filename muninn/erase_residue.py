@@ -13,16 +13,21 @@ from pathlib import Path
 from muninn import platform_io, store, store_text
 from muninn.erase_collect import Target
 
-NEEDLES, NEEDLE_BYTES = 50, 48
-# A shorter head would match unrelated bytes and report false residue.
-MIN_NEEDLE_BYTES = 12
 # A term in more erased documents than this is ordinary vocabulary, not
 # something that identifies the erased text.
 RARE_MAX_DOCS = 3
 
 
-def _texts(conn: sqlite3.Connection, target: Target) -> list[str]:
-    """Return the texts about to be erased; they live in memory only."""
+def erased_texts(conn: sqlite3.Connection, target: Target) -> list[str]:
+    """Return the texts about to be erased; they live in memory only.
+
+    Args:
+        conn: Read connection, used before the erase runs.
+        target: The plan.
+
+    Returns:
+        The event texts and the governed texts of the plan.
+    """
     texts = [
         r[0]
         for ident in target.events
@@ -90,79 +95,6 @@ def _texts(conn: sqlite3.Connection, target: Target) -> list[str]:
             if r[0] is not None
         )
     return texts
-
-
-def pick_needles(conn: sqlite3.Connection, target: Target) -> list[bytes]:
-    """Pick byte needles that identify the texts about to be erased.
-
-    Args:
-        conn: Read connection, used before the erase runs.
-        target: The plan.
-
-    Returns:
-        The first 48 bytes of up to 50 distinct texts, longest text first.
-    """
-    return needles_of(_texts(conn, target))
-
-
-def needles_of(texts: list[str]) -> list[bytes]:
-    """Pick byte needles from texts about to be erased.
-
-    Args:
-        texts: The texts, which live in memory only.
-
-    Returns:
-        The first 48 bytes of up to 50 distinct texts, longest text first.
-    """
-    found: list[bytes] = []
-    for text in sorted(texts, key=len, reverse=True):
-        # surrogatepass: stored text may hold lone surrogates from a
-        # transcript, which strict UTF-8 refuses to encode.
-        head = text.encode("utf-8", "surrogatepass")[:NEEDLE_BYTES]
-        if len(head) >= MIN_NEEDLE_BYTES and head not in found:
-            found.append(head)
-        if len(found) == NEEDLES:
-            break
-    return found
-
-
-def still_stored(conn: sqlite3.Connection, needle: bytes) -> bool:
-    """Tell whether a surviving row holds the same bytes.
-
-    This happens when the same prompt was typed in an erased and a kept
-    session; such a needle is not residue.
-
-    Args:
-        conn: Connection used to read the stored rows.
-        needle: Bytes to look for.
-
-    Returns:
-        True if any surviving transcript, archived raw line or governed
-        content has the bytes.
-    """
-    if archive_residue(conn, [needle]):
-        return True
-    for table, column in (
-        ("event_text", "text"),
-        ("memory_candidate", "payload_json"),
-        ("memory_decision", "locator_json"),
-        ("knowledge", "retracted_reason"),
-        ("knowledge_version", "content_json"),
-        ("knowledge_version", "reason"),
-        ("knowledge_version", "expiry_json"),
-        ("knowledge_claim", "text"),
-        ("review_evidence", "excerpt"),
-        ("review_receipt", "no_change_reason"),
-        ("unresolved", "item_json"),
-    ):
-        # CAST to BLOB so instr compares bytes, matching the needle.
-        if conn.execute(
-            f"SELECT 1 FROM {table} WHERE instr(CAST({column} AS BLOB), ?)"
-            " LIMIT 1",
-            (needle,),
-        ).fetchone():
-            return True
-    return False
 
 
 def archive_residue(conn: sqlite3.Connection, needles: list[bytes]) -> int:
@@ -312,7 +244,8 @@ def residue_scan(home: Path, needles: list[bytes]) -> list[str]:
         needles: Byte strings to look for.
 
     Returns:
-        Paths relative to ``home`` of files holding any needle.
+        Paths relative to ``home`` of files that hold a needle, or that
+        Muninn cannot read. A file that is gone is not in the list.
     """
     if not needles:
         return []
@@ -320,7 +253,9 @@ def residue_scan(home: Path, needles: list[bytes]) -> list[str]:
     # Empty files cannot hold residue; reading a native locked range can fail
     # even beyond EOF, so avoid that unnecessary read while holding the lock.
     for path in sorted(home.rglob("*")):
-        if path.is_file() and not path.is_symlink():
+        try:
+            if not path.is_file() or path.is_symlink():
+                continue
             discovered = path.lstat()
             if not discovered.st_size:
                 continue
@@ -328,8 +263,13 @@ def residue_scan(home: Path, needles: list[bytes]) -> list[str]:
                 path, root=home, expected=discovered
             ) as handle:
                 data = handle.read()
-            if any(needle in data for needle in needles):
-                hits.append(path.relative_to(home).as_posix())
+            if not any(needle in data for needle in needles):
+                continue
+        except FileNotFoundError:
+            continue  # hooks rename and remove notes without a lock
+        except OSError:
+            pass  # nothing proves that this file holds no needle
+        hits.append(path.relative_to(home).as_posix())
     return hits
 
 

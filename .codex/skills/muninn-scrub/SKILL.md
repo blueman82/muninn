@@ -21,6 +21,9 @@ muninn scrub TEXT --yes
 TEXT needs four characters or more.
 The command changes TEXT, and its JSON-escaped shape, to `[scrubbed]`.
 It changes event texts, archived raw lines, knowledge, learning and decision rows.
+
+It also changes the start of TEXT in a cut `last-prompt` line of Claude Code.
+The line stays as it is if a message without TEXT in that chat has the same start.
 The events stay. Use `muninn erase` to remove events.
 
 Read the answer:

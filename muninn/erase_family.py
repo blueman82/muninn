@@ -13,7 +13,7 @@ import sqlite3
 
 from muninn.tombstone_intent import event_tag, role_digest
 
-__all__ = ["copies_of", "replayed_run"]
+__all__ = ["copies_of", "related_sources", "replayed_run"]
 
 
 def _fork_sources(
@@ -102,6 +102,27 @@ def replayed_run(
     return run
 
 
+def related_sources(
+    conn: sqlite3.Connection, source: sqlite3.Row
+) -> tuple[list[sqlite3.Row], set[int]]:
+    """Find the other stored members of the fork family of a source.
+
+    Args:
+        conn: Read connection.
+        source: The source whose family is needed.
+
+    Returns:
+        The members without the source itself, and the ids of those that
+        are its ancestors.
+    """
+    ancestors = _ancestors(conn, source)
+    related = {r["id"]: r for r in ancestors}
+    for member in [source, *ancestors]:
+        related.update((r["id"], r) for r in _fork_sources(conn, member))
+    related.pop(source["id"], None)
+    return list(related.values()), {r["id"] for r in ancestors}
+
+
 def copies_of(
     conn: sqlite3.Connection,
     source: sqlite3.Row,
@@ -123,14 +144,9 @@ def copies_of(
     Returns:
         ``(member, line)`` for each copy, without the source itself.
     """
-    ancestors = _ancestors(conn, source)
-    older = {r["id"] for r in ancestors}
-    related = {r["id"]: r for r in ancestors}
-    for member in [source, *ancestors]:
-        related.update((r["id"], r) for r in _fork_sources(conn, member))
-    related.pop(source["id"], None)
+    related, older = related_sources(conn, source)
     found: list[tuple[sqlite3.Row, int]] = []
-    for member in related.values():
+    for member in related:
         if member["id"] in older:
             lines = {
                 r[0]

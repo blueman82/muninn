@@ -11,6 +11,8 @@ import sqlite3
 from dataclasses import dataclass, field
 
 from muninn.erase_collect import collect_event, collect_match, collect_session
+from muninn.erase_copies import collect_copies
+from muninn.erase_inplace import plan_changes
 from muninn.erase_select import (
     Keep,
     SelectError,
@@ -22,7 +24,7 @@ from muninn.erase_select import (
     sessions_of,
     tail_origin,
 )
-from muninn.erase_target import Target
+from muninn.erase_target import Change, Target
 from muninn.origin import LOCAL, join, of_id
 
 __all__ = ["BundleRequest", "Plan", "make_plan"]
@@ -50,6 +52,7 @@ class Plan:
         sources: Ids of the removed sources.
         lines: The removed (source id, line) pairs.
         events: Ids of the removed events of the lines.
+        changes: The erased text in the raw lines that stay.
         by_thread: The source id of each (provider, thread id with origin).
         kept_ids: (origin, provider, id) of each session and thread kept.
         gone_ids: (origin, provider, id) of each session and thread removed.
@@ -65,6 +68,7 @@ class Plan:
     sources: set[int] = field(default_factory=set[int])
     lines: set[tuple[int, int]] = field(default_factory=set[tuple[int, int]])
     events: list[int] = field(default_factory=list[int])
+    changes: list[Change] = field(default_factory=list[Change])
     by_thread: dict[tuple[str, str], int] = field(
         default_factory=dict[tuple[str, str], int]
     )
@@ -212,6 +216,14 @@ def make_plan(conn: sqlite3.Connection, request: BundleRequest) -> Plan:
     else:
         plan = Plan("origin", origin=origin)
         plan.sources = _gone(conn, sessions_of(conn, origin))
+    collect_copies(conn, target, {})
     _lines(target, plan)
+    plan.changes = plan_changes(
+        conn,
+        target.content,
+        events=plan.events,
+        lines=plan.lines,
+        sources=plan.sources,
+    )
     _index(conn, plan)
     return plan

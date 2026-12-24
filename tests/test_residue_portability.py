@@ -37,7 +37,7 @@ class EmptyFileScanTests(unittest.TestCase):
             with mock.patch.object(platform_io, "open_regular", read):
                 self.assertEqual(residue_scan(home, [b"canary"]), ["state"])
 
-    def test_changed_descriptor_identity_is_refused_before_read(self) -> None:
+    def test_changed_descriptor_identity_is_listed_and_not_read(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp) / "private"
             platform_io.ensure_private_dir(home)
@@ -55,8 +55,46 @@ class EmptyFileScanTests(unittest.TestCase):
                 replacement.replace(source)
                 return original_open(source, root=root, expected=expected)
 
-            with (
-                mock.patch.object(platform_io, "open_regular", swap),
-                self.assertRaises(OSError),
-            ):
-                residue_scan(home, [b"canary"])
+            with mock.patch.object(platform_io, "open_regular", swap):
+                self.assertEqual(residue_scan(home, [b"canary"]), ["state"])
+
+    def test_a_file_that_cannot_be_read_is_listed(self) -> None:
+        """The scan goes on to the files after it."""
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            for name in ("a", "b", "c"):
+                (home / name).write_bytes(b"clean")
+            (home / "d").write_bytes(b"canary")
+            (home / "b").chmod(0)
+            self.assertEqual(residue_scan(home, [b"canary"]), ["b", "d"])
+
+    def test_a_file_that_is_gone_is_not_listed(self) -> None:
+        """It can go before ``lstat`` or before the open."""
+        real_open, real_stat = platform_io.open_regular, Path.lstat
+
+        def gone_at_open(
+            path: Path,
+            *,
+            root: Path | None = None,
+            expected: os.stat_result | None = None,
+        ) -> BinaryIO:
+            if path.name == "a":
+                path.unlink()
+            return real_open(path, root=root, expected=expected)
+
+        def gone_at_stat(path: Path) -> os.stat_result:
+            if path.name == "a":
+                path.unlink(missing_ok=True)
+            return real_stat(path)
+
+        for owner, name, change in (
+            (platform_io, "open_regular", gone_at_open),
+            (Path, "lstat", gone_at_stat),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory() as temp:
+                home = Path(temp)
+                for file in ("a", "b"):
+                    (home / file).write_bytes(b"canary")
+                with mock.patch.object(owner, name, change):
+                    self.assertEqual(residue_scan(home, [b"canary"]), ["b"])
+                self.assertFalse((home / "a").exists())

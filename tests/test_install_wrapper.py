@@ -30,7 +30,9 @@ class WrapperTest(WrapperFixture):
         self.installed("a" * 40)
         (self.data / "status.json").write_text('{"passes": 1, "pid": 4242}')
         r = self.run_wrapper()
-        self.assertIn("(upgrade); poller pid 4242; doctor ok;", r.stdout)
+        self.assertIn(
+            "(upgrade); poller pid 4242; doctor found no error;", r.stdout
+        )
 
     def test_the_summary_line_survives_a_missing_status_file(self) -> None:
         r = self.run_wrapper()

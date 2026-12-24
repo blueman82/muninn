@@ -217,6 +217,10 @@ def _validate_family(
     lineages = {
         key: _ancestors(source, sources) for key, source in sources.items()
     }
+    descended: dict[tuple[str, str], set[str]] = {}
+    for (provider, thread), (parents, _) in lineages.items():
+        for parent in parents:
+            descended.setdefault((provider, parent), set()).add(thread)
     for source in sources.values():
         if source["id"] in plan.sources:
             continue
@@ -246,12 +250,9 @@ def _validate_family(
             for r in relevant
         ):
             raise ValueError("erasure_history_unverified")
-        descendants = {
-            thread
-            for (provider, thread), (parents, _) in lineages.items()
-            if provider == source["provider"]
-            and source["thread_id"] in parents
-        }
+        descendants = descended.get(
+            (source["provider"], source["thread_id"]), set()
+        )
         older_rows = tuple(
             r
             for r in relevant
@@ -267,11 +268,9 @@ def _validate_family(
                 complete=complete,
                 ancestor=True,
             )
-        relatives = ancestors | {
-            thread
-            for (provider, thread), (parents, _) in lineages.items()
-            if provider == source["provider"] and parents & ancestors
-        }
+        relatives = ancestors.union(
+            *(descended[source["provider"], a] for a in ancestors)
+        )
         rows = tuple(
             r
             for r in relevant

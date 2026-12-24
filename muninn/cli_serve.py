@@ -29,9 +29,12 @@ from muninn import (
 )
 from muninn.cli_core import WRITER_WAIT_S, Env, Record, Result
 from muninn.cli_maint import heartbeat
+from muninn.hook_pending import Notes
 from muninn.query.index_age import ALIVE_AT
+from muninn.review_db import COMMIT_WAIT_MS, is_contention
 from muninn.review_learner import Learner
-from muninn.store_maint import maintenance_connection
+from muninn.store_clean import Cleaner
+from muninn.store_maint import finish_erasure
 
 __all__ = ["serve"]
 
@@ -41,6 +44,10 @@ __all__ = ["serve"]
 ALIVE_EVERY_S = 5.0
 # Before the first alive stamp of a pass: older than any monotonic reading.
 _NEVER = float("-inf")
+# After this many busy passes in a row, a commit waits 3 times as long, so
+# that short reads that overlap cannot keep the index out. This stays below
+# the 5 s that a reader waits.
+PATIENT_AFTER = 5
 
 
 class _ServeStopError(BaseException):
@@ -48,6 +55,14 @@ class _ServeStopError(BaseException):
 
     A ``BaseException`` so the poller's ``except Exception`` error handler
     cannot swallow a stop request.
+    """
+
+
+class _StoreInUseError(BaseException):
+    """A long read kept a commit out: end the pass and free the readers.
+
+    A ``BaseException`` so ingest does not count it as a failed source and
+    go on to hold up the readers again for the next one.
     """
 
 
@@ -75,7 +90,12 @@ class _StopAfterCommit:
 
     def execute(self, sql: str, *args: Any) -> sqlite3.Cursor:
         """Execute ``sql``, then stop if one was requested and it ended."""
-        cursor = self._conn.execute(sql, *args)
+        try:
+            cursor = self._conn.execute(sql, *args)
+        except sqlite3.OperationalError as exc:
+            if sql != "COMMIT" or not is_contention(exc):
+                raise
+            raise _StoreInUseError from exc
         if sql in ("COMMIT", "ROLLBACK") and (
             self.stop or (self.requested is not None and self.requested())
         ):
@@ -94,12 +114,17 @@ class _Poller:
         self.roots = ingest.default_roots(env)
         self.conn: _StopAfterCommit | None = None
         self.passes = self.skipped = self.quiet = 0
+        self.busy_row = 0  # busy passes since the last finished pass
         self.idle_every = 1
         self.alive_at = _NEVER  # monotonic time of the last write
         self.beat_failed = False  # logged already in this pass
         self.stop_requested = False  # a stop signal has arrived
         self.stop_generation = uuid.uuid4().hex
         self.learner = Learner(home, self._during_run)
+        self.notes = Notes(home, env, self._alive)
+        self.cleaner = Cleaner(home, self._during_run)
+        # The erase record that is complete in the store.
+        self.erased: tuple[int, ...] | None = None
         # Exception class name to the time of its last log line.
         self.learn_errors: dict[str, float] = {}
 
@@ -109,7 +134,7 @@ class _Poller:
 
     def prepare(self) -> None:
         """Tighten the log mode, install signal handlers, log the start."""
-        self._finish_erasure()
+        self.erased = finish_erasure(self.home, None, WRITER_WAIT_S)
         # launchd opens StandardOutPath before Umask applies, leaving it
         # 0644; the log must be owner-only.
         with contextlib.suppress(FileNotFoundError):  # not run by launchd
@@ -135,14 +160,6 @@ class _Poller:
             },
         )
 
-    def _finish_erasure(self) -> None:
-        """Complete an erasure that a crash left half done."""
-        with (
-            contextlib.suppress(store.StoreUnavailableError, store.BusyError),
-            maintenance_connection(self.home, wait_s=WRITER_WAIT_S),
-        ):
-            pass
-
     def close(self) -> None:
         """Close the store connection."""
         if self.conn is not None:
@@ -154,6 +171,7 @@ class _Poller:
         if self.stop_requested:
             return
         try:
+            self.notes.tick()
             self.learner.tick(time.time())
         except Exception as exc:
             # Class name only, like a pass error. Log each class once an
@@ -240,6 +258,10 @@ class _Poller:
             try:
                 with store.writer_lock(self.home, wait_s=0):
                     raw = store.connect_rw(store.db_path(self.home))
+                    patience = 3 if self.busy_row >= PATIENT_AFTER else 1
+                    raw.execute(
+                        f"PRAGMA busy_timeout={COMMIT_WAIT_MS * patience}"
+                    )
                     self.conn = _StopAfterCommit(raw, self._requested)
                     try:
                         stats = ingest.ingest(
@@ -248,6 +270,8 @@ class _Poller:
                             on_source=self._alive,
                             commit_facts=facts,
                         )
+                    except _StoreInUseError as exc:
+                        raise store.BusyError("a read is active") from exc
                     finally:
                         raw.close()
                         self.conn = None
@@ -266,6 +290,7 @@ class _Poller:
     def _record_pass(self, stats: ingest.PassStats) -> None:
         """Write the heartbeat and, on news or once an hour, a log line."""
         self.passes += 1
+        self.busy_row = 0
         heartbeat(
             self.home,
             stats,
@@ -291,16 +316,24 @@ class _Poller:
                     "events_added": stats.events_added,
                     "failed": stats.failed,
                     "duration_s": round(stats.duration_s, 3),
-                    "counts": stats.errors,
+                    "exc": next(iter(stats.errors), None),
                 },
             )
 
     def step(self) -> None:
         """Run one pass; busy and error outcomes are recorded, not raised."""
         try:
-            self._record_pass(self._ingest())
+            began = time.time()
+            try:
+                self._record_pass(self._ingest())
+                self.notes.began = began
+            finally:
+                if not self.stop_requested:
+                    self.erased = finish_erasure(self.home, self.erased)
+            self.cleaner.tick(self.quiet * self.interval)
         except store.BusyError:
             self.skipped += 1
+            self.busy_row += 1
             obs.write_status(self.home, {"busy_skips": self.skipped})
         except Exception as exc:
             # Class name only: an exception message can quote transcript

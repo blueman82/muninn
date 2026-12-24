@@ -16,6 +16,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import sqlite3
 import sys
 import time
 from argparse import Namespace
@@ -44,6 +45,7 @@ from muninn.cli_parser import build_parser
 from muninn.cli_search_text import search_text
 from muninn.hook_status import printable
 from muninn.query.index_age import freshness
+from muninn.review_db import is_contention
 
 __all__ = [
     "HOOKS",
@@ -90,6 +92,10 @@ def _dispatch(
     try:
         return _HANDLERS[args.cmd](args, env, home, record)
     except store.BusyError:
+        return 3, {"error": "busy"}
+    except sqlite3.OperationalError as exc:
+        if not is_contention(exc):
+            raise
         return 3, {"error": "busy"}
     except store.HotJournalError:
         return 4, {"error": "hot_journal"}

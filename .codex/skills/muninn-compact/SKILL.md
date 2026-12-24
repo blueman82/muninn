@@ -9,7 +9,8 @@ description: Reclaim muninn database space with `muninn compact`. Use when `muni
 
 Runs VACUUM under the writer lock and reports `compact.bytes_before` / `bytes_after`.
 
-- Requires free disk space approximately equal to the database size. Do not bypass a refusal for insufficient space.
-- Blocks the poller and other writers. Exit code 3 means the writer lock is held; wait and retry.
+- Requires free disk space of two times the size of the pages in use (database size without free pages). Do not bypass a refusal for insufficient space.
+- Blocks the poller and other writers. Exit code 3 means that a writer holds the lock or a long read is active; wait and retry.
+- The poller does this work when it is necessary, at a quiet time. Use the command only if the user does not want to wait.
 - Check `muninn stats` first. Compact when free pages are high; doctor warns at 25% or 64 MB.
 - Run `muninn doctor` afterwards.

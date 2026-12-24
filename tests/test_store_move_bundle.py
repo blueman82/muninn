@@ -171,6 +171,24 @@ class BundleTests(MoveCase):
         self.assertEqual((code, out["error"]), (2, "bundle_invalid"))
         self.assertFalse(store.db_path(self.home).exists())
 
+    def test_import_refuses_damage_from_before_the_export(self) -> None:
+        path = store.db_path(self.home)
+        with closing(sqlite3.connect(path)) as conn:
+            size = conn.execute("PRAGMA page_size").fetchone()[0]
+            page = conn.execute(
+                "SELECT rootpage FROM sqlite_schema WHERE name='event_cwd'"
+            ).fetchone()[0]
+        with path.open("r+b") as handle:
+            # Bytes 3 and 4 of a page hold its number of cells.
+            handle.seek((page - 1) * size + 3)
+            handle.write(bytes(2))
+        self.export()
+        self.computer_b()
+        for flags in ((), ("--merge",)):
+            code, out, _ = self.muninn("import", str(self.bundle), *flags)
+            self.assertEqual((code, out["error"]), (2, "bundle_invalid"))
+            self.assertFalse(store.db_path(self.home).exists())
+
     def test_a_bad_bundle_keeps_the_fresh_store(self) -> None:
         self.export()
         with (self.bundle / "muninn.sqlite").open("ab") as handle:

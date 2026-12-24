@@ -8,23 +8,23 @@ import os
 import sqlite3
 import time
 from collections.abc import Mapping
-from contextlib import ExitStack, closing
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from muninn import classify, cursor_import, ingest, review_settings, store
+from muninn import classify, cursor_import, ingest, store
 from muninn.cli_hook_contract import PROVIDERS
 from muninn.hook_context import as_payload
 from muninn.knowledge_models import Provider, RequestId
 from muninn.obs_log import log_call
+from muninn.review_db import database
 from muninn.review_evidence_models import CursorOriginal, SourceRef
 from muninn.review_models import ReviewPolicy
 from muninn.review_originals import originals, reread
 from muninn.review_parts import Admission, admit_parts
 from muninn.review_progress import pending_interval, source_row
 from muninn.review_read_budget import ReadBudget, uncharged
-from muninn.review_settings import POLICY
 
 _EVENTS = {
     "session-start": "SessionStart",
@@ -202,11 +202,14 @@ def _jsonl_source(
 
 
 def _cursor_source(
-    conn: sqlite3.Connection, data: Mapping[str, object]
+    conn: sqlite3.Connection,
+    data: Mapping[str, object],
+    env: Mapping[str, str] | None,
 ) -> tuple[sqlite3.Row, Path]:
     """Revalidate the configured exact imported database and conversation."""
+    env = os.environ if env is None else env
     database = cursor_import.default_database(
-        ingest.provider_home(os.environ), env=os.environ
+        ingest.provider_home(env), env=env
     )
     if database is None:
         raise ValueError("source_unavailable")
@@ -229,10 +232,11 @@ def validated_source(
     provider: Provider,
     data: Mapping[str, object],
     budget: ReadBudget,
+    env: Mapping[str, str] | None = None,
 ) -> sqlite3.Row:
     """Bind admission to original metadata and its indexed hash."""
     if provider == "cursor":
-        source, database = _cursor_source(conn, data)
+        source, database = _cursor_source(conn, data, env)
         with ExitStack() as stack:
             raw = reread(
                 stack,
@@ -286,10 +290,11 @@ def _persist(
     provider: Provider,
     data: Mapping[str, object],
     policy: ReviewPolicy,
+    env: Mapping[str, str] | None,
 ) -> tuple[RequestId, ...]:
     """Recheck active policy and admit complete windows in one transaction."""
     source = validated_source(
-        conn, provider, data, ReadBudget(policy.max_input_bytes)
+        conn, provider, data, ReadBudget(policy.max_input_bytes), env
     )
     now = time.time()
     found = pending_interval(
@@ -316,6 +321,7 @@ def capture_boundary(
     event: str,
     payload: bytes,
     policy: ReviewPolicy,
+    env: Mapping[str, str] | None = None,
 ) -> HookCapture:
     """Capture after Cursor callers finish one successful exact import."""
     try:
@@ -326,17 +332,8 @@ def capture_boundary(
             provider, event, data
         ):
             raise ValueError("rejected_validation")
-        with (
-            store.writer_lock(home, wait_s=0),
-            closing(store.connect_rw(store.db_path(home))) as conn,
-        ):
-            conn.execute("BEGIN IMMEDIATE")
-            try:
-                ids = _persist(conn, provider, data, policy)
-                conn.commit()
-            except BaseException:
-                conn.rollback()
-                raise
+        with database(home) as conn:
+            ids = _persist(conn, provider, data, policy, env)
         return HookCapture(bool(ids), ids, "persisted" if ids else "empty")
     except ValueError as exc:
         code = str(exc)
@@ -373,36 +370,6 @@ def failed_capture(exc: Exception) -> HookCapture:
     return HookCapture(False, (), code)
 
 
-def capture_event(
-    payload: object,
-    provider: str,
-    event: str,
-    env: Mapping[str, str],
-    trace: dict[str, object],
-) -> None:
-    """Load the policy then capture and log only content-free persistence."""
-    if env.get("MUNINN_HOOK_DISABLE") == "1":
-        trace["skipped"] = "disabled"
-        return
-    home = store.data_home(env)
-    try:
-        # Learning off is the owner's choice, so the hook records nothing.
-        if not review_settings.load(home).enabled:
-            return
-        result = capture_boundary(
-            home,
-            cast(Provider, provider),
-            event,
-            json.dumps(as_payload(payload)).encode(),
-            POLICY,
-        )
-    except Exception as exc:
-        result = failed_capture(exc)
-    if not result.accepted:
-        trace["error"] = result.code
-    record_capture(home, result, env)
-
-
 def record_capture(
     home: Path, result: HookCapture, env: Mapping[str, str]
 ) -> None:
@@ -414,14 +381,13 @@ def record_capture(
         "rejected_validation",
     }
     record: dict[str, object] = {
-        "event": (
-            "review_enqueue_busy"
-            if result.code == "review_enqueue_busy"
-            else "review_enqueued"
-        ),
+        "event": "review_enqueued",
         "accepted": result.accepted,
     }
-    if not result.accepted and result.code != "empty":
+    if result.code == "source_unavailable":
+        # An empty session or a subagent. This is not a loss.
+        record["error_code"] = result.code
+    elif not result.accepted and result.code != "empty":
         record.update(
             error_code=result.code if result.code in errors else "unavailable",
             missed_acknowledgments=1,

@@ -164,6 +164,12 @@ These are in `docs/adr/`:
 
 - Pinned Pydantic validation and the new knowledge format (0014).
 
+- `doctor` does its full store check on a private copy, not on the live store (0036).
+
+- Session hooks write a note without `writer.lock`. The poller makes the learning request (0037).
+
+- One erase also changes the copies of the erased text in lines that stay (0038).
+
 ## Definition of done (Codex Stop hook and a manual fallback)
 
 - The work is not done until `python3.13 -m tools.check --full` passes on the last tree. Run it after your last edit.

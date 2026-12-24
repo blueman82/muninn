@@ -85,6 +85,9 @@ _REVIEW_EVENTS = frozenset(
         "review_unknown_accepted",
         "review_commit_rejected",
         "review_skipped",
+        "review_catchup_started",
+        "review_catchup_history",
+        "review_catchup_refused",
     }
 )
 _REVIEW_STATES = frozenset(
@@ -130,6 +133,7 @@ _REVIEW_INTS = {
     "missed_acknowledgments": 0,
     "recovery_gaps": 0,
     "skipped_lines": 1,
+    "sessions_left": 0,
 }
 _REVIEW_TIMES = frozenset(
     {
