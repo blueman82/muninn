@@ -129,7 +129,8 @@ After an uninstall, `bin/muninn-install` makes a new installation.
 ## The install asks for the prompt mode
 
 The prompt hook has two modes, advisory and off.
-It never adds memory text or earlier chat text to a prompt (`docs/adr/0027-prompt-recall-advisory-or-off.md`).
+It does not add memory text or earlier chat text to a prompt (`docs/adr/0027-prompt-recall-advisory-or-off.md`).
+
 Each install shows the mode and asks: `[a]dvisory or [o]ff`.
 An empty answer keeps the mode that is there. A new install has the default advisory.
 Advisory makes `~/.local/share/muninn/recall.advisory` and removes `recall.off`. Off does the opposite.
