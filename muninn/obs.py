@@ -59,7 +59,8 @@ __all__ = [
     "write_status",
 ]
 
-DB_WARN_BYTES = 2 * 1024**3  # ponytail: untuned guess, retune from use
+# A store that keeps everything grows by about 3 GiB in a month of heavy use.
+DB_WARN_BYTES = 20 * 1024**3
 
 LABEL = "com.muninn"
 METRICS_LABEL = "com.muninn.metrics"
