@@ -19,7 +19,7 @@ None of them holds transcript text.
 | `aside_files` warns | Historical unreadable files or kept rebuild archives include copies that did not finish. Erasure cannot scrub them. | Examine the reported paths. Keep recovery `evidence` until the user explicitly approves removal. `aside_remove` supplies literal removal commands. It does not automatically put data back. |
 | `upgrade_snapshot` warns | A governed pre-upgrade archive stays and can contain erased text | Keep it while recovery is unresolved. Only remove the named archive after an explicit user decision, using the literal `aside_remove` command |
 | `release_leftovers` warns | An upgrade sweep could not remove a previous `.pruning-<ts>-<sha>` release directory in `~/.local/lib/muninn`. | The next `bin/muninn-install` retries the sweep. You can also remove the named directory manually. |
-| `db_size` warns | The database exceeds 2 GiB. | Run `muninn compact`. You can use `muninn erase` for previous sessions. |
+| `db_size` warns | The database exceeds 20 GiB. | Run `muninn compact`. You can use `muninn erase` for previous sessions. |
 | Exit 3, `busy` | A different writer holds the lock (poller pass, compact, erase), or a long read stops the change | Retry in a small number of seconds |
 | `store_unavailable` (hooks say `memory unavailable`) | The database cannot be read, or its schema is not one that this release accepts. | Keep the file. Ordinary index and rebuild operations do not change a schema. Run `bin/muninn-install` for an accepted older store. |
 

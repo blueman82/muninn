@@ -1279,7 +1279,7 @@ Without a copy, doctor does not do the long checks. Then `quick_check` is `null`
 | `missing_sources` | Info | Always | Count of indexed files no longer on disk |
 | `other_threads` | Info | Always | Count of unrecognized thread types |
 | `reread` | Info | Always | `N of M`: active sources to be re-read after a classifier change. Examine `failed_sources` and `stats` `last_pass.unreadable_files` as `attempt` totals, not different or unresolved source counts |
-| `db_size` | `warn` | The database is below 2 GiB. | Its byte count and the threshold. |
+| `db_size` | `warn` | The database is below 20 GiB. | Its byte count and the threshold. |
 | `db_free_space` | `warn` | Free pages are below 25% or below 64 MiB. | Free byte count and ratio. The poller gives the space back to the disk at a quiet time. |
 | `writer_secure_delete` | Error | Writer connections turn `secure_delete` on. | None. |
 | `heartbeat` | Error | The poller finished a pass, or an active pass stamped `alive_at`, in 3 intervals (`poller: ok`) | `index_age_s` |
